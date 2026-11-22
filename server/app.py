@@ -10,6 +10,8 @@ from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from server.config import Settings
+from server.documents.files import SourceError
+from server.documents.routes import router as sources_router
 from server.storage.db import migrate
 
 WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
@@ -94,6 +96,12 @@ def create_app(settings: Settings) -> FastAPI:
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(request: Request, exc: RequestValidationError):
         return error(422, "invalid_request", "请求参数不合法")
+
+    @app.exception_handler(SourceError)
+    async def handle_source_error(request: Request, exc: SourceError):
+        return error(422, exc.code, exc.message)
+
+    app.include_router(sources_router)
 
     @app.get("/api/health")
     async def health():

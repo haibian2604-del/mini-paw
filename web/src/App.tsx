@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
 
 export default function App() {
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
+  const [confirmedSources, setConfirmedSources] = useState<ConfirmedSource[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,6 +46,16 @@ export default function App() {
         <p role="status" className="text-muted-foreground">
           {status === "loading" ? "正在检查本机服务…" : "本机服务已就绪"}
         </p>
+      )}
+      {status === "ready" && (
+        <SourcePicker onConfirm={setConfirmedSources} />
+      )}
+      {confirmedSources.length > 0 && (
+        <Alert className="mt-4" role="status">
+          <AlertDescription>
+            已确认 {confirmedSources.length} 份片段：{confirmedSources.map(({ name }) => name).join("、")}
+          </AlertDescription>
+        </Alert>
       )}
     </main>
   );
