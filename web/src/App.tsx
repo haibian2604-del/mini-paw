@@ -89,7 +89,7 @@ function Home({ briefs, preview }: { briefs: Brief[]; preview: boolean }) {
 export default function App() {
   const preview = new URLSearchParams(location.search).get("preview") === "1";
   const path = useSyncExternalStore(subscribeRoute, currentRoute);
-  const current = getPage(path, preview);
+  const current = getPage(path);
   const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
   const [briefs, setBriefs] = useState<Brief[]>(preview ? [exampleBrief] : []);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -112,8 +112,7 @@ export default function App() {
         <a href="#/" className="work-brand"><span aria-hidden="true">m.</span>mini-paw</a>
         <nav aria-label="工作台导航">
           {navigation.map(({ name, parent, pages }) => {
-            const links = pages.filter((page) => preview || page.open);
-            if (!links.length) return null;
+            const links = pages;
             return (
               <div className="work-group" role="group" aria-label={name} key={name}>
                 <div className="work-label">{name}</div>
@@ -174,8 +173,12 @@ export default function App() {
           {path !== "/briefs/new" && path.startsWith("/briefs/") && !brief && (
             <div className="work-pane"><p>未找到该简报。<a className="work-link ml-2" href="#/briefs">返回历史</a></p></div>
           )}
-          {current && !current.open && <div className="work-pane">
-            <p>{current.phase ? `该页面将在 ${current.phase} 开放。` : "该页面待排期。"}</p>
+          {current && !current.ready && <div className="work-pane">
+            <h2 className="pane-title mb-3">{current.name}</h2>
+            <p className="text-muted-foreground">{current.description}</p>
+            <p className="mt-4 text-sm text-muted-foreground">
+              {current.phase ? `功能计划于 ${current.phase} 完善。` : "功能待后续完善。"}
+            </p>
           </div>}
           {!current && <div className="work-pane"><a className="work-link" href="#/">返回工作台</a></div>}
         </main>

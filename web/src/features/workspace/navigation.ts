@@ -1,34 +1,34 @@
 type NavGroup = { name: string; parent?: string; pages: {
-  path: string; name: string; open?: boolean; phase?: string;
+  path: string; name: string; ready?: boolean; phase?: string; description?: string;
 }[] };
 
 export const navigation: NavGroup[] = [
   { name: "工作区", pages: [
-    { path: "/", name: "工作台", open: true },
-    { path: "/chat", name: "AI 对话" },
-    { path: "/briefs", name: "简报与总结", open: true },
-    { path: "/documents", name: "文档资料", open: true },
+    { path: "/", name: "工作台", ready: true },
+    { path: "/chat", description: "结合会话上下文、确认的资料与选定工作流讨论问题。", name: "AI 对话" },
+    { path: "/briefs", name: "简报与总结", ready: true },
+    { path: "/documents", name: "文档资料", ready: true },
   ] },
   { name: "资产库", pages: [
-    { path: "/assets/prompts", name: "Prompt 模板" },
-    { path: "/assets/skills", name: "Skills / 工作流" },
-    { path: "/assets/collections", name: "代码片段 / 书签收藏" },
+    { path: "/assets/prompts", description: "保存常用指令，按名称和标签查找并复用。", name: "Prompt 模板" },
+    { path: "/assets/skills", description: "管理任务步骤，在使用前确认步骤和所需权限。", name: "Skills / 工作流" },
+    { path: "/assets/collections", description: "整理常用代码片段与参考链接。", name: "代码片段 / 书签收藏" },
   ] },
   { name: "连接与动态", pages: [
-    { path: "/connections/activity", name: "变更与消息流" },
-    { path: "/connections/platforms", name: "平台与集成" },
+    { path: "/connections/activity", description: "汇总平台变更、消息和到期提醒。", name: "变更与消息流" },
+    { path: "/connections/platforms", description: "管理第三方账号授权和连接状态。", name: "平台与集成" },
   ] },
   { name: "实验室 / 专项", parent: "求职助手 · v0.2", pages: [
-    { path: "/jobs", name: "求职管理", phase: "v0.2" },
-    { path: "/jobs/resumes", name: "简历版本", phase: "v0.2" },
+    { path: "/jobs", description: "记录岗位、投递进度与后续面试和跟进。", name: "求职管理", phase: "v0.2" },
+    { path: "/jobs/resumes", description: "保存简历版本，回查投递时使用的快照。", name: "简历版本", phase: "v0.2" },
   ] },
-  { name: "配置", pages: [{ path: "/settings", name: "设置" }] },
+  { name: "配置", pages: [{ path: "/settings", description: "管理模型、本地工作区路径、权限与偏好。", name: "设置" }] },
 ];
 
-export function getPage(path: string, preview: boolean) {
+export function getPage(path: string) {
   const parent = path.startsWith("/briefs/") ? "/briefs" : path;
   for (const group of navigation) {
-    const page = group.pages.find((item) => item.path === parent && (preview || item.open));
+    const page = group.pages.find((item) => item.path === parent);
     if (page) return { ...page, group: group.name };
   }
   return null;
