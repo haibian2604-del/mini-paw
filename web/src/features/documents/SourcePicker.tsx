@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 export type ConfirmedSource = { source_id: string; name: string; text: string };
 type Source = { name: string; format: "pdf" | "md" };
+type ExampleSource = Source & { text: string };
 type SourceExcerpt = ConfirmedSource & { truncated: boolean };
 type LoadState<T> = { status: "loading" } | { status: "ready"; items: T[] }
   | { status: "failed"; message: string };
@@ -23,8 +24,9 @@ async function getItems<T>(url: string, options: RequestInit, fallback: string):
   return data.items;
 }
 
-function SourcePreview({ names, onConfirm }: {
+function SourcePreview({ names, examples, onConfirm }: {
   names: string[];
+  examples?: readonly ExampleSource[];
   onConfirm: (sources: ConfirmedSource[]) => void;
 }) {
   const [result, setResult] = useState<LoadState<SourceExcerpt>>({ status: "loading" });
@@ -32,12 +34,19 @@ function SourcePreview({ names, onConfirm }: {
   useEffect(() => {
     const controller = new AbortController();
     const fallback = "无法预览资料，请重试。";
-    void getItems<SourceExcerpt>("/api/sources/preview", {
-      method: "POST",
-      signal: controller.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ names }),
-    }, fallback).then(
+    const load = examples
+      ? Promise.resolve(names.map((name, index) => {
+          const text = examples.find((item) => item.name === name)?.text ?? "";
+          const characters = Array.from(text);
+          return { name, source_id: `S${index + 1}`, text: characters.slice(0, 4000).join(""), truncated: characters.length > 4000 };
+        }))
+      : getItems<SourceExcerpt>("/api/sources/preview", {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ names }),
+        }, fallback);
+    void load.then(
       (items) => { if (!controller.signal.aborted) setResult({ status: "ready", items }); },
       (error: unknown) => {
         if (!controller.signal.aborted) {
@@ -46,7 +55,7 @@ function SourcePreview({ names, onConfirm }: {
       },
     );
     return () => controller.abort();
-  }, [names]);
+  }, [examples, names]);
 
   function edit(sourceId: string, text: string) {
     setResult((current) => current.status === "ready"
@@ -114,7 +123,10 @@ function SourcePreview({ names, onConfirm }: {
   );
 }
 
-export function SourcePicker({ onConfirm }: { onConfirm: (sources: ConfirmedSource[]) => void }) {
+export function SourcePicker({ examples, onConfirm }: {
+  examples?: readonly ExampleSource[];
+  onConfirm: (sources: ConfirmedSource[]) => void;
+}) {
   const [list, setList] = useState<LoadState<Source>>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
@@ -123,7 +135,10 @@ export function SourcePicker({ onConfirm }: { onConfirm: (sources: ConfirmedSour
   useEffect(() => {
     const controller = new AbortController();
     const fallback = "无法读取资料列表，请重试。";
-    void getItems<Source>("/api/sources", { signal: controller.signal }, fallback).then(
+    const load = examples
+      ? Promise.resolve(examples.map(({ name, format }) => ({ name, format })))
+      : getItems<Source>("/api/sources", { signal: controller.signal }, fallback);
+    void load.then(
       (items) => { if (!controller.signal.aborted) setList({ status: "ready", items }); },
       (error: unknown) => {
         if (!controller.signal.aborted) {
@@ -132,7 +147,7 @@ export function SourcePicker({ onConfirm }: { onConfirm: (sources: ConfirmedSour
       },
     );
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, examples]);
 
   function select(name: string, checked: boolean) {
     setSelected((current) => checked ? [...current, name] : current.filter((item) => item !== name));
@@ -140,66 +155,78 @@ export function SourcePicker({ onConfirm }: { onConfirm: (sources: ConfirmedSour
   }
 
   return (
-    <section aria-labelledby="source-heading" className="mt-8 space-y-4">
-      <h2 id="source-heading" className="text-xl font-medium">本机资料</h2>
-      {list.status === "loading" && <p role="status">正在读取资料目录…</p>}
-      {list.status === "failed" && (
-        <>
-          <Alert variant="destructive"><AlertDescription>{list.message}</AlertDescription></Alert>
-          <Button variant="outline" onClick={() => {
-            setList({ status: "loading" });
-            setAttempt((previous) => previous + 1);
-          }}>重新读取</Button>
-        </>
-      )}
-      {list.status === "ready" && (list.items.length === 0
-        ? <p className="text-muted-foreground">资料目录中没有可读取的 PDF 或 Markdown 文件。</p>
-        : (
+    <div className="work-grid">
+      <section aria-labelledby="source-heading" className="work-pane space-y-4">
+        <h2 id="source-heading" className="pane-title">本机资料</h2>
+        {list.status === "loading" && <p role="status">正在读取资料目录…</p>}
+        {list.status === "failed" && (
           <>
-            <div className="rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-16">选择</TableHead>
-                    <TableHead>文件</TableHead>
-                    <TableHead className="w-28">格式</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {list.items.map(({ name, format }, index) => {
-                    const checked = selected.includes(name);
-                    return (
-                      <TableRow key={name}>
-                        <TableCell>
-                          <Checkbox checked={checked} disabled={!checked && selected.length >= 4}
-                            aria-labelledby={`source-name-${index}`} onCheckedChange={(value) => select(name, value)} />
-                        </TableCell>
-                        <TableCell id={`source-name-${index}`} className="whitespace-normal break-all">{name}</TableCell>
-                        <TableCell>{format === "pdf" ? "PDF" : "Markdown"}</TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <p className="text-sm text-muted-foreground">已选 {selected.length} / 4 份</p>
-              <Dialog open={isOpen} onOpenChange={setIsOpen}>
-                <DialogTrigger render={<Button disabled={selected.length === 0} />}>
-                  预览片段
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-2xl" showCloseButton={false}>
-                  {isOpen && (
-                    <SourcePreview names={selected} onConfirm={(sources) => {
-                      onConfirm(sources);
-                      setIsOpen(false);
-                    }} />
-                  )}
-                </DialogContent>
-              </Dialog>
-            </div>
+            <Alert variant="destructive"><AlertDescription>{list.message}</AlertDescription></Alert>
+            <Button variant="outline" onClick={() => {
+              setList({ status: "loading" });
+              setAttempt((previous) => previous + 1);
+            }}>重新读取</Button>
           </>
-        ))}
-    </section>
+        )}
+        {list.status === "ready" && (list.items.length === 0
+          ? <p className="text-muted-foreground">资料目录中没有可读取的 PDF 或 Markdown 文件。</p>
+          : (
+            <>
+              <div className="rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-16">选择</TableHead>
+                      <TableHead>文件</TableHead>
+                      <TableHead className="w-20">格式</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {list.items.map(({ name, format }, index) => {
+                      const checked = selected.includes(name);
+                      return (
+                        <TableRow key={name} data-state={checked ? "selected" : undefined}>
+                          <TableCell>
+                            <Checkbox checked={checked} disabled={!checked && selected.length >= 4}
+                              aria-labelledby={`source-name-${index}`} onCheckedChange={(value) => select(name, value)} />
+                          </TableCell>
+                          <TableCell id={`source-name-${index}`} className="whitespace-normal break-all">{name}</TableCell>
+                          <TableCell>{format === "pdf" ? "PDF" : "MD"}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          ))}
+      </section>
+      <section className="work-pane space-y-4" aria-labelledby="selection-heading">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="selection-heading" className="pane-title">本轮选材</h2>
+          <span className="work-tag" aria-label={`已选 ${selected.length} 份，最多 4 份`}>{selected.length} / 4</span>
+        </div>
+        {selected.length ? (
+          <ul className="divide-y">
+            {selected.map((name) => <li key={name} className="py-3 wrap-anywhere">{name}</li>)}
+          </ul>
+        ) : <p className="text-muted-foreground">请选择要用于简报的文件。</p>}
+        <div>
+          <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogTrigger render={<Button disabled={selected.length === 0} />}>
+              查看待发送片段
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-2xl" showCloseButton={false}>
+              {isOpen && (
+                <SourcePreview names={selected} examples={examples} onConfirm={(sources) => {
+                  onConfirm(sources);
+                  setIsOpen(false);
+                }} />
+              )}
+            </DialogContent>
+          </Dialog>
+        </div>
+      </section>
+    </div>
   );
 }

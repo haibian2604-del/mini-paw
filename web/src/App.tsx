@@ -1,17 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowUpRight, FileText } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { BriefComposer, BriefList, BriefResult } from "@/features/briefs/BriefPages";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
+import { exampleBrief, exampleDocuments, type Brief } from "@/features/workspace/examples";
+import { getPage, navigation } from "@/features/workspace/navigation";
 
-export default function App() {
-  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
+function subscribeRoute(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+
+function currentRoute() {
+  return window.location.hash.slice(1) || "/";
+}
+
+function ServiceStatus() {
   const [attempt, setAttempt] = useState(0);
-  const [confirmedSources, setConfirmedSources] = useState<ConfirmedSource[]>([]);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
 
   useEffect(() => {
     const controller = new AbortController();
-
-    async function checkHealth() {
+    async function check() {
       try {
         const response = await fetch("/api/health", { signal: controller.signal });
         const healthy = response.ok && (await response.json()).status === "ok";
@@ -20,43 +31,155 @@ export default function App() {
         if (!controller.signal.aborted) setStatus("failed");
       }
     }
-
-    void checkHealth();
+    void check();
     return () => controller.abort();
   }, [attempt]);
 
+  return status === "failed" ? (
+    <Alert variant="destructive" className="mb-5">
+      <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+        无法连接本机服务。
+        <Button variant="outline" onClick={() => {
+          setStatus("loading");
+          setAttempt((previous) => previous + 1);
+        }}>重试</Button>
+      </AlertDescription>
+    </Alert>
+  ) : (
+    <p className="mb-4 text-sm text-muted-foreground" role="status">
+      {status === "ready" ? "本机服务已就绪" : "正在检查本机服务…"}
+    </p>
+  );
+}
+
+function Home({ briefs, preview }: { briefs: Brief[]; preview: boolean }) {
   return (
-    <main className="mx-auto max-w-3xl px-6 py-16 sm:py-24">
-      <h1 className="mb-6 text-3xl font-semibold tracking-tight">mini-paw 工作台</h1>
-      {status === "failed" ? (
-        <div className="space-y-4">
-          <Alert variant="destructive">
-            <AlertDescription>无法连接本机服务，请确认服务已启动。</AlertDescription>
-          </Alert>
-          <Button
-            onClick={() => {
-              setStatus("loading");
-              setAttempt((previous) => previous + 1);
-            }}
-          >
-            重试
-          </Button>
-        </div>
-      ) : (
-        <p role="status" className="text-muted-foreground">
-          {status === "loading" ? "正在检查本机服务…" : "本机服务已就绪"}
-        </p>
+    <div className="work-grid">
+      <section className="work-pane work-feature">
+        <h2>从本机资料新建简报</h2>
+        <p className="max-w-sm text-muted-foreground">选取 PDF 或 Markdown，确认本轮片段，再生成带来源的简报。</p>
+        <a className={buttonVariants()} href="#/documents">新建简报 <ArrowUpRight aria-hidden="true" /></a>
+      </section>
+      <section className="work-pane space-y-4">
+        <div className="pane-heading"><h2 className="pane-title">最近资料</h2><a className="work-link" href="#/documents">查看全部</a></div>
+        {preview ? (
+          <ul className="divide-y">
+            {exampleDocuments.map(({ name, format }) => (
+              <li key={name} className="flex items-center gap-3 py-3 wrap-anywhere">
+                <span className="work-tag">{format.toUpperCase()}</span>{name}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-muted-foreground">在文档资料页查看本机目录。</p>}
+      </section>
+      {preview && (
+        <section className="work-pane col-span-full space-y-3">
+          <div className="pane-heading"><h2 className="pane-title">今日待办与动态摘要</h2><a className="work-link" href="#/connections/activity">查看消息流</a></div>
+          <p className="text-muted-foreground">待办和平台动态将在相应功能开放后显示。</p>
+        </section>
       )}
-      {status === "ready" && (
-        <SourcePicker onConfirm={setConfirmedSources} />
-      )}
-      {confirmedSources.length > 0 && (
-        <Alert className="mt-4" role="status">
-          <AlertDescription>
-            已确认 {confirmedSources.length} 份片段：{confirmedSources.map(({ name }) => name).join("、")}
-          </AlertDescription>
-        </Alert>
-      )}
-    </main>
+      <section className="work-pane col-span-full space-y-4">
+        <div className="pane-heading"><h2 className="pane-title">近期简报</h2><a className="work-link" href="#/briefs">查看历史</a></div>
+        <BriefList briefs={briefs.slice(0, 3)} />
+      </section>
+    </div>
+  );
+}
+
+export default function App() {
+  const preview = new URLSearchParams(location.search).get("preview") === "1";
+  const path = useSyncExternalStore(subscribeRoute, currentRoute);
+  const current = getPage(path, preview);
+  const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
+  const [briefs, setBriefs] = useState<Brief[]>(preview ? [exampleBrief] : []);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousPath = useRef(path);
+
+  useEffect(() => {
+    if (previousPath.current !== path) {
+      heading.current?.focus();
+      previousPath.current = path;
+    }
+  }, [path]);
+
+  const brief = briefs.find(({ id }) => path === `/briefs/${id}`);
+  const title = path === "/briefs/new" ? "新建简报" : brief?.title ??
+    (path.startsWith("/briefs/") ? "简报详情" : current?.name ?? "找不到页面");
+
+  return (
+    <div className="work-shell">
+      <aside className="work-sidebar">
+        <a href="#/" className="work-brand"><span aria-hidden="true">m.</span>mini-paw</a>
+        <nav aria-label="工作台导航">
+          {navigation.map(({ name, parent, pages }) => {
+            const links = pages.filter((page) => preview || page.open);
+            if (!links.length) return null;
+            return (
+              <div className="work-group" role="group" aria-label={name} key={name}>
+                <div className="work-label">{name}</div>
+                {parent && <div className="px-3 pt-1 text-sm font-medium">{parent}</div>}
+                {links.map((page) => (
+                  <a className={parent ? "work-nav-link work-subnav" : "work-nav-link"}
+                    key={page.path} href={`#${page.path}`}
+                    aria-current={current?.path === page.path ? "page" : undefined}>{page.name}</a>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
+        <p className="work-local">本地工作区</p>
+      </aside>
+      <div className="work-surface">
+        <header className="work-bar">
+          <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
+          {preview && <span className="work-tag">页面预览 · 示例数据</span>}
+        </header>
+        <main className="work-main" id="main">
+          <div className="work-intro">
+            <div className="min-w-0">
+              <h1 ref={heading} tabIndex={-1}>{title}</h1>
+              {path === "/" && <p>整理本机资料，回查近期简报。</p>}
+              {path === "/documents" && <p>选择要用于简报的本机文件。</p>}
+              {path === "/briefs/new" && <p>填写主题，核对本轮已确认的片段。</p>}
+              {path === "/briefs" && <p>查看已生成的简报和来源。</p>}
+            </div>
+            {path === "/" && <span className="work-date">
+              {new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date())}
+            </span>}
+            {path === "/briefs" && <a className={buttonVariants()} href="#/documents">新建简报</a>}
+            {path === "/briefs/new" && <a className="work-link" href="#/documents">← 返回资料</a>}
+            {brief && <a className="work-link" href="#/briefs">← 返回历史</a>}
+          </div>
+          {path === "/" && <>
+            {!preview && <ServiceStatus />}
+            <Home briefs={briefs} preview={preview} />
+          </>}
+          {path === "/documents" && (
+            <>
+              <SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={setConfirmed} />
+              {confirmed.length > 0 && (
+                <section className="work-pane mt-4 flex flex-wrap items-center justify-between gap-4">
+                  <p role="status">已确认 {confirmed.length} 份片段</p>
+                  <a className={buttonVariants()} href="#/briefs/new"><FileText aria-hidden="true" />新建简报</a>
+                </section>
+              )}
+            </>
+          )}
+          {path === "/briefs/new" && <BriefComposer sources={confirmed} preview={preview} onComplete={(result) => {
+            setBriefs((previous) => [result, ...previous]);
+            window.location.hash = `/briefs/${result.id}`;
+          }} />}
+          {path === "/briefs" && <section className="work-pane" aria-label="生成历史"><BriefList briefs={briefs} /></section>}
+          {brief && <BriefResult brief={brief} />}
+          {path !== "/briefs/new" && path.startsWith("/briefs/") && !brief && (
+            <div className="work-pane"><p>未找到该简报。<a className="work-link ml-2" href="#/briefs">返回历史</a></p></div>
+          )}
+          {current && !current.open && <div className="work-pane">
+            <p>{current.phase ? `该页面将在 ${current.phase} 开放。` : "该页面待排期。"}</p>
+          </div>}
+          {!current && <div className="work-pane"><a className="work-link" href="#/">返回工作台</a></div>}
+        </main>
+      </div>
+    </div>
   );
 }

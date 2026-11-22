@@ -128,3 +128,85 @@
     @apply font-sans;
     }
 }
+:root {
+  color-scheme: light;
+  --background: #fff;
+  --foreground: #262521;
+  --primary: #9b4524;
+  --primary-foreground: #fff;
+  --muted: #f5f3ef;
+  --muted-foreground: #625d55;
+  --accent: #f6ebe2;
+  --accent-foreground: #7b351a;
+  --border: #e5e0d8;
+  --input: #c8bfb4;
+  --ring: #9b4524;
+  --destructive: #9f3032;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.work-shell {
+  display: grid;
+  grid-template-columns: 218px minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--muted);
+  font: 15px/1.6 var(--font-sans);
+}
+
+.work-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  height: 100dvh;
+  padding: 27px 18px 16px;
+}
+
+.work-sidebar nav { overflow-y: auto; }
+.work-brand { display: flex; align-items: center; gap: 10px; padding-inline: 7px; font-size: 23px; font-weight: 750; letter-spacing: -.05em; }
+.work-brand span { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: var(--primary); color: white; font: 700 20px ui-monospace, monospace; }
+.work-label { margin: 12px 10px 4px; color: var(--muted-foreground); font-size: 12px; }
+.work-nav-link { display: block; border-radius: 8px; padding: 8px 12px; font-size: 14px; overflow-wrap: anywhere; }
+.work-subnav { margin-left: 16px; }
+.work-nav-link:hover { background: var(--accent); }
+.work-nav-link[aria-current="page"] { background: #ebe5dd; color: #823a1e; font-weight: 700; }
+.work-local { margin-top: auto; padding: 12px 8px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 13px; }
+.work-local::before { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--primary); content: ""; }
+
+.work-surface { min-width: 0; margin: 12px 12px 12px 0; border: 1px solid var(--border); border-radius: 18px; background: white; }
+.work-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 64px; padding: 8px clamp(20px, 4vw, 56px); border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 13px; }
+.work-bar strong { color: var(--foreground); }
+.work-main { max-width: 1350px; margin-inline: auto; padding: 34px clamp(20px, 4vw, 56px) 48px; }
+.work-intro { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 25px; }
+.work-intro h1 { font-size: clamp(28px, 4vw, 36px); font-weight: 720; line-height: 1.2; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.work-intro h1:focus { outline: none; }
+.work-intro p, .work-date { margin-top: 8px; color: var(--muted-foreground); }
+.work-date { font: 13px ui-monospace, monospace; }
+.work-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.work-pane { min-width: 0; padding: 22px; border: 1px solid var(--border); border-radius: 14px; background: white; }
+.work-feature { display: flex; min-height: 230px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 14px; padding: 27px; background: #faf7f2; }
+.work-feature h2 { font-size: 28px; line-height: 1.25; font-weight: 700; letter-spacing: -.04em; }
+.pane-title { font-size: 20px; line-height: 1.35; font-weight: 680; }
+.pane-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.work-link { color: #823a1e; text-decoration: underline; text-underline-offset: 3px; }
+.work-tag { display: inline-flex; flex-shrink: 0; border-radius: 6px; background: var(--accent); color: var(--accent-foreground); padding: 3px 7px; font: 600 12px/1.5 var(--font-sans); }
+.work-shell :is(a, button, summary, input, textarea):focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+
+@media (max-width: 1000px) {
+  .work-shell { grid-template-columns: 176px minmax(0, 1fr); }
+  .work-sidebar { padding-inline: 12px; }
+  .work-pane { padding: 16px; }
+}
+
+@media (max-width: 767px) {
+  .work-shell { display: block; }
+  .work-surface { margin: 0; border: 0; border-radius: 0; }
+  .work-sidebar { position: static; height: auto; gap: 8px; padding: 12px 16px; }
+  .work-sidebar nav { display: flex; flex-wrap: wrap; gap: 8px 18px; max-height: 185px; }
+  .work-group { flex: 1 1 140px; }
+  .work-local { display: none; }
+  .work-bar { min-height: 45px; padding-inline: 16px; }
+  .work-main { padding: 22px 16px 36px; }
+  .work-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
