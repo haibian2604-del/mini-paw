@@ -1,0 +1,81 @@
+from uuid import uuid4
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from server.briefs.repository import create_run, get_run
+from server.briefs.service import BriefStreamResponse, generate
+from server.documents.files import resolve_source
+
+router = APIRouter(prefix="/api/briefs")
+
+
+class ConfirmedSource(BaseModel):
+    source_id: str = Field(pattern=r"^S[1-4]$")
+    name: str = Field(min_length=1, max_length=255)
+    text: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("text")
+    @classmethod
+    def nonblank_text(cls, text: str) -> str:
+        if not text.strip():
+            raise ValueError("Empty excerpt")
+        return text
+
+
+class BriefRequest(BaseModel):
+    topic: str
+    sources: list[ConfirmedSource] = Field(min_length=1, max_length=4)
+
+    @field_validator("topic")
+    @classmethod
+    def valid_topic(cls, topic: str) -> str:
+        topic = topic.strip()
+        if not 1 <= len(topic) <= 200:
+            raise ValueError("Invalid topic length")
+        return topic
+
+    @model_validator(mode="after")
+    def unique_sources(self):
+        if len({source.source_id for source in self.sources}) != len(self.sources):
+            raise ValueError("Duplicate source identifiers")
+        if len({source.name for source in self.sources}) != len(self.sources):
+            raise ValueError("Duplicate source names")
+        return self
+
+
+@router.post("/stream")
+async def stream(selection: BriefRequest, request: Request):
+    state = request.app.state
+    settings = state.settings
+    sources = []
+    for source in selection.sources:
+        metadata = resolve_source(settings.source_dir, source.name)
+        sources.append({"source_id": source.source_id, "name": metadata["name"], "text": source.text})
+    if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
+        return JSONResponse({"error": {"code": "model_not_configured", "message": "请配置模型地址、名称和密钥。"}}, status_code=503)
+    if state.generation_busy:
+        return JSONResponse({"error": {"code": "generation_busy", "message": "已有生成正在进行，请稍后重试。"}}, status_code=409)
+
+    # This check and assignment have no await between them in the single-process server.
+    state.generation_busy = True
+    id = str(uuid4())
+    try:
+        references = [{"source_id": source["source_id"], "name": source["name"]} for source in sources]
+        create_run(state.db_path, id, selection.topic, references, settings.model_id)
+        return BriefStreamResponse(
+            generate(id, state.db_path, settings, selection.topic, sources, state.model_stream),
+            state=state, id=id,
+        )
+    except BaseException:
+        state.generation_busy = False
+        raise
+
+
+@router.get("/{id}")
+def detail(id: str, request: Request):
+    run = get_run(request.app.state.db_path, id)
+    if run is None:
+        raise HTTPException(404, "找不到该简报")
+    return run

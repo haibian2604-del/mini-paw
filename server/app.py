@@ -9,6 +9,9 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from server.briefs.repository import interrupt_running
+from server.briefs.routes import router as briefs_router
+from server.models.client import stream_model
 from server.config import Settings
 from server.documents.files import SourceError
 from server.documents.routes import router as sources_router
@@ -80,6 +83,9 @@ def create_app(settings: Settings) -> FastAPI:
         app.state.settings = settings.prepare_directories()
         app.state.db_path = app.state.settings.data_dir / "mini-paw.sqlite3"
         migrate(app.state.db_path)
+        interrupt_running(app.state.db_path)
+        app.state.generation_busy = False
+        app.state.model_stream = stream_model
         yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -102,6 +108,7 @@ def create_app(settings: Settings) -> FastAPI:
         return error(422, exc.code, exc.message)
 
     app.include_router(sources_router)
+    app.include_router(briefs_router)
 
     @app.get("/api/health")
     async def health():

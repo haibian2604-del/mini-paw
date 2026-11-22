@@ -7,6 +7,9 @@ export const exampleDocuments = [
 ] as const;
 
 export type Brief = {
+  status?: "running" | "completed" | "failed" | "cancelled";
+  errorCode?: string | null;
+  example?: boolean;
   id: string;
   title: string;
   date: string;
@@ -16,11 +19,13 @@ export type Brief = {
 
 export const exampleBrief: Brief = {
   id: "sample",
+  example: true,
   title: "个人工作站需求整理",
   date: "2026-11-22T12:00:00",
   sources: exampleDocuments.slice(0, 2).map(({ name }, index) => ({ name, source_id: `S${index + 1}` })),
   markdown: "## 首版工作流\n\n从本机文件夹选择 PDF 或 Markdown，核对本轮片段，再生成带来源的简报。[S1]\n\n## 验收关注点\n\n浏览器可下载 Markdown，历史详情保留正文和来源。[S2]",
 };
+exampleBrief.markdown = briefMarkdown(exampleBrief);
 
 export function briefMarkdown(brief: Brief) {
   const index = brief.sources.map(({ source_id, name }) => `- [${source_id}] ${name}`).join("\n");
