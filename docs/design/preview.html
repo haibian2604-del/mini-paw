@@ -27,6 +27,7 @@ table{width:100%;border-collapse:collapse;text-align:left}thead{color:var(--mute
 .chat{display:grid;grid-template-rows:auto 1fr auto;min-height:57vh;gap:22px}.chat-thread{display:grid;align-content:start;gap:16px;max-width:720px;width:100%;margin:0 auto}.message{max-width:88%;border:1px solid var(--line);border-radius:12px;padding:12px 15px;overflow-wrap:anywhere}.message.user{justify-self:end;background:var(--tint)}.chat-entry{max-width:720px;width:100%;margin:0 auto}.chat-entry textarea{min-height:74px}.chat-entry button:disabled{opacity:.65;cursor:default}
 nav .subnav{position:relative;margin-left:18px;padding-left:12px;font-size:13px}nav .subnav::before{content:"";position:absolute;left:0;top:4px;bottom:4px;border-left:1px solid #bcb3a8}
 @media(max-width:767px){nav .subnav{margin-left:9px;padding-left:8px}}
+.settings-form input{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 11px;background:var(--surface);color:var(--ink)}.settings-form button:disabled{opacity:.65;cursor:default}.settings-form .dock{margin-top:4px}
 </style>
 </head>
 <body>
@@ -45,6 +46,8 @@ nav .subnav{position:relative;margin-left:18px;padding-left:12px;font-size:13px}
       <a class="subnav" href="#resumes">简历版本</a>
     </div>
     <a href="#reminders"><i class="nav-icon circle" aria-hidden="true"></i>站内提醒</a>
+    <div class="nav-label">配置</div>
+    <a href="#settings"><i class="nav-icon" aria-hidden="true"></i>设置</a>
   </nav>
   <div class="local"><span class="dot"></span>本地工作区</div>
 </aside>
@@ -155,6 +158,24 @@ nav .subnav{position:relative;margin-left:18px;padding-left:12px;font-size:13px}
     <div class="grid"><section class="pane"><h2>到期未处理</h2><ul class="rows gap"><li class="row"><div class="body"><strong>跟进投递结果</strong><small>全栈开发工程师 · 11 月 22 日 10:00</small></div><span class="tag amber">已到期</span></li></ul>
     <hr class="rule"><h2>即将到期</h2><ul class="rows gap"><li class="row"><div class="body"><a class="text-link" href="#job-detail"><strong>前端开发视频面试</strong></a><small>11 月 24 日 14:00</small></div><span class="tag">面试</span></li></ul></section>
     <section class="pane"><div class="pane-head"><h2>改期示例</h2></div><div class="fields"><div><label for="due">提醒时间</label><input id="due" type="datetime-local" value="2026-11-24T14:00"></div><p class="micro">当前时区 · Asia/Shanghai</p></div></section></div>
+  </section>
+  <section id="settings" class="screen" tabindex="-1" aria-labelledby="settings-title" hidden>
+    <div class="intro"><div><h1 id="settings-title">设置</h1><p>管理工作台使用的模型连接。</p></div></div>
+    <div class="grid">
+      <form class="pane settings-form">
+        <div class="pane-head"><h2>大模型</h2><span class="tag dim">OpenAI 兼容</span></div>
+        <div><label for="model-url">API 地址</label><input id="model-url" type="url" placeholder="https://api.example.com/v1"></div>
+        <div><label for="model-name">模型名称</label><input id="model-name" type="text" placeholder="填写服务商提供的模型标识"></div>
+        <div><label for="model-key">API 密钥</label><input id="model-key" type="password" autocomplete="off" aria-describedby="model-key-help" placeholder="输入新的密钥"><p class="micro" id="model-key-help">首次添加时填写。修改已有配置时，留空保留已保存的密钥。</p></div>
+        <div class="dock"><button class="action button" type="button" disabled>保存设置</button><button class="action outline" type="button" disabled>测试连接</button></div>
+        <p class="micro">设计预览，请勿输入真实密钥。</p>
+      </form>
+      <aside class="pane"><h2>配置状态</h2><ul class="rows gap">
+        <li class="row"><div class="body">当前来源</div><span class="tag dim">未配置</span></li>
+        <li class="row"><div class="body">API 密钥</div><span class="tag dim">未设置</span></li>
+        <li class="row"><div class="body">影响范围</div><small>AI 对话、简报、简历建议</small></li>
+      </ul></aside>
+    </div>
   </section>
 </main>
 </div>
