@@ -1,0 +1,115 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
+from starlette.exceptions import HTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from server.config import Settings
+from server.storage.db import migrate
+
+WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
+HOSTS = {"127.0.0.1:8000", "localhost:8000", "127.0.0.1:5173", "localhost:5173"}
+DEV_ORIGINS = {"http://127.0.0.1:5173", "http://localhost:5173"}
+BODY_LIMIT = 128 * 1024
+
+
+def error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+
+
+class LocalRequests:
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        headers = Headers(scope=scope)
+        hosts = headers.getlist("host")
+        if len(hosts) != 1 or hosts[0].lower() not in HOSTS:
+            await error(400, "invalid_host", "请求地址不受支持")(scope, receive, send)
+            return
+
+        if scope["method"] in {"GET", "HEAD", "OPTIONS"}:
+            await self.app(scope, receive, send)
+            return
+
+        origins = headers.getlist("origin")
+        allowed = DEV_ORIGINS | {f"http://{hosts[0].lower()}"}
+        if len(origins) != 1 or origins[0] not in allowed:
+            await error(403, "invalid_origin", "请从本机工作台发起请求")(scope, receive, send)
+            return
+
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > BODY_LIMIT:
+                await error(413, "body_too_large", "请求内容超过 128 KiB")(scope, receive, send)
+                return
+            body.extend(chunk)
+            if not message.get("more_body", False):
+                break
+
+        buffered: Message | None = {"type": "http.request", "body": bytes(body)}
+
+        async def replay() -> Message:
+            nonlocal buffered
+            if buffered is not None:
+                message, buffered = buffered, None
+                return message
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+
+def create_app(settings: Settings) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.settings = settings.prepare_directories()
+        app.state.db_path = app.state.settings.data_dir / "mini-paw.sqlite3"
+        migrate(app.state.db_path)
+        yield
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(LocalRequests)
+
+    @app.exception_handler(HTTPException)
+    async def handle_http_error(request: Request, exc: HTTPException):
+        return JSONResponse(
+            {"error": {"code": f"http_{exc.status_code}", "message": str(exc.detail)}},
+            status_code=exc.status_code,
+            headers=exc.headers,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(request: Request, exc: RequestValidationError):
+        return error(422, "invalid_request", "请求参数不合法")
+
+    @app.get("/api/health")
+    async def health():
+        return {"status": "ok"}
+
+    if (WEB_DIST / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
+
+    @app.get("/")
+    async def index():
+        if not (WEB_DIST / "index.html").is_file():
+            return error(404, "web_build_missing", "请先构建前端")
+        return FileResponse(WEB_DIST / "index.html")
+
+    return app
+
+
+def app_factory() -> FastAPI:
+    return create_app(Settings.from_env())

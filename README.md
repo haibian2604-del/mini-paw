@@ -4,12 +4,31 @@ mini-paw 是为个人 Mac 设计的本地 Web 工作站，用来整理文档、�
 
 ## 开发进度
 
-当前仓库包含产品需求、架构和开发计划，应用即将进入 v0.1 实现阶段。
+v0.1 A1 已建立本机工作台、健康检查与 SQLite 初始化。
 
 | 版本 | 计划功能 |
 | --- | --- |
 | v0.1 · 文档资料与 AI 简报 | 选择本机 PDF 或 Markdown，确认材料片段，流式生成简报，核对来源并保存 Markdown。 |
 | v0.2 · 求职管理与提醒 | 管理岗位、投递记录和简历版本，设置面试与跟进提醒，到期事项在工作台显示。 |
+
+## 启动工作台
+
+在项目根目录执行以下命令。三个目录可换成本机路径，材料目录须已存在。
+
+```bash
+uv sync --locked
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web build
+
+mini_paw_workspace=$(mktemp -d)
+mkdir "$mini_paw_workspace/source"
+export MINI_PAW_SOURCE_DIR="$mini_paw_workspace/source"
+export MINI_PAW_DATA_DIR="$mini_paw_workspace/data"
+export MINI_PAW_OUTPUT_DIR="$mini_paw_workspace/output"
+uv run uvicorn server.app:app_factory --factory --host 127.0.0.1 --port 8000
+```
+
+打开 [本机工作台](http://127.0.0.1:8000/)。开发前端时，保持后端运行，在另一个终端执行 `pnpm --dir web dev`，打开 [Vite 开发入口](http://127.0.0.1:5173/)。
 
 ## 技术栈
 
