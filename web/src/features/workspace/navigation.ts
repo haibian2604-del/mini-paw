@@ -1,4 +1,4 @@
-type NavGroup = { name: string; parent?: string; pages: {
+type NavGroup = { name: string; pages: {
   path: string; name: string; ready?: boolean; phase?: string; description?: string;
 }[] };
 
@@ -18,7 +18,7 @@ export const navigation: NavGroup[] = [
     { path: "/connections/activity", description: "汇总平台变更、消息和到期提醒。", name: "变更与消息流" },
     { path: "/connections/platforms", description: "管理第三方账号授权和连接状态。", name: "平台与集成" },
   ] },
-  { name: "实验室 / 专项", parent: "求职助手 · v0.2", pages: [
+  { name: "实验室 / 专项", pages: [
     { path: "/jobs", description: "记录岗位、投递进度与后续面试和跟进。", name: "求职管理", phase: "v0.2" },
     { path: "/jobs/resumes", description: "保存简历版本，回查投递时使用的快照。", name: "简历版本", phase: "v0.2" },
   ] },

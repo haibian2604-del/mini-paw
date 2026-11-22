@@ -168,7 +168,6 @@
 .work-brand span { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: var(--primary); color: white; font: 700 20px ui-monospace, monospace; }
 .work-label { margin: 12px 10px 4px; color: var(--muted-foreground); font-size: 12px; }
 .work-nav-link { display: block; border-radius: 8px; padding: 8px 12px; font-size: 14px; overflow-wrap: anywhere; }
-.work-subnav { margin-left: 16px; }
 .work-nav-link:hover { background: var(--accent); }
 .work-nav-link[aria-current="page"] { background: #ebe5dd; color: #823a1e; font-weight: 700; }
 .work-local { margin-top: auto; padding: 12px 8px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 13px; }

@@ -111,14 +111,13 @@ export default function App() {
       <aside className="work-sidebar">
         <a href="#/" className="work-brand"><span aria-hidden="true">m.</span>mini-paw</a>
         <nav aria-label="工作台导航">
-          {navigation.map(({ name, parent, pages }) => {
+          {navigation.map(({ name, pages }) => {
             const links = pages;
             return (
               <div className="work-group" role="group" aria-label={name} key={name}>
                 <div className="work-label">{name}</div>
-                {parent && <div className="px-3 pt-1 text-sm font-medium">{parent}</div>}
                 {links.map((page) => (
-                  <a className={parent ? "work-nav-link work-subnav" : "work-nav-link"}
+                  <a className="work-nav-link"
                     key={page.path} href={`#${page.path}`}
                     aria-current={current?.path === page.path ? "page" : undefined}>{page.name}</a>
                 ))}
