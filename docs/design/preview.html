@@ -24,6 +24,7 @@ table{width:100%;border-collapse:collapse;text-align:left}thead{color:var(--mute
 @media(max-width:1000px){.app{grid-template-columns:170px minmax(0,1fr)}.side{padding-inline:12px}.pane{padding:16px}.grid{gap:12px}}
 @media(max-width:767px){.app{display:block}.workspace{margin:0;border:0;border-radius:0}.side{position:static;height:auto;padding:13px 16px 9px;border-right:0;border-bottom:1px solid var(--line);gap:10px}.brand{padding:0;font-size:21px} .mark{width:30px;height:30px}nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}.nav-label,.local{display:none}nav a{min-height:42px;padding:5px 6px;gap:6px;font-size:13px}.bar{height:45px;padding:0 16px}main{padding:22px 16px 36px}.grid{grid-template-columns:minmax(0,1fr)}h1{font-size:29px}.feature h2{font-size:26px}.intro{flex-wrap:wrap;margin-bottom:17px}.pane{padding:15px}.mobile-hide{display:none}td,th{padding-inline:5px}.row{gap:8px}}
 @media(prefers-reduced-motion:no-preference){a,button{transition:background-color 150ms,color 150ms}}
+.chat{display:grid;grid-template-rows:auto 1fr auto;min-height:57vh;gap:22px}.chat-thread{display:grid;align-content:start;gap:16px;max-width:720px;width:100%;margin:0 auto}.message{max-width:88%;border:1px solid var(--line);border-radius:12px;padding:12px 15px;overflow-wrap:anywhere}.message.user{justify-self:end;background:var(--tint)}.chat-entry{max-width:720px;width:100%;margin:0 auto}.chat-entry textarea{min-height:74px}.chat-entry button:disabled{opacity:.65;cursor:default}
 </style>
 </head>
 <body>
@@ -33,6 +34,7 @@ table{width:100%;border-collapse:collapse;text-align:left}thead{color:var(--mute
   <nav aria-label="工作台导航">
     <div class="nav-label">工作区</div>
     <a href="#home" aria-current="page"><i class="nav-icon" aria-hidden="true"></i>工作台</a>
+    <a href="#chat"><i class="nav-icon circle" aria-hidden="true"></i>AI 对话</a>
     <a href="#documents"><i class="nav-icon file" aria-hidden="true"></i>文档资料</a>
     <a href="#history"><i class="nav-icon lines" aria-hidden="true"></i>简报历史</a>
     <div class="nav-label">求职 · v0.2</div>
@@ -58,6 +60,20 @@ table{width:100%;border-collapse:collapse;text-align:left}thead{color:var(--mute
         <li class="row"><span class="stamp">MD</span><div class="body"><a class="text-link" href="#result"><strong>个人工作站需求整理</strong></a><small>11 月 22 日 · 2 份来源</small></div><span class="tag">已保存</span></li>
         <li class="row"><span class="stamp">MD</span><div class="body"><strong>本周学习回顾</strong><small>11 月 20 日 · 1 份来源</small></div><span class="tag dim">已生成</span></li>
       </ul></section>
+    </div>
+  </section>
+
+  <section id="chat" class="screen" tabindex="-1" aria-labelledby="chat-title" hidden>
+    <div class="intro"><div><h1 id="chat-title">AI 对话</h1><p>向已配置的模型提问，或围绕选定资料继续讨论。</p></div></div>
+    <div class="grid">
+      <section class="pane chat"><h2>如何整理工作站资料？</h2>
+        <div class="chat-thread" aria-label="示例消息">
+          <div class="message user"><small class="muted">你</small><p>我想整理项目资料，应该从哪里开始？</p></div>
+          <div class="message"><small class="muted">助手</small><p>先按项目挑选最常用的 PDF 和 Markdown，列出每份材料要回答的问题。需要保存带出处的结果时，可以用这些材料新建简报。</p></div>
+        </div>
+        <div class="chat-entry"><label for="chat-message">消息</label><textarea id="chat-message" placeholder="输入你想讨论的问题"></textarea><div class="dock"><a class="action outline" href="#documents">选用资料</a><button class="action button" type="button" disabled>发送</button></div><p class="micro">设计预览中的消息为示例。</p></div>
+      </section>
+      <aside class="pane"><div class="pane-head"><h2>当前会话</h2></div><p>如何整理工作站资料？</p><p class="micro">本轮未附加资料</p><hr class="rule"><a class="quiet" href="#documents">转到资料工作台 →</a></aside>
     </div>
   </section>
 
