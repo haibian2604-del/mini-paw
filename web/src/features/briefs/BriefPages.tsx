@@ -1,6 +1,10 @@
+import Markdown from "react-markdown";
+import { sourceReferences } from "./references";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type Brief } from "@/features/workspace/examples";
+
+const statusLabels = { running: "生成中", completed: "已完成", failed: "失败", cancelled: "已停止" };
 
 export function BriefList({ briefs }: { briefs: Brief[] }) {
   if (!briefs.length) return <p className="text-muted-foreground">暂无已完成的简报。</p>;
@@ -16,7 +20,7 @@ export function BriefList({ briefs }: { briefs: Brief[] }) {
             <TableCell className="whitespace-normal wrap-anywhere">
               <a className="work-link" href={`#/briefs/${brief.id}`}>{brief.title}</a>
             </TableCell>
-            <TableCell><span className="work-tag">{brief.example ? "示例" : "已生成"}</span></TableCell>
+            <TableCell><span className="work-tag">{brief.example ? "示例" : statusLabels[brief.status ?? "completed"]}</span></TableCell>
             <TableCell className="hidden sm:table-cell">
               <time dateTime={brief.date}>{new Date(brief.date).toLocaleDateString("zh-CN")}</time>
             </TableCell>
@@ -42,19 +46,24 @@ export function BriefResult({ brief }: { brief: Brief }) {
     <div className="work-grid">
       <article className="work-pane space-y-4">
         <h2 className="pane-title">简报</h2>
-        {brief.markdown.split("\n\n").map((paragraph, index) => (
-          paragraph.startsWith("## ")
-            ? <h3 className="font-semibold wrap-anywhere" key={index}>{paragraph.slice(3)}</h3>
-            : <p className="whitespace-pre-wrap wrap-anywhere" key={index}>
-                {paragraph.split(/(\[S[1-4]\])/).map((part, partIndex) => {
-                  const id = part.slice(1, -1);
-                  return brief.sources.some(({ source_id }) => part === `[${source_id}]`)
-                    ? <button className="work-link" key={partIndex} type="button"
-                        onClick={() => document.getElementById(`source-${id}`)?.focus()}>{part}</button>
-                    : part;
-                })}
-              </p>
-        ))}
+        <div className="brief-markdown">
+          {brief.status && brief.status !== "completed" ? (
+            <p role="status">
+              {brief.status === "running" ? "简报正在生成。" : brief.status === "cancelled" ? "本次生成已停止。" : "本次生成失败，请重新选择资料后重试。"}
+              <a className="work-link ml-2" href="#/documents">选择资料</a>
+            </p>
+          ) : (
+            <Markdown skipHtml remarkPlugins={[[sourceReferences, brief.sources]]} components={{
+              img: ({ alt }) => <span>{alt ? `[图片：${alt}]` : "[图片]"}</span>,
+              a: ({ children, href }) => {
+                const source = brief.sources.find(({ source_id }) => href === `#source-${source_id}`);
+                if (source) return <button type="button" className="work-link"
+                  onClick={() => document.getElementById(`source-${source.source_id}`)?.focus()}>{children}</button>;
+                return href ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>;
+              },
+            }}>{brief.markdown}</Markdown>
+          )}
+        </div>
       </article>
       <aside className="work-pane space-y-4">
         <h2 className="pane-title">来源索引</h2>
@@ -66,7 +75,7 @@ export function BriefResult({ brief }: { brief: Brief }) {
             </li>
           ))}
         </ul>
-        <Button onClick={download}>下载 Markdown</Button>
+        <Button onClick={download} disabled={brief.status !== undefined && brief.status !== "completed"}>下载 Markdown</Button>
       </aside>
     </div>
   );

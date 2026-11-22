@@ -209,3 +209,17 @@
   .work-main { padding: 22px 16px 36px; }
   .work-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
+
+.brief-markdown { overflow-wrap: anywhere; }
+.brief-markdown > * + * { margin-top: 1em; }
+.brief-markdown :is(h1, h2, h3) { font-weight: 650; line-height: 1.4; }
+.brief-markdown h1 { font-size: 1.5em; }
+.brief-markdown h2 { font-size: 1.25em; }
+.brief-markdown h3 { font-size: 1.1em; }
+.brief-markdown :is(ul, ol) { padding-left: 1.5em; }
+.brief-markdown ul { list-style: disc; }
+.brief-markdown ol { list-style: decimal; }
+.brief-markdown pre { overflow: auto; max-width: 100%; padding: 12px; border-radius: 8px; background: var(--muted); }
+.brief-markdown code { font-family: ui-monospace, monospace; font-size: .9em; }
+.brief-markdown blockquote { border-left: 3px solid var(--border); padding-left: 16px; color: var(--muted-foreground); }
+.brief-markdown a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }

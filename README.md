@@ -4,7 +4,7 @@ mini-paw 是为个人 Mac 设计的本地 Web 工作站，用来整理文档、�
 
 ## 开发进度
 
-v0.1 已建立本机工作台、健康检查与 SQLite 初始化，支持 PDF 和 Markdown 预览及片段确认。A4 将提供简报的浏览器下载。
+v0.1 已实现资料预览与确认、模型流式生成和停止、生成历史、来源回查及浏览器下载。真实云模型验收待配置端点后完成。
 
 | 版本 | 计划功能 |
 | --- | --- |
@@ -17,7 +17,7 @@ v0.1 已建立本机工作台、健康检查与 SQLite 初始化，支持 PDF �
 
 ## 启动工作台
 
-在项目根目录执行以下命令。三个目录可换成本机路径，材料目录须已存在。
+在项目根目录执行以下命令。材料和应用数据目录可换成本机路径，材料目录须已存在。
 
 ```bash
 uv sync --locked
@@ -28,11 +28,36 @@ mini_paw_workspace=$(mktemp -d)
 mkdir "$mini_paw_workspace/source"
 export MINI_PAW_SOURCE_DIR="$mini_paw_workspace/source"
 export MINI_PAW_DATA_DIR="$mini_paw_workspace/data"
-export MINI_PAW_OUTPUT_DIR="$mini_paw_workspace/output"
 uv run uvicorn server.app:app_factory --factory --host 127.0.0.1 --port 8000
 ```
 
 打开 [本机工作台](http://127.0.0.1:8000/)。开发前端时，保持后端运行，在另一个终端执行 `pnpm --dir web dev`，打开 [Vite 开发入口](http://127.0.0.1:5173/)。
+
+## 模型配置
+
+启动后端前，通过环境变量设置以下三项。模型须支持 OpenAI 兼容 Chat Completions 流式响应。
+
+- `MINI_PAW_MODEL_BASE_URL` 指向 API 基础地址，通常以 `/v1` 结尾。
+- `MINI_PAW_MODEL_ID` 为模型名称。
+- `MINI_PAW_MODEL_API_KEY` 为服务端密钥。
+
+模型配置缺失时仍可预览资料和查询历史，生成操作会显示配置提示。启动命令默认从环境读取配置。生成整轮上限为 90 秒，正文最多 32,000 字符，一次运行一个生成任务。离开生成页会取消当前请求，已完成简报保留在数据库中。
+
+## 数据备份与回查
+
+关闭服务后，将 `MINI_PAW_DATA_DIR` 整个目录复制到备份位置。恢复时使用该副本作为应用数据目录，材料目录继续指向原材料。备份包含历史正文和来源文件名。v0.2 引入简历快照时，快照随应用数据目录一起备份。
+
+浏览器下载文件的位置由浏览器决定。删除下载副本后可从历史重新下载，正文取自数据库中已完成的记录。
+
+## 验证
+
+```bash
+uv run pytest
+pnpm --dir web exec vitest run
+pnpm --dir web build
+```
+
+实际操作时，选择一份带文字层的 PDF 与一份 Markdown，编辑并确认片段，生成后核对来源与下载内容。重启服务后，从简报历史重新下载并比较文件内容。开发验证记录见 [v0.1 生成与历史验证](docs/testing/2026-11-22-v01-generation.md)。
 
 ## 技术栈
 

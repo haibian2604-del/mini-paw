@@ -1,6 +1,6 @@
 import asyncio
 import json
-from contextlib import asynccontextmanager, closing
+from contextlib import closing
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +17,7 @@ def settings(tmp_path):
     root = tmp_path / "source"
     root.mkdir()
     (root / "private.md").write_text("ORIGINAL NEVER SENT", encoding="utf-8")
-    return Settings(source_dir=root, data_dir=tmp_path / "data", output_dir=tmp_path / "output",
+    return Settings(source_dir=root, data_dir=tmp_path / "data",
                     model_base_url="https://model.example/v1", model_id="test-model", model_api_key="secret")
 
 
@@ -180,7 +180,7 @@ def test_disconnect_closes_model_and_releases_slot(settings):
 
 @pytest.mark.parametrize("mode,code", [
     ("error", "model_failed"), ("timeout", "model_timeout"),
-    ("oversize", "output_too_large"), ("empty", "empty_output"),
+    ("oversize", "output_too_large"), ("empty", "empty_output"), ("sdk_timeout", "model_timeout"),
 ])
 def test_model_errors_and_limits_release_slot(settings, monkeypatch, mode, code):
     from server.briefs import service
@@ -190,6 +190,10 @@ def test_model_errors_and_limits_release_slot(settings, monkeypatch, mode, code)
         async def fake(*args):
             if mode == "timeout":
                 await asyncio.Event().wait()
+            if mode == "sdk_timeout":
+                import httpx2
+                from openai import APITimeoutError
+                raise APITimeoutError(request=httpx2.Request("POST", "https://model.example/v1"))
             if mode == "error":
                 raise RuntimeError("SECRET FAILURE")
             if mode == "oversize":
@@ -238,6 +242,7 @@ def test_model_adapter_stream_and_close(settings, monkeypatch):
             seen.append(json.loads(request.content))
             return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=(
                 'data: {"id":"t","object":"chat.completion.chunk","created":1,"model":"test","choices":[{"index":0,"delta":{"content":"正文"},"finish_reason":null}]}\n\n'
+                'data: {"id":"t","object":"chat.completion.chunk","created":1,"model":"test","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n'
                 'data: [DONE]\n\n'
             ).encode())
         transport = httpx2.MockTransport(respond)
@@ -246,5 +251,24 @@ def test_model_adapter_stream_and_close(settings, monkeypatch):
         text = "".join([delta async for delta in adapter.stream_model(settings, [{"role": "user", "content": "confirmed"}])])
         assert text == "正文"
         assert seen[0]["stream"] is True and seen[0]["model"] == "test-model"
+        assert http.is_closed
+    asyncio.run(scenario())
+
+
+def test_model_adapter_rejects_premature_eof(settings, monkeypatch):
+    import httpx2
+    from openai import AsyncOpenAI
+    from server.models import client as adapter
+
+    async def scenario():
+        async def respond(request):
+            return httpx2.Response(200, headers={"content-type": "text/event-stream"}, content=(
+                'data: {"id":"t","object":"chat.completion.chunk","created":1,"model":"test","choices":[{"index":0,"delta":{"content":"TRUNCATED"},"finish_reason":null}]}\n\n'
+            ).encode())
+        http = httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
+        monkeypatch.setattr(adapter, "AsyncOpenAI", lambda **kwargs: AsyncOpenAI(http_client=http, **kwargs))
+        with pytest.raises(ValueError, match="incomplete"):
+            async for _ in adapter.stream_model(settings, [{"role": "user", "content": "confirmed"}]):
+                pass
         assert http.is_closed
     asyncio.run(scenario())

@@ -5,7 +5,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
 import { BriefComposer } from "@/features/briefs/BriefComposer";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
-import { exampleBrief, exampleDocuments, type Brief } from "@/features/workspace/examples";
+import { exampleDocuments, type Brief } from "@/features/workspace/examples";
+import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { getPage, navigation } from "@/features/workspace/navigation";
 
 function subscribeRoute(onChange: () => void) {
@@ -92,7 +93,8 @@ export default function App() {
   const path = useSyncExternalStore(subscribeRoute, currentRoute);
   const current = getPage(path);
   const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
-  const [briefs, setBriefs] = useState<Brief[]>(preview ? [exampleBrief] : []);
+  const history = useBriefHistory(path, preview);
+  const { briefs, brief } = history;
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
 
@@ -103,7 +105,6 @@ export default function App() {
     }
   }, [path]);
 
-  const brief = briefs.find(({ id }) => path === `/briefs/${id}`);
   const title = path === "/briefs/new" ? "新建简报" : brief?.title ??
     (path.startsWith("/briefs/") ? "简报详情" : current?.name ?? "找不到页面");
 
@@ -154,6 +155,8 @@ export default function App() {
           </div>
           {path === "/" && <>
             {!preview && <ServiceStatus />}
+            {history.loading && <p role="status">正在读取简报历史…</p>}
+            {history.listError && <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}>重试</Button></p>}
             <Home briefs={briefs} preview={preview} />
           </>}
           {path === "/documents" && (
@@ -168,13 +171,22 @@ export default function App() {
             </>
           )}
           {path === "/briefs/new" && <BriefComposer sources={confirmed} preview={preview} onComplete={(result) => {
-            setBriefs((previous) => [result, ...previous]);
+            history.completed(result);
             window.location.hash = `/briefs/${result.id}`;
           }} />}
-          {path === "/briefs" && <section className="work-pane" aria-label="生成历史"><BriefList briefs={briefs} /></section>}
+          {path === "/briefs" && <section className="work-pane" aria-label="生成历史">
+            {history.loading ? <p role="status">正在读取简报历史…</p> :
+              history.listError ? <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}>重试</Button></p> :
+              <BriefList briefs={briefs} />}
+          </section>}
           {brief && <BriefResult brief={brief} />}
           {path !== "/briefs/new" && path.startsWith("/briefs/") && !brief && (
-            <div className="work-pane"><p>未找到该简报。<a className="work-link ml-2" href="#/briefs">返回历史</a></p></div>
+            <div className="work-pane">
+              {preview ? <p>未找到该简报。</p> :
+                history.detailError ? <p role="alert">{history.detailError} <Button variant="outline" onClick={history.retry}>重试</Button></p> :
+                <p role="status">正在读取简报…</p>}
+              <a className="work-link" href="#/briefs">返回历史</a>
+            </div>
           )}
           {current && !current.ready && <div className="work-pane">
             <h2 className="pane-title mb-3">{current.name}</h2>

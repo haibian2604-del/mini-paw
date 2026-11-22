@@ -18,15 +18,20 @@ async def stream_model(settings: Settings, messages: list[dict[str, str]]) -> As
         response = await client.chat.completions.create(
             model=settings.model_id, messages=messages, stream=True,
         )
+        completed = False
         async with response:
             async for chunk in response:
                 if not chunk.choices:
                     continue
                 choice = chunk.choices[0]
-                if choice.finish_reason in {"length", "content_filter"}:
+                if choice.finish_reason is not None and choice.finish_reason != "stop":
                     raise ValueError("Model output incomplete")
+                if choice.finish_reason == "stop":
+                    completed = True
                 if choice.delta.content:
                     yield choice.delta.content
+        if not completed:
+            raise ValueError("Model output incomplete")
     finally:
         with CancelScope(shield=True):
             if response is not None:

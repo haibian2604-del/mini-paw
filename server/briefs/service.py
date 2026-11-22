@@ -5,9 +5,10 @@ from contextlib import aclosing
 from pathlib import Path
 
 from anyio import CancelScope
+from openai import APITimeoutError
 from starlette.responses import StreamingResponse
 
-from server.briefs.repository import SourceRef, finish_run
+from server.briefs.repository import finish_run
 from server.config import Settings
 
 MODEL_TIMEOUT = 90
@@ -48,7 +49,7 @@ async def generate(
                     yield event("delta", {"text": delta})
         if failure is None and not text.strip():
             failure = ("empty_output", "模型未返回正文，请重试。")
-    except TimeoutError:
+    except (TimeoutError, APITimeoutError):
         failure = ("model_timeout", "模型响应超时，请重试。")
     except Exception:
         failure = ("model_failed", "模型生成失败，请检查模型配置后重试。")

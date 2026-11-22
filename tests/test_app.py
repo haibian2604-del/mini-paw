@@ -16,7 +16,6 @@ def settings(tmp_path):
     return Settings(
         source_dir=source,
         data_dir=tmp_path / "data",
-        output_dir=tmp_path / "output",
     )
 
 
@@ -49,14 +48,14 @@ def test_failed_migration_rolls_back(settings, tmp_path, monkeypatch):
 def test_reject_overlapping_directories(settings, tmp_path, variant):
     alias = tmp_path / "alias"
     alias.symlink_to(settings.source_dir, target_is_directory=True)
-    output = {
+    data = {
         "same": settings.source_dir,
-        "nested": settings.source_dir / "output",
+        "nested": settings.source_dir / "data",
         "parent": tmp_path,
         "symlink": alias,
     }[variant]
     with pytest.raises(ValueError, match="overlap"):
-        with TestClient(create_app(settings.model_copy(update={"output_dir": output}))):
+        with TestClient(create_app(settings.model_copy(update={"data_dir": data}))):
             pytest.fail("Overlapping configuration started")
 
 
@@ -82,7 +81,7 @@ def test_request_boundaries(settings):
 def test_rejects_new_directories_with_case_aliases(settings):
     if not settings.source_dir.with_name("SOURCE").exists():
         pytest.skip("Case-sensitive filesystem")
-    output = settings.data_dir.with_name("DATA") / "output"
+    data = settings.source_dir.with_name("SOURCE") / "data"
     with pytest.raises(ValueError, match="overlap"):
-        settings.model_copy(update={"output_dir": output}).prepare_directories()
-    assert not output.exists()
+        settings.model_copy(update={"data_dir": data}).prepare_directories()
+    assert not data.exists()

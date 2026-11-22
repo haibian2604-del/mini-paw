@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from server.briefs.repository import create_run, get_run
+from server.briefs.repository import create_run, get_run, list_runs
 from server.briefs.service import BriefStreamResponse, generate
 from server.documents.files import resolve_source
 
@@ -79,3 +79,8 @@ def detail(id: str, request: Request):
     if run is None:
         raise HTTPException(404, "找不到该简报")
     return run
+
+
+@router.get("")
+def history(request: Request):
+    return {"items": list_runs(request.app.state.db_path)}

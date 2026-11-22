@@ -64,3 +64,15 @@ def interrupt_running(db_path: Path) -> None:
             "UPDATE brief_runs SET status='failed',error_code='interrupted',finished_at=? WHERE status='running'",
             (now(),),
         )
+
+
+def list_runs(db_path: Path) -> list[dict]:
+    with closing(connect(db_path)) as connection:
+        rows = connection.execute(
+            """SELECT id,topic,status,sources,model_id,error_code,created_at,finished_at
+               FROM brief_runs ORDER BY created_at DESC,id DESC"""
+        ).fetchall()
+    items = [dict(row) for row in rows]
+    for item in items:
+        item["sources"] = json.loads(item["sources"])
+    return items

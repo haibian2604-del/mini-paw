@@ -38,7 +38,7 @@ def write_pdf(path: Path, *, text: bool = False, pages: int = 1, encrypted: bool
 def workspace(tmp_path):
     source = tmp_path / "sources"
     source.mkdir()
-    settings = Settings(source_dir=source, data_dir=tmp_path / "data", output_dir=tmp_path / "output")
+    settings = Settings(source_dir=source, data_dir=tmp_path / "data")
     with TestClient(create_app(settings), base_url=ORIGIN) as client:
         yield source, client
 
