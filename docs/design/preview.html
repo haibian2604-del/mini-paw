@@ -25,7 +25,7 @@ table{width:100%;border-collapse:collapse;text-align:left}thead{color:var(--mute
 @media(max-width:767px){.app{display:block}.workspace{margin:0;border:0;border-radius:0}.side{position:static;height:auto;padding:13px 16px 9px;border-right:0;border-bottom:1px solid var(--line);gap:10px}.brand{padding:0;font-size:21px} .mark{width:30px;height:30px}nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}.nav-label,.local{display:none}nav a{min-height:42px;padding:5px 6px;gap:6px;font-size:13px}.bar{height:45px;padding:0 16px}main{padding:22px 16px 36px}.grid{grid-template-columns:minmax(0,1fr)}h1{font-size:29px}.feature h2{font-size:26px}.intro{flex-wrap:wrap;margin-bottom:17px}.pane{padding:15px}.mobile-hide{display:none}td,th{padding-inline:5px}.row{gap:8px}}
 @media(prefers-reduced-motion:no-preference){a,button{transition:background-color 150ms,color 150ms}}
 .chat{display:grid;grid-template-rows:auto 1fr auto;min-height:57vh;gap:22px}.chat-thread{display:grid;align-content:start;gap:16px;max-width:720px;width:100%;margin:0 auto}.message{max-width:88%;border:1px solid var(--line);border-radius:12px;padding:12px 15px;overflow-wrap:anywhere}.message.user{justify-self:end;background:var(--tint)}.chat-entry{max-width:720px;width:100%;margin:0 auto}.chat-entry textarea{min-height:74px}.chat-entry button:disabled{opacity:.65;cursor:default}
-nav .subnav{position:relative;margin-left:18px;padding-left:12px;font-size:13px}nav .subnav::before{content:"";position:absolute;left:0;top:4px;bottom:4px;border-left:1px solid #bcb3a8}
+nav .menu-parent{padding:8px 12px;min-height:42px;font-size:14px;font-weight:650}nav .subnav{position:relative;margin-left:18px;padding-left:12px;font-size:13px}nav .subnav::before{content:"";position:absolute;left:0;top:4px;bottom:4px;border-left:1px solid #bcb3a8}
 @media(max-width:767px){nav .subnav{margin-left:9px;padding-left:8px}}
 .settings-form input{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 11px;background:var(--surface);color:var(--ink)}.settings-form button:disabled{opacity:.65;cursor:default}.settings-form .dock{margin-top:4px}
 </style>
@@ -40,7 +40,10 @@ nav .subnav{position:relative;margin-left:18px;padding-left:12px;font-size:13px}
     <a href="#chat"><i class="nav-icon circle" aria-hidden="true"></i>AI 对话</a>
     <a href="#documents"><i class="nav-icon file" aria-hidden="true"></i>文档资料</a>
     <a href="#history"><i class="nav-icon lines" aria-hidden="true"></i>简报历史</a>
-    <a href="#activity"><i class="nav-icon lines" aria-hidden="true"></i>服务动态</a>
+    <div role="group" aria-label="服务集成">
+      <div class="menu-parent">服务集成</div>
+      <a class="subnav" href="#activity">GitHub</a>
+    </div>
     <div class="nav-label">求职 · v0.2</div>
     <div role="group" aria-label="求职管理">
       <a href="#jobs"><i class="nav-icon" aria-hidden="true"></i>求职管理</a>
@@ -161,7 +164,7 @@ nav .subnav{position:relative;margin-left:18px;padding-left:12px;font-size:13px}
     <section class="pane"><div class="pane-head"><h2>改期示例</h2></div><div class="fields"><div><label for="due">提醒时间</label><input id="due" type="datetime-local" value="2026-11-24T14:00"></div><p class="micro">当前时区 · Asia/Shanghai</p></div></section></div>
   </section>
   <section id="activity" class="screen" tabindex="-1" aria-labelledby="activity-title" hidden>
-    <div class="intro"><div><h1 id="activity-title">服务动态</h1><p>查看已接入服务的近期变更。</p></div><a class="quiet" href="#settings">管理连接 →</a></div>
+    <div class="intro"><div><h1 id="activity-title">GitHub</h1><p>查看已连接账号的近期仓库活动。</p></div><a class="quiet" href="#settings">管理连接 →</a></div>
     <section class="pane"><div class="pane-head"><h2>近期变更</h2><span class="tag dim">来源 · GitHub · 示例</span></div>
       <ul class="rows">
         <li class="row"><span class="tag">推送</span><div class="body"><strong>更新工作台文档</strong><small>example / workstation · main</small></div><small>今天 14:20</small></li>
