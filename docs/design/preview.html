@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mini-paw · 前端页面设计</title>
+<style>
+:root{color-scheme:light;--canvas:#f6f7f2;--surface:#fff;--ink:#192522;--muted:#54635e;--line:#dce4dd;--green:#18574d;--tint:#e6f0e9;--amber:#805322;--pale:#f8efd9;--radius:14px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:inherit;text-decoration:none} a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #24766a;outline-offset:4px}
+button,input,textarea{font:inherit}button,a{touch-action:manipulation}button{cursor:pointer}h1,h2,h3,p{margin:0}h1{font-size:36px;line-height:1.2;letter-spacing:-.045em}h2{font-size:20px;line-height:1.35}h3{font-size:16px}.muted{color:var(--muted)}small{font-size:13px}.mono{font-family:ui-monospace,SFMono-Regular,monospace;font-variant-numeric:tabular-nums}
+.app{min-height:100dvh;display:grid;grid-template-columns:218px minmax(0,1fr)}
+.side{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;border-right:1px solid var(--line);background:#eef1e9;padding:28px 18px;gap:30px}
+.brand{display:flex;align-items:center;gap:11px;padding-inline:7px;font-weight:750;font-size:23px;letter-spacing:-.06em}.mark{display:grid;place-items:center;width:34px;height:34px;background:var(--green);color:white;border-radius:10px;font-family:ui-monospace,monospace;font-size:20px;letter-spacing:-.14em}
+nav{display:grid;gap:4px}.nav-label{margin:9px 10px 4px;font-size:12px;color:var(--muted)}
+nav a{display:flex;align-items:center;min-height:42px;padding:8px 12px;border-radius:8px;gap:10px;font-size:14px}nav a:hover,.quiet:hover{background:var(--tint)}nav a[aria-current=page]{color:var(--green);background:#dce9df;font-weight:700}.nav-icon{width:13px;height:13px;border:1.5px solid currentColor;border-radius:3px;flex:none}.nav-icon.circle{border-radius:50%}.nav-icon.lines{height:10px;border-inline:0;border-radius:0}.nav-icon.file{border-radius:2px 5px 2px 2px;width:11px}.local{margin-top:auto;padding:12px 8px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:7px}
+.workspace{min-width:0}.bar{height:64px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,4vw,56px);font-size:13px;color:var(--muted)}.crumb strong{color:var(--ink)}.demo-note{background:#edf0e8;padding:3px 10px;border-radius:20px}
+main{max-width:1350px;margin:auto;padding:34px clamp(20px,4vw,56px) 48px}.screen[hidden]{display:none}.screen:focus{outline:none}.intro{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:26px}.intro p{margin-top:8px;color:var(--muted)}.date{font:13px ui-monospace,monospace;color:var(--muted)}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px}.pane{min-width:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:22px}.pane-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.gap{margin-top:20px}.wide{grid-column:1/-1}
+.feature{min-height:230px;background:var(--green);color:#fff;padding:27px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between}.feature p{max-width:37em;color:#e2efe7;margin-top:9px}.feature h2{font-size:31px;letter-spacing:-.045em}.feature small{display:block;margin-bottom:8px;color:#d2e6dc}.action{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 15px;border:1px solid transparent;border-radius:8px;font-size:14px;font-weight:650;gap:7px;white-space:nowrap}.button{background:var(--green);color:white}.button:hover{background:#12463d}.paper-button{background:#fff;color:var(--green)}.paper-button:hover{background:#eaf2e9}.outline{background:#fff;border-color:var(--line)}.outline:hover{background:var(--tint)}.quiet{display:inline-flex;align-items:center;min-height:38px;padding:4px 8px;color:var(--green);white-space:nowrap;border-radius:6px}
+.rows{list-style:none;margin:0;padding:0}.row{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid #e8eee8;min-width:0}.row:first-child{border-top:0}.row .body{flex:1;min-width:0}.row strong,.file-name{overflow-wrap:anywhere}.row small{display:block;color:var(--muted)}.file{font-weight:700}.stamp,.tag{display:inline-flex;align-items:center;border-radius:6px;padding:3px 7px;white-space:nowrap;font:650 12px/1.5 ui-monospace,monospace;background:var(--tint);color:var(--green)}.stamp{width:36px;height:35px;justify-content:center}.pdf{background:#f4eae4;color:#8a4d31}.amber{color:var(--amber);background:var(--pale)}.dim{background:#eef0ed;color:var(--muted)}.rule{border:0;border-top:1px solid var(--line);margin:17px 0}
+table{width:100%;border-collapse:collapse;text-align:left}thead{color:var(--muted);font-size:13px}th,td{padding:12px 7px;border-bottom:1px solid #e8eee8}th:first-child,td:first-child{padding-left:0}tr:last-child td{border-bottom:0}td input{width:18px;height:18px;accent-color:var(--green)}.chosen{background:#f2f7f2}label{display:block;font-weight:650;margin-bottom:6px}input[type=text],input[type=datetime-local],textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 11px;background:white;color:var(--ink)}textarea{min-height:90px;resize:vertical}form,.fields{display:grid;gap:14px} .note{padding:13px 15px;border-radius:8px;background:var(--tint);color:var(--green);font-size:14px}.dock{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:17px}.reading{max-width:660px}.reading h2{font-size:27px}.reading h3{margin-top:20px}.reading p{margin:8px 0 0}.reading a{color:var(--green);text-decoration:underline}.empty{min-height:170px;display:grid;align-content:center;justify-items:center;gap:7px;text-align:center;color:var(--muted)}.badgebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.micro{font-size:13px;color:var(--muted);margin-top:6px}.text-link{color:var(--green);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:1000px){.app{grid-template-columns:170px minmax(0,1fr)}.side{padding-inline:12px}.pane{padding:16px}.grid{gap:12px}}
+@media(max-width:767px){.app{display:block}.side{position:static;height:auto;padding:13px 16px 9px;border-right:0;border-bottom:1px solid var(--line);gap:10px}.brand{padding:0;font-size:21px} .mark{width:30px;height:30px}nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}.nav-label,.local{display:none}nav a{min-height:42px;padding:5px 6px;gap:6px;font-size:13px}.bar{height:45px;padding:0 16px}main{padding:22px 16px 36px}.grid{grid-template-columns:minmax(0,1fr)}h1{font-size:29px}.feature h2{font-size:26px}.intro{flex-wrap:wrap;margin-bottom:17px}.pane{padding:15px}.mobile-hide{display:none}td,th{padding-inline:5px}.row{gap:8px}}
+@media(prefers-reduced-motion:no-preference){a,button{transition:background-color 150ms,color 150ms}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+  <a class="brand" href="#home"><span class="mark" aria-hidden="true">m.</span>mini-paw</a>
+  <nav aria-label="工作台导航">
+    <div class="nav-label">工作区</div>
+    <a href="#home" aria-current="page"><i class="nav-icon" aria-hidden="true"></i>工作台</a>
+    <a href="#documents"><i class="nav-icon file" aria-hidden="true"></i>文档资料</a>
+    <a href="#history"><i class="nav-icon lines" aria-hidden="true"></i>简报历史</a>
+    <div class="nav-label">求职 · v0.2</div>
+    <a href="#jobs"><i class="nav-icon" aria-hidden="true"></i>求职管理</a>
+    <a href="#resumes"><i class="nav-icon file" aria-hidden="true"></i>简历版本</a>
+    <a href="#reminders"><i class="nav-icon circle" aria-hidden="true"></i>站内提醒</a>
+  </nav>
+  <div class="local"><span class="dot"></span>本地工作区</div>
+</aside>
+<div class="workspace">
+<header class="bar"><span class="crumb">工作区 <span aria-hidden="true">/</span> <strong id="current-page">工作台</strong></span><span class="demo-note">设计预览 · 示例数据</span></header>
+<main id="main">
+  <section id="home" class="screen" tabindex="-1" aria-labelledby="home-title">
+    <div class="intro"><div><h1 id="home-title">工作台</h1><p>继续整理资料，或回看最近生成的简报。</p></div><span class="date">11 / 22 · 周日</span></div>
+    <div class="grid">
+      <section class="pane feature"><div><small>文档简报</small><h2>从本机资料新建简报</h2><p>选取 PDF 或 Markdown，确认本轮使用的片段，再生成带来源的简报。</p></div><a class="action paper-button" href="#documents">新建简报 <span aria-hidden="true">↗</span></a></section>
+      <section class="pane"><div class="pane-head"><h2>最近资料</h2><a class="quiet" href="#documents">查看全部 →</a></div><ul class="rows">
+        <li class="row"><span class="stamp pdf">PDF</span><div class="body"><strong>产品设计访谈.pdf</strong><small>用于「个人工作站需求整理」</small></div></li>
+        <li class="row"><span class="stamp">MD</span><div class="body"><strong>工作站需求笔记.md</strong><small>用于「个人工作站需求整理」</small></div></li>
+        <li class="row"><span class="stamp">MD</span><div class="body"><strong>本周学习记录.md</strong><small>用于「本周学习回顾」</small></div></li>
+      </ul></section>
+      <section class="pane wide"><div class="pane-head"><h2>近期简报</h2><a class="quiet" href="#history">查看历史 →</a></div><ul class="rows">
+        <li class="row"><span class="stamp">MD</span><div class="body"><a class="text-link" href="#result"><strong>个人工作站需求整理</strong></a><small>11 月 22 日 · 2 份来源</small></div><span class="tag">已保存</span></li>
+        <li class="row"><span class="stamp">MD</span><div class="body"><strong>本周学习回顾</strong><small>11 月 20 日 · 1 份来源</small></div><span class="tag dim">已生成</span></li>
+      </ul></section>
+    </div>
+  </section>
+
+  <section id="documents" class="screen" tabindex="-1" aria-labelledby="documents-title" hidden>
+    <div class="intro"><div><h1 id="documents-title">文档资料</h1><p>选择要用于简报的本机文件。</p></div></div>
+    <div class="grid">
+      <section class="pane"><div class="pane-head"><h2>本机资料</h2><small class="muted">3 份文件</small></div>
+      <table><thead><tr><th scope="col">选择</th><th scope="col">文件名</th><th scope="col">格式</th></tr></thead><tbody>
+        <tr class="chosen"><td><input aria-label="产品设计访谈.pdf" type="checkbox" checked disabled></td><td class="file-name">产品设计访谈.pdf</td><td><span class="tag pdf">PDF</span></td></tr>
+        <tr class="chosen"><td><input aria-label="工作站需求笔记.md" type="checkbox" checked disabled></td><td class="file-name">工作站需求笔记.md</td><td><span class="tag">MD</span></td></tr>
+        <tr><td><input aria-label="本周学习记录.md" type="checkbox" disabled></td><td class="file-name">本周学习记录.md</td><td><span class="tag">MD</span></td></tr>
+      </tbody></table></section>
+      <section class="pane"><div class="pane-head"><h2>本轮选材</h2><span class="tag">2 / 4</span></div><ul class="rows">
+        <li class="row"><span class="stamp pdf">PDF</span><div class="body file-name">产品设计访谈.pdf</div></li>
+        <li class="row"><span class="stamp">MD</span><div class="body file-name">工作站需求笔记.md</div></li>
+      </ul><div class="dock"><a class="action button" href="#compose">查看待发送片段 →</a></div></section>
+    </div>
+  </section>
+
+  <section id="compose" class="screen" tabindex="-1" aria-labelledby="compose-title" hidden>
+    <div class="intro"><div><h1 id="compose-title">新建简报</h1><p>填写主题，并确认本轮发送给云模型的内容。</p></div><a class="quiet" href="#documents">← 返回资料</a></div>
+    <div class="grid">
+      <section class="pane fields"><div><label for="topic">简报主题</label><input id="topic" type="text" value="个人工作站需求整理"></div>
+      <div class="note">生成时，云模型会收到主题和下方确认的片段。</div>
+      <div><label for="s1">S1 · 产品设计访谈.pdf</label><textarea id="s1">用户希望从现有文件夹中直接选材，保存简报时能追溯来源。</textarea></div>
+      <div><label for="s2">S2 · 工作站需求笔记.md</label><textarea id="s2">首版验证资料选择、片段确认、简报生成与历史回查。</textarea></div>
+      <div class="dock"><a class="action button" href="#result">确认并查看生成示例 →</a></div></section>
+      <section class="pane"><h2>简报预览</h2><div class="empty"><strong>等待生成</strong><p>正文和引用会在这里显示。</p></div></section>
+    </div>
+  </section>
+
+  <section id="history" class="screen" tabindex="-1" aria-labelledby="history-title" hidden>
+    <div class="intro"><div><h1 id="history-title">简报历史</h1><p>查看已生成的正文、来源及保存状态。</p></div><a class="action button" href="#documents">新建简报</a></div>
+    <section class="pane"><table><thead><tr><th scope="col">名称</th><th scope="col">状态</th><th scope="col" class="mobile-hide">时间</th><th scope="col">来源</th></tr></thead><tbody>
+      <tr><td><a class="text-link" href="#result">个人工作站需求整理</a></td><td><span class="tag">已保存</span></td><td class="mobile-hide">11 月 22 日</td><td>2 份</td></tr>
+      <tr><td>本周学习回顾</td><td><span class="tag dim">已生成</span></td><td class="mobile-hide">11 月 20 日</td><td>1 份</td></tr>
+    </tbody></table></section>
+  </section>
+
+  <section id="result" class="screen" tabindex="-1" aria-labelledby="result-title" hidden>
+    <div class="intro"><div><h1 id="result-title">个人工作站需求整理</h1><p>11 月 22 日 · 2 份来源</p></div><a class="quiet" href="#history">← 返回历史</a></div>
+    <div class="grid"><article class="pane reading"><h2>简报</h2><h3>首版工作流</h3><p>从本机文件夹选择 PDF 或 Markdown，先确认用于生成的片段，再输出带来源的简报。<a href="#source-s1">[S1]</a></p><h3>验收关注点</h3><p>保存 Markdown 后重开工作台，仍能查回正文和来源。<a href="#source-s2">[S2]</a></p></article>
+    <aside class="pane"><div class="pane-head"><h2>来源索引</h2><span class="tag">已保存</span></div><ul class="rows">
+      <li class="row" id="source-s1" tabindex="-1"><span class="stamp">S1</span><div class="body file-name">产品设计访谈.pdf</div></li>
+      <li class="row" id="source-s2" tabindex="-1"><span class="stamp">S2</span><div class="body file-name">工作站需求笔记.md</div></li>
+    </ul><hr class="rule"><p class="micro file-name">产物 · 个人工作站需求整理.md</p></aside></div>
+  </section>
+
+  <section id="jobs" class="screen" tabindex="-1" aria-labelledby="jobs-title" hidden>
+    <div class="intro"><div><h1 id="jobs-title">求职管理</h1><p>回查岗位记录、投递版本和下一次跟进。</p></div></div>
+    <div class="grid"><section class="pane"><div class="pane-head"><h2>岗位</h2><span class="tag dim">全部状态</span></div>
+    <table><thead><tr><th scope="col">岗位</th><th scope="col">状态</th><th scope="col" class="mobile-hide">下一步</th></tr></thead><tbody>
+      <tr><td><a class="text-link" href="#job-detail">前端开发工程师</a><div class="micro">示例公司 A</div></td><td><span class="tag">面试</span></td><td class="mobile-hide">11 月 24 日</td></tr>
+      <tr><td>全栈开发工程师<div class="micro">示例公司 B</div></td><td><span class="tag dim">已投递</span></td><td class="mobile-hide">11 月 22 日</td></tr>
+    </tbody></table></section>
+    <section class="pane"><div class="pane-head"><h2>最近待办</h2><a class="quiet" href="#reminders">查看提醒 →</a></div><ul class="rows"><li class="row"><div class="body"><strong>跟进投递结果</strong><small>全栈开发工程师</small></div><span class="tag amber">已到期</span></li></ul></section></div>
+  </section>
+
+  <section id="job-detail" class="screen" tabindex="-1" aria-labelledby="job-title" hidden>
+    <div class="intro"><div><h1 id="job-title">前端开发工程师</h1><p>示例公司 A · 面试</p></div><a class="quiet" href="#jobs">← 返回岗位</a></div>
+    <div class="grid"><section class="pane"><h2>职位描述</h2><p class="gap">维护 Web 应用的交互与组件，参与性能与无障碍改进。</p><hr class="rule"><h2>投递记录</h2><ul class="rows gap"><li class="row"><span class="stamp pdf">PDF</span><div class="body"><strong>前端简历 v1</strong><small>11 月 19 日 · 投递时使用</small></div><a class="quiet" href="#resumes">查看版本 →</a></li></ul></section>
+    <section class="pane"><h2>下次面试</h2><p class="gap mono">11 / 24　14:00</p><p class="micro">本机时间 · 视频面试</p><div class="dock"><a class="action outline" href="#reminders">查看提醒</a></div></section></div>
+  </section>
+
+  <section id="resumes" class="screen" tabindex="-1" aria-labelledby="resumes-title" hidden>
+    <div class="intro"><div><h1 id="resumes-title">简历版本</h1><p>每次投递保留实际使用的版本。</p></div></div>
+    <section class="pane"><table><thead><tr><th scope="col">版本名</th><th scope="col">格式</th><th scope="col" class="mobile-hide">创建日期</th><th scope="col">关联投递</th></tr></thead><tbody>
+      <tr><td>前端简历 v2</td><td><span class="tag">MD</span></td><td class="mobile-hide">11 月 22 日</td><td>0 次</td></tr>
+      <tr><td>前端简历 v1</td><td><span class="tag pdf">PDF</span></td><td class="mobile-hide">11 月 19 日</td><td><a class="text-link" href="#job-detail">1 次</a></td></tr>
+    </tbody></table></section>
+  </section>
+
+  <section id="reminders" class="screen" tabindex="-1" aria-labelledby="reminders-title" hidden>
+    <div class="intro"><div><h1 id="reminders-title">站内提醒</h1><p>面试与跟进时间按本机时区展示。</p></div></div>
+    <div class="grid"><section class="pane"><h2>到期未处理</h2><ul class="rows gap"><li class="row"><div class="body"><strong>跟进投递结果</strong><small>全栈开发工程师 · 11 月 22 日 10:00</small></div><span class="tag amber">已到期</span></li></ul>
+    <hr class="rule"><h2>即将到期</h2><ul class="rows gap"><li class="row"><div class="body"><a class="text-link" href="#job-detail"><strong>前端开发视频面试</strong></a><small>11 月 24 日 14:00</small></div><span class="tag">面试</span></li></ul></section>
+    <section class="pane"><div class="pane-head"><h2>改期示例</h2></div><div class="fields"><div><label for="due">提醒时间</label><input id="due" type="datetime-local" value="2026-11-24T14:00"></div><p class="micro">当前时区 · Asia/Shanghai</p></div></section></div>
+  </section>
+</main>
+</div>
+</div>
+<script>
+const screens = [...document.querySelectorAll(".screen")];
+const nav = [...document.querySelectorAll("nav a")];
+const destinations = {compose:"documents",result:"history","job-detail":"jobs"};
+function showPage(focus = false) {
+  const id = location.hash.slice(1);
+  const marker = id === "source-s1" || id === "source-s2";
+  const current = screens.find((screen) => screen.id === (marker ? "result" : id)) || screens[0];
+  screens.forEach((screen) => { screen.hidden = screen !== current; });
+  for (const link of nav) {
+    if (link.hash.slice(1) === (destinations[current.id] || current.id)) link.setAttribute("aria-current","page");
+    else link.removeAttribute("aria-current");
+  }
+  document.querySelector("#current-page").textContent = current.querySelector("h1").textContent;
+  if (focus) {
+    if (!marker) window.scrollTo(0,0);
+    (marker ? document.getElementById(id) : current).focus({preventScroll: !marker});
+  }
+}
+window.addEventListener("hashchange", () => showPage(true));
+document.addEventListener("click", (event) => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+  showPage(true);
+});
+showPage();
+</script>
+</body>
+</html>
