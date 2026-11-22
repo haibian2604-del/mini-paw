@@ -119,7 +119,10 @@ export default function App() {
                 {links.map((page) => (
                   <a className="work-nav-link"
                     key={page.path} href={`#${page.path}`}
-                    aria-current={current?.path === page.path ? "page" : undefined}>{page.name}</a>
+                    aria-current={current?.path === page.path ? "page" : undefined}>
+                    <page.icon className="size-4 shrink-0" aria-hidden="true" />
+                    <span>{page.name}</span>
+                  </a>
                 ))}
               </div>
             );
