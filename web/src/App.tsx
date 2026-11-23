@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUpRight, FileText } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
 import { BriefComposer } from "@/features/briefs/BriefComposer";
 import { DocumentCatalog } from "@/features/documents/DocumentCatalog";
-import { Resumes } from "@/features/careers/Resumes";
-import { Jobs } from "@/features/careers/Jobs";
+import { Reminders } from "@/features/reminders/Reminders";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
 import { exampleDocuments, type Brief } from "@/features/workspace/examples";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { getPage, navigation } from "@/features/workspace/navigation";
+
+const Jobs = lazy(() => import("@/features/careers/Jobs").then(({ Jobs }) => ({ default: Jobs })));
+const Resumes = lazy(() => import("@/features/careers/Resumes").then(({ Resumes }) => ({ default: Resumes })));
 
 function subscribeRoute(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
@@ -83,6 +85,7 @@ function Home({ briefs, preview }: { briefs: Brief[]; preview: boolean }) {
           <p className="text-muted-foreground">待办和平台动态将在相应功能开放后显示。</p>
         </section>
       )}
+      {!preview && <Reminders summary />}
       <section className="work-pane col-span-full space-y-4">
         <div className="pane-heading"><h2 className="pane-title">近期简报</h2><a className="work-link" href="#/briefs">查看历史</a></div>
         <BriefList briefs={briefs.slice(0, 3)} />
@@ -156,6 +159,7 @@ export default function App() {
             {path === "/briefs/new" && <a className="work-link" href="#/documents">← 返回资料</a>}
             {brief && <a className="work-link" href="#/briefs">← 返回历史</a>}
           </div>
+          <Suspense fallback={<p role="status">正在加载页面…</p>}>
           {path === "/" && <>
             {!preview && <ServiceStatus />}
             {history.loading && <p role="status">正在读取简报历史…</p>}
@@ -174,6 +178,7 @@ export default function App() {
               )}
             </>
           )}
+          {path === "/connections/activity" && <Reminders />}
           {path === "/jobs/resumes" && <Resumes />}
           {(path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
             <Jobs key={path} id={path === "/jobs" ? undefined : path.slice("/jobs/".length)} />}
@@ -203,6 +208,7 @@ export default function App() {
             </p>
           </div>}
           {!current && <div className="work-pane"><a className="work-link" href="#/">返回工作台</a></div>}
+          </Suspense>
         </main>
       </div>
     </div>

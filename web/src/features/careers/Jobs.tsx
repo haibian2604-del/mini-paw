@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Reminders } from "@/features/reminders/Reminders";
 import { Applications } from "./Applications";
 import { api, changedFields, statuses, useLoad, type Document, type Job, type JobDetail } from "./api";
 
@@ -121,6 +122,7 @@ export function JobPage({ id }: { id: string }) {
         <JobDocuments key={job.id + JSON.stringify(job.documents)} job={job} onSaved={detail.refresh} />
       </div>
       <Applications job={job} onSaved={detail.refresh} />
+      <Reminders jobId={job.id} />
     </div>
   );
 }

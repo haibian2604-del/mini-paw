@@ -15,6 +15,7 @@ from server.briefs.routes import router as briefs_router
 from server.models.client import stream_model
 from server.careers.applications import router as applications_router
 from server.careers.jobs import router as jobs_router
+from server.careers.reminders import router as reminders_router
 from server.careers.resumes import router as resumes_router
 from server.documents.catalog import router as catalog_router
 from server.config import Settings
@@ -117,6 +118,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(briefs_router)
     app.include_router(catalog_router)
     app.include_router(jobs_router)
+    app.include_router(reminders_router)
     app.include_router(resumes_router)
     app.include_router(applications_router)
 

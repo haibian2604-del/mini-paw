@@ -21,7 +21,7 @@ export const navigation: NavGroup[] = [
     { path: "/assets/collections", icon: Bookmark, description: "整理常用代码片段与参考链接。", name: "代码片段 / 书签收藏" },
   ] },
   { name: "连接与动态", pages: [
-    { path: "/connections/activity", icon: Activity, description: "汇总平台变更、消息和到期提醒。", name: "变更与消息流" },
+    { path: "/connections/activity", ready: true, icon: Activity, description: "汇总平台变更、消息和到期提醒。", name: "变更与消息流" },
     { path: "/connections/platforms", icon: Plug, description: "管理第三方账号授权和连接状态。", name: "平台与集成" },
   ] },
   { name: "实验室 / 专项", pages: [

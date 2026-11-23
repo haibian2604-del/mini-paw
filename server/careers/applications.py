@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from server.careers.resumes import resume_file_url
-from server.careers.time import normalize_time
+from server.careers.time import normalize_time, parse_time
 from server.storage.db import connect
 
 router = APIRouter(prefix="/api/jobs")
@@ -22,15 +22,7 @@ class ApplicationInput(BaseModel):
     @field_validator("submitted_at", mode="before")
     @classmethod
     def timestamp_string(cls, value) -> datetime:
-        if not isinstance(value, str):
-            raise ValueError("Expected an ISO timestamp")
-        return datetime.fromisoformat(value)
-
-    @field_validator("submitted_at")
-    @classmethod
-    def zoned_time(cls, value: datetime) -> datetime:
-        normalize_time(value)
-        return value
+        return parse_time(value)
 
 
 @router.post("/{id}/applications")
