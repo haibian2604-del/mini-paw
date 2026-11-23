@@ -25,6 +25,7 @@ from server.config import Settings
 from server.settings import load_settings, router as settings_router
 from server.documents.files import SourceError
 from server.documents.routes import router as sources_router
+from server.prompts.routes import router as prompts_router
 from server.storage.db import migrate
 
 WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
@@ -130,6 +131,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(sources_router)
     app.include_router(briefs_router)
     app.include_router(chat_router)
+    app.include_router(prompts_router)
     app.include_router(catalog_router)
     app.include_router(jobs_router)
     app.include_router(reminders_router)
