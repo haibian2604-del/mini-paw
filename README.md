@@ -4,7 +4,7 @@ mini-paw 是为个人 Mac 设计的本地 Web 工作站，用来整理文档、�
 
 ## 开发进度
 
-v0.1 已实现资料预览与确认、模型流式生成和停止、生成历史、来源回查及浏览器下载。真实云模型验收待配置端点后完成。
+v0.1 已实现资料预览与确认、模型流式生成和停止、生成历史、来源回查及浏览器下载。已使用 GLM-5.3-Flash 验证真实云模型完整流程。
 
 | 版本 | 计划功能 |
 | --- | --- |
@@ -41,7 +41,16 @@ uv run uvicorn server.app:app_factory --factory --host 127.0.0.1 --port 8000
 - `MINI_PAW_MODEL_ID` 为模型名称。
 - `MINI_PAW_MODEL_API_KEY` 为服务端密钥。
 
-模型配置缺失时仍可预览资料和查询历史，生成操作会显示配置提示。启动命令默认从环境读取配置。生成整轮上限为 90 秒，正文最多 32,000 字符，一次运行一个生成任务。离开生成页会取消当前请求，已完成简报保留在数据库中。
+模型配置缺失时仍可预览资料和查询历史，生成操作会显示配置提示。启动命令默认从环境读取配置。本机若已将配置保存在 `~/Library/Application Support/mini-paw/settings.env`，可使用以下命令加载并启动服务。
+
+```bash
+set -a
+source "$HOME/Library/Application Support/mini-paw/settings.env"
+set +a
+uv run uvicorn server.app:app_factory --factory --host 127.0.0.1 --port 8000
+```
+
+生成整轮上限为 90 秒，正文最多 32,000 字符，一次运行一个生成任务。离开生成页会取消当前请求，已完成简报保留在数据库中。
 
 ## 数据备份与回查
 
