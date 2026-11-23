@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { CHAT_HANDOFF_KEY } from "@/features/prompts/api";
 import { SourcePicker } from "@/features/documents/SourcePicker";
 import { exampleChatSessions, exampleDocuments } from "@/features/workspace/examples";
 import * as api from "./api";
@@ -122,8 +123,14 @@ export function ChatPage({ preview }: { preview: boolean }) {
     if (!chat || booted.current) return;
     booted.current = true;
     if (chat.handoff) {
-      // The value is already captured by the memo; drain the key exactly once.
-      try { sessionStorage.removeItem(api.CHAT_DRAFT_KEY); } catch { /* storage unavailable */ }
+      // The value is already captured by the memo; drain the keys exactly once.
+      try {
+        sessionStorage.removeItem(api.CHAT_DRAFT_KEY);
+        if (sessionStorage.getItem(CHAT_HANDOFF_KEY) === "1") {
+          sessionStorage.removeItem(CHAT_HANDOFF_KEY);
+          setNotice("已带入模板，请确认后发送。");
+        }
+      } catch { /* storage unavailable */ }
     }
     const boot = chat.handoff
       ? chat.session.create().catch(() => setNotice("无法新建会话，请重试。"))

@@ -16,7 +16,7 @@ export const navigation: NavGroup[] = [
     { path: "/documents", icon: Files, name: "文档资料", ready: true },
   ] },
   { name: "资产库", pages: [
-    { path: "/assets/prompts", icon: SquareTerminal, description: "保存常用指令，按名称和标签查找并复用。", name: "Prompt 模板" },
+    { path: "/assets/prompts", icon: SquareTerminal, description: "保存常用指令，按名称和标签查找并复用。", name: "Prompt 模板", ready: true },
     { path: "/assets/skills", icon: Workflow, description: "管理任务步骤，在使用前确认步骤和所需权限。", name: "Skills / 工作流" },
     { path: "/assets/collections", icon: Bookmark, description: "整理常用代码片段与参考链接。", name: "代码片段 / 书签收藏" },
   ] },

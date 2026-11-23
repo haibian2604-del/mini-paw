@@ -1,5 +1,6 @@
 import type { ChatSession } from "@/features/chat/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
+import type { Prompt } from "@/features/prompts/api";
 
 export const exampleDocuments = [
   { name: "产品设计访谈.pdf", format: "pdf", text: "首版以本机资料和可追溯简报为主。用户希望先核对片段，再发送给模型。" },
@@ -53,6 +54,24 @@ export const exampleChatSessions: ChatSession[] = [
     ],
   },
   { id: "chat-sample-2", title: "面试复盘", created_at: "2026-11-22T11:00:00", updated_at: "2026-11-22T11:12:00" },
+];
+
+export const examplePrompts: Prompt[] = [
+  {
+    id: "prompt-sample-1", name: "周报整理", tags: ["写作", "周报"],
+    content: "把本周的记录整理成一份简明周报：先列进展，再写遇到的问题，最后给出下周计划，语气平实，不超过 500 字。",
+    created_at: "2026-11-22T09:00:00", updated_at: "2026-11-22T09:00:00",
+  },
+  {
+    id: "prompt-sample-2", name: "SQL 解释", tags: ["sql", "数据库"],
+    content: "逐行解释这段 SQL 的作用，指出可能的全表扫描与索引缺失，并给出改写建议。",
+    created_at: "2026-11-22T09:05:00", updated_at: "2026-11-22T09:05:00",
+  },
+  {
+    id: "prompt-sample-3", name: "面试复盘", tags: ["求职"],
+    content: "根据本次面试的问题与我的回答，指出可以改进的三点。",
+    created_at: "2026-11-22T09:10:00", updated_at: "2026-11-22T09:10:00",
+  },
 ];
 
 export function briefMarkdown(brief: Brief) {
