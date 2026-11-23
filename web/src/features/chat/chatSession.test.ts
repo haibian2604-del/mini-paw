@@ -209,8 +209,82 @@ test("context notice shows before send and hides while running", async () => {
   expect(chat.view().running).toBe(false);
 });
 
+test("open clears the previous session's draft and sources", async () => {
+  const store = {
+    sessions: [
+      { ...session("s1"), turns: [] as ChatTurn[] },
+      { ...session("s2"), turns: [] as ChatTurn[] },
+    ],
+  };
+  const deps = storeDeps(store, async () => { throw new Error("unexpected openStream"); });
+  const chat = createChatSession(deps, () => {});
+  await chat.load();
+  await chat.open("s1");
+  chat.setDraft("问题");
+  chat.setSources([SOURCE]);
+  await chat.open("s2");
+  const state = chat.view();
+  expect(state.sessionId).toBe("s2");
+  expect(state.draft).toBe("");
+  expect(state.sources).toEqual([]);
+  expect(state.output).toBe("");
+});
+
+test("send completing after a session switch stamps the original session", async () => {
+  const store = {
+    sessions: [
+      { ...session("s1"), turns: [] as ChatTurn[] },
+      { ...session("s2"), turns: [] as ChatTurn[] },
+    ],
+  };
+  const getSessionCalls: string[] = [];
+  let finish: (() => void) | undefined;
+  const deps = storeDeps(store, async () => new Response(new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(
+        'event: started\r\ndata: {"id":"t-new"}\r\n\r\nevent: delta\r\ndata: {"text":"你"}\r\n\r\n',
+      ));
+      finish = () => {
+        store.sessions[0].turns!.push(turn({
+          id: "t-new", status: "completed", assistant_text: "你好",
+          finished_at: "2026-01-01T00:02:00Z",
+        }));
+        controller.enqueue(new TextEncoder().encode(
+          'event: delta\r\ndata: {"text":"好"}\r\n\r\nevent: completed\r\ndata: {"id":"t-new"}\r\n\r\n',
+        ));
+        controller.close();
+      };
+    },
+  }), { status: 200 }));
+  const getSession = deps.getSession;
+  deps.getSession = async (id) => {
+    getSessionCalls.push(id);
+    return getSession(id);
+  };
+  const chat = createChatSession(deps, () => {});
+  await chat.load();
+  await chat.open("s1");
+  chat.setDraft("问题");
+  chat.setSources([SOURCE]);
+  const sending = chat.send();
+  await vi.waitFor(() => expect(chat.view().output).toBe("你"));
+  await chat.open("s2");
+  const switched = chat.view();
+  expect(switched.draft).toBe("");
+  expect(switched.sources).toEqual([]);
+  expect(switched.output).toBe("");
+  finish!();
+  await sending;
+  const state = chat.view();
+  expect(getSessionCalls[getSessionCalls.length - 1]).toBe("s1");
+  expect(state.detail?.id).toBe("s1");
+  expect(state.detail?.turns?.some((item) => item.id === "t-new" && item.status === "completed")).toBe(true);
+  expect(state.draft).toBe("");
+  expect(state.sources).toEqual([]);
+});
+
 test("create starts a new session and adopts the handoff draft", async () => {
-  const store = { sessions: [session("s1")] };
+  const store = { sessions: [{ ...session("s1"), turns: [] as ChatTurn[] }] };
   const deps = storeDeps(store, async () => { throw new Error("unexpected openStream"); });
   deps.createSession = async () => {
     const created = session("s2");
@@ -220,12 +294,36 @@ test("create starts a new session and adopts the handoff draft", async () => {
   deps.takeHandoffDraft = () => "来自提示页的问题";
   const chat = createChatSession(deps, () => {});
   await chat.load();
+  await chat.open("s1");
+  chat.setDraft("旧草稿");
+  chat.setSources([SOURCE]);
   await chat.create();
   const state = chat.view();
   expect(state.sessions.map((item) => item.id)).toEqual(["s1", "s2"]);
   expect(state.sessionId).toBe("s2");
   expect(state.detail?.id).toBe("s2");
   expect(state.draft).toBe("来自提示页的问题");
+  expect(state.sources).toEqual([]);
+});
+
+test("create without a handoff clears the previous draft", async () => {
+  const store = { sessions: [{ ...session("s1"), turns: [] as ChatTurn[] }] };
+  const deps = storeDeps(store, async () => { throw new Error("unexpected openStream"); });
+  deps.createSession = async () => {
+    const created = session("s2");
+    store.sessions.push({ ...created, turns: [] });
+    return created;
+  };
+  const chat = createChatSession(deps, () => {});
+  await chat.load();
+  await chat.open("s1");
+  chat.setDraft("旧草稿");
+  chat.setSources([SOURCE]);
+  await chat.create();
+  const state = chat.view();
+  expect(state.sessionId).toBe("s2");
+  expect(state.draft).toBe("");
+  expect(state.sources).toEqual([]);
 });
 
 test("rename updates detail and session list", async () => {
