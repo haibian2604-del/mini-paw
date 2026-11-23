@@ -197,3 +197,17 @@ def test_application_and_status_update_roll_back_together(workspace):
     assert submit(client, job, saved["id"]).status_code == 500
     assert client.get(job).json()["status"] == "to_apply"
     assert client.get(job).json()["applications"] == []
+
+
+def test_preview_distinguishes_missing_snapshot_from_invalid_pdf(workspace):
+    root, data, client = workspace
+    (root / "broken.pdf").write_bytes(b"Not a PDF")
+    saved = version(client, "Broken PDF", document_id=register(client, "broken.pdf"))
+    preview_url = f"{VERSIONS}/{saved['id']}/preview"
+    response = client.get(preview_url)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "pdf_invalid"
+
+    (data / "resumes" / f"{saved['id']}.pdf").unlink()
+    assert client.get(saved["file_url"]).status_code == 404
+    assert client.get(preview_url).status_code == 404

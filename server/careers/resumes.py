@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from server.careers.time import normalize_time
-from server.documents.files import SourceError, open_directory, preview_sources, read_source, source_format
+from server.documents.files import MAX_CHARS, SourceError, extract_pdf, open_directory, read_source, source_format
 from server.documents.repository import get_document
 from server.storage.db import connect
 
@@ -157,16 +157,20 @@ def snapshot_location(id: str, request: Request) -> tuple[Path, str, str]:
     return request.app.state.settings.data_dir / "resumes", filename, format_name
 
 
-@router.get("/{id}/file")
-def download(id: str, request: Request):
-    root, filename, format_name = snapshot_location(id, request)
+def read_snapshot(root: Path, filename: str) -> bytes:
     try:
         with open_directory(root) as directory:
-            content = read_source(directory, filename)
+            return read_source(directory, filename)
     except FileNotFoundError:
         raise HTTPException(404, "找不到简历快照文件") from None
     except OSError:
         raise SourceError("source_unreadable") from None
+
+
+@router.get("/{id}/file")
+def download(id: str, request: Request):
+    root, filename, format_name = snapshot_location(id, request)
+    content = read_snapshot(root, filename)
     return Response(content, media_type="application/pdf" if format_name == "pdf" else "text/markdown", headers={
         "Content-Disposition": f'attachment; filename="{filename}"',
         "X-Content-Type-Options": "nosniff",
@@ -176,6 +180,13 @@ def download(id: str, request: Request):
 
 @router.get("/{id}/preview")
 def preview(id: str, request: Request):
-    root, filename, _ = snapshot_location(id, request)
-    excerpt = preview_sources(root, [filename])[0]
-    return {"text": excerpt["text"], "truncated": excerpt["truncated"]}
+    root, filename, format_name = snapshot_location(id, request)
+    content = read_snapshot(root, filename)
+    if format_name == "pdf":
+        text = extract_pdf(content, filename)
+    else:
+        try:
+            text = content.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise SourceError("invalid_utf8", filename) from None
+    return {"text": text[:MAX_CHARS], "truncated": len(text) > MAX_CHARS}

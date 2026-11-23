@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { api, useLoad, type Document, type ResumePreviewData, type ResumeVersion } from "./api";
+import { formatCareerTime } from "./time";
 
 function ResumePreview({ version, close }: { version: ResumeVersion; close: () => void }) {
   const preview = useLoad<ResumePreviewData>(`/api/resume-versions/${version.id}/preview`);
@@ -58,7 +59,7 @@ export function Resumes() {
           <li key={version.id} className="space-y-2 wrap-anywhere py-3">
             <p className="font-medium">{version.label}</p>
             <p className="text-sm text-muted-foreground">
-              {version.format.toUpperCase()} · <time dateTime={version.created_at}>{new Date(version.created_at).toLocaleString("zh-CN")}</time>
+              {version.format.toUpperCase()} · <time dateTime={version.created_at}>{formatCareerTime(version.created_at)}</time>
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="outline" size="sm" onClick={() => setSelected(version)} aria-expanded={selected?.id === version.id}>

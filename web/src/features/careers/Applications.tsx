@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { api, useLoad, type Application, type JobDetail, type ResumeVersion } from "./api";
+import { formatCareerTime, localTimeZone } from "./time";
 
 export function Applications({ job, onSaved }: { job: JobDetail; onSaved: () => void }) {
   const versions = useLoad<{ items: ResumeVersion[] }>("/api/resume-versions");
@@ -42,7 +43,7 @@ export function Applications({ job, onSaved }: { job: JobDetail; onSaved: () => 
           <li className="space-y-1 wrap-anywhere py-3" key={record.id}>
             <a className="work-link" href={record.file_url}>下载 {record.resume_label}</a>
             <time className="block text-sm text-muted-foreground" dateTime={record.submitted_at}>
-              {new Date(record.submitted_at).toLocaleString("zh-CN")}
+              {formatCareerTime(record.submitted_at)}
             </time>
             {record.notes && <p className="whitespace-pre-wrap">{record.notes}</p>}
           </li>
@@ -60,12 +61,12 @@ export function Applications({ job, onSaved }: { job: JobDetail; onSaved: () => 
                   <option value="" disabled>请选择版本</option>
                   {versions.data.items.map((version) => (
                     <option key={version.id} value={version.id}>
-                      {version.label} · {new Date(version.created_at).toLocaleString("zh-CN")}
+                      {version.label} · {formatCareerTime(version.created_at)}
                     </option>
                   ))}
                 </select>
               </label>
-              <label className="grid min-w-0 gap-1">投递时间（本地）
+              <label className="grid min-w-0 gap-1 wrap-anywhere">投递时间（{localTimeZone()}）
                 <input className="work-input min-w-0" type="datetime-local" name="submitted_at" required />
               </label>
             </div>
