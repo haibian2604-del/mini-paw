@@ -1,28 +1,26 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { api, useLoad, type Application, type JobDetail, type ResumeVersion } from "./api";
+import { api, type Application, type JobDetail, type ResumeOptions } from "./api";
+import { localDueTime } from "@/features/reminders/time";
 import { formatCareerTime, localTimeZone } from "./time";
 
-export function Applications({ job, onSaved }: { job: JobDetail; onSaved: () => void }) {
-  const versions = useLoad<{ items: ResumeVersion[] }>("/api/resume-versions");
+export function Applications({ job, onSaved, versions }: { job: JobDetail; onSaved: () => void; versions: ResumeOptions }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const { resume_version_id, submitted_at, notes } = Object.fromEntries(new FormData(event.currentTarget));
-    const instant = new Date(String(submitted_at));
-    if (Number.isNaN(instant.getTime())) {
-      setError("请输入有效的本地日期和时间。");
-      return;
-    }
-
+    const form = event.currentTarget;
+    const { resume_version_id, submitted_at, notes } = Object.fromEntries(new FormData(form));
     setBusy(true);
     setError("");
     try {
+      const [date, time] = String(submitted_at).split("T");
+      const timestamp = localDueTime(date, time);
       await api<Application>(`/api/jobs/${job.id}/applications`, "POST", {
-        resume_version_id, notes, submitted_at: instant.toISOString(),
+        resume_version_id, notes, submitted_at: timestamp,
       });
+      form.reset();
       onSaved();
     } catch (error) {
       setError(error instanceof Error ? error.message : "登记失败。");

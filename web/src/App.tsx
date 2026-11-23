@@ -178,9 +178,15 @@ export default function App() {
               )}
             </>
           )}
-          {path === "/connections/activity" && <Reminders />}
-          {path === "/jobs/resumes" && <Resumes />}
-          {(path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
+          {preview && (path === "/connections/activity" || path === "/jobs" || path.startsWith("/jobs/")) && (
+            <section className="work-pane space-y-3">
+              <p>求职与提醒功能使用本机业务记录，请进入工作台操作。</p>
+              <a className={buttonVariants()} href={`/${location.hash}`}>打开工作台</a>
+            </section>
+          )}
+          {!preview && path === "/connections/activity" && <Reminders />}
+          {!preview && path === "/jobs/resumes" && <Resumes />}
+          {!preview && (path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
             <Jobs key={path} id={path === "/jobs" ? undefined : path.slice("/jobs/".length)} />}
           {path === "/briefs/new" && <BriefComposer sources={confirmed} preview={preview} onComplete={(result) => {
             history.completed(result);

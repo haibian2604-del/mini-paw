@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
 from pathlib import Path
 
@@ -32,32 +32,48 @@ def build_messages(topic: str, sources: list[dict]) -> list[dict[str, str]]:
     ]
 
 
+class GenerationError(Exception):
+    def __init__(self, code: str, message: str):
+        self.code = code
+        self.message = message
+        super().__init__(message)
+
+
+async def model_deltas(settings: Settings, messages: list[dict[str, str]], model_stream) -> AsyncIterator[str]:
+    length = 0
+    nonblank = False
+    try:
+        async with asyncio.timeout(MODEL_TIMEOUT):
+            async with aclosing(model_stream(settings, messages)) as output:
+                async for delta in output:
+                    length += len(delta)
+                    if length > MAX_OUTPUT:
+                        raise GenerationError("output_too_large", "生成内容超过长度限制，请缩小范围后重试。")
+                    nonblank = nonblank or bool(delta.strip())
+                    yield delta
+        if not nonblank:
+            raise GenerationError("empty_output", "模型未返回正文，请重试。")
+    except GenerationError:
+        raise
+    except (TimeoutError, APITimeoutError):
+        raise GenerationError("model_timeout", "模型响应超时，请重试。") from None
+    except Exception:
+        raise GenerationError("model_failed", "模型生成失败，请检查模型配置后重试。") from None
+
+
 async def generate(
     id: str, db_path: Path, settings: Settings, topic: str, sources: list[dict], model_stream,
 ) -> AsyncIterator[str]:
     yield event("started", {"id": id})
     text = ""
-    failure = None
     try:
-        async with asyncio.timeout(MODEL_TIMEOUT):
-            async with aclosing(model_stream(settings, build_messages(topic, sources))) as output:
-                async for delta in output:
-                    if len(text) + len(delta) > MAX_OUTPUT:
-                        failure = ("output_too_large", "简报超过输出长度限制，请缩小主题后重试。")
-                        break
-                    text += delta
-                    yield event("delta", {"text": delta})
-        if failure is None and not text.strip():
-            failure = ("empty_output", "模型未返回正文，请重试。")
-    except (TimeoutError, APITimeoutError):
-        failure = ("model_timeout", "模型响应超时，请重试。")
-    except Exception:
-        failure = ("model_failed", "模型生成失败，请检查模型配置后重试。")
-
-    if failure:
-        code, message = failure
-        finish_run(db_path, id, "failed", error_code=code)
-        yield event("error", {"id": id, "code": code, "message": message})
+        async with aclosing(model_deltas(settings, build_messages(topic, sources), model_stream)) as output:
+            async for delta in output:
+                text += delta
+                yield event("delta", {"text": delta})
+    except GenerationError as failure:
+        finish_run(db_path, id, "failed", error_code=failure.code)
+        yield event("error", {"id": id, "code": failure.code, "message": failure.message})
         return
 
     references = "\n".join(f"- [{source['source_id']}] {source['name']}" for source in sources)
@@ -65,13 +81,13 @@ async def generate(
     yield event("completed", {"id": id})
 
 
-class BriefStreamResponse(StreamingResponse):
-    def __init__(self, content: AsyncIterator[str], *, state, id: str):
+class GenerationResponse(StreamingResponse):
+    def __init__(self, content: AsyncIterator[str], *, state, on_cancel: Callable[[], None] | None = None):
         super().__init__(content, media_type="text/event-stream", headers={
             "Cache-Control": "no-cache", "X-Accel-Buffering": "no",
         })
         self.state = state
-        self.run_id = id
+        self.on_cancel = on_cancel
 
     async def __call__(self, scope, receive, send):
         try:
@@ -80,7 +96,10 @@ class BriefStreamResponse(StreamingResponse):
             try:
                 # Disconnect cancellation must not interrupt upstream close or state cleanup.
                 with CancelScope(shield=True):
-                    await self.body_iterator.aclose()
-                    finish_run(self.state.db_path, self.run_id, "cancelled")
+                    try:
+                        await self.body_iterator.aclose()
+                    finally:
+                        if self.on_cancel is not None:
+                            self.on_cancel()
             finally:
                 self.state.generation_busy = False

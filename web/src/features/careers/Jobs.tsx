@@ -1,12 +1,32 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Reminders } from "@/features/reminders/Reminders";
+import { ResumeSuggestions } from "./ResumeSuggestions";
 import { Applications } from "./Applications";
-import { api, changedFields, statuses, useLoad, type Document, type Job, type JobDetail } from "./api";
+import { api, changedFields, mergePristineFields, statuses, useLoad, type Document, type Job, type JobDetail, type ResumeVersion } from "./api";
+
+function jobFields(job?: Job) {
+  return {
+    company: job?.company ?? "", title: job?.title ?? "",
+    url: job?.url ?? "", description: job?.description ?? "",
+    status: job?.status ?? "to_apply", notes: job?.notes ?? "",
+  };
+}
 
 function JobForm({ initial, onSaved }: { initial?: Job; onSaved: (job: Job) => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const incoming = jobFields(initial);
+  const [values, setValues] = useState(incoming);
+  const baseline = useRef(incoming);
+  useEffect(() => {
+    const previous = baseline.current;
+    baseline.current = incoming;
+    setValues((edited) => mergePristineFields(previous, edited, incoming));
+  }, [initial]);
+  function edit(field: keyof typeof incoming, value: string) {
+    setValues((previous) => ({ ...previous, [field]: value }));
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -18,7 +38,10 @@ function JobForm({ initial, onSaved }: { initial?: Job; onSaved: (job: Job) => v
         onSaved(initial);
         return;
       }
-      onSaved(await api<Job>(initial ? `/api/jobs/${initial.id}` : "/api/jobs", initial ? "PATCH" : "POST", fields));
+      const saved = await api<Job>(initial ? `/api/jobs/${initial.id}` : "/api/jobs", initial ? "PATCH" : "POST", fields);
+      baseline.current = jobFields(saved);
+      setValues(baseline.current);
+      onSaved(saved);
     } catch (error) {
       setError(error instanceof Error ? error.message : "保存失败。");
     } finally { setBusy(false); }
@@ -26,15 +49,15 @@ function JobForm({ initial, onSaved }: { initial?: Job; onSaved: (job: Job) => v
   return (
     <form className="space-y-3" onSubmit={save}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1">公司<input className="work-input" name="company" defaultValue={initial?.company} required maxLength={200} disabled={busy} /></label>
-        <label className="grid gap-1">岗位名称<input className="work-input" name="title" defaultValue={initial?.title} required maxLength={200} disabled={busy} /></label>
+        <label className="grid gap-1">公司<input className="work-input" name="company" value={values.company} onChange={(event) => edit("company", event.target.value)} required maxLength={200} disabled={busy} /></label>
+        <label className="grid gap-1">岗位名称<input className="work-input" name="title" value={values.title} onChange={(event) => edit("title", event.target.value)} required maxLength={200} disabled={busy} /></label>
       </div>
-      <label className="grid gap-1">岗位链接<input className="work-input" type="url" name="url" defaultValue={initial?.url} maxLength={2000} disabled={busy} /></label>
-      <label className="grid gap-1">职位描述<textarea className="work-input min-h-32" name="description" defaultValue={initial?.description} maxLength={20000} disabled={busy} /></label>
-      <label className="grid gap-1">进度<select className="work-input" name="status" defaultValue={initial?.status ?? "to_apply"} disabled={busy}>
+      <label className="grid gap-1">岗位链接<input className="work-input" type="url" name="url" value={values.url} onChange={(event) => edit("url", event.target.value)} maxLength={2000} disabled={busy} /></label>
+      <label className="grid gap-1">职位描述<textarea className="work-input min-h-32" name="description" value={values.description} onChange={(event) => edit("description", event.target.value)} maxLength={20000} disabled={busy} /></label>
+      <label className="grid gap-1">进度<select className="work-input" name="status" value={values.status} onChange={(event) => edit("status", event.target.value)} disabled={busy}>
         {Object.entries(statuses).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
       </select></label>
-      <label className="grid gap-1">备注<textarea className="work-input" name="notes" defaultValue={initial?.notes} maxLength={4000} disabled={busy} /></label>
+      <label className="grid gap-1">备注<textarea className="work-input" name="notes" value={values.notes} onChange={(event) => edit("notes", event.target.value)} maxLength={4000} disabled={busy} /></label>
       {error && <p role="alert" className="text-destructive">{error}</p>}
       <Button type="submit" disabled={busy}>{busy ? "保存中…" : initial ? "保存岗位" : "创建岗位"}</Button>
     </form>
@@ -106,11 +129,19 @@ export function Jobs({ id }: { id?: string }) {
 
 export function JobPage({ id }: { id: string }) {
   const detail = useLoad<JobDetail>(`/api/jobs/${encodeURIComponent(id)}`);
-  if (detail.error) return <p role="alert">{detail.error} <Button onClick={detail.refresh}>重试</Button></p>;
+  const versionQuery = useLoad<{ items: ResumeVersion[] }>("/api/resume-versions");
+  const [createdVersions, setCreatedVersions] = useState<ResumeVersion[]>([]);
+  const versions = { ...versionQuery, data: versionQuery.data && {
+    items: [...createdVersions, ...versionQuery.data.items.filter(
+      (version) => !createdVersions.some(({ id }) => id === version.id),
+    )],
+  } };
+  if (detail.error && !detail.data) return <p role="alert">{detail.error} <Button onClick={detail.refresh}>重试</Button></p>;
   if (!detail.data) return <p role="status">正在读取岗位详情…</p>;
   const job = detail.data;
   return (
     <div className="space-y-4">
+      {detail.error && <p role="alert">{detail.error} <Button onClick={detail.refresh}>重试</Button></p>}
       <div className="flex flex-wrap justify-between gap-3">
         <p className="wrap-anywhere text-lg font-medium">{job.company} · {job.title} <span className="work-tag">{statuses[job.status]}</span></p>
         <a className={buttonVariants({ variant: "outline" })} href="#/jobs">返回岗位列表</a>
@@ -121,8 +152,9 @@ export function JobPage({ id }: { id: string }) {
         </section>
         <JobDocuments key={job.id + JSON.stringify(job.documents)} job={job} onSaved={detail.refresh} />
       </div>
-      <Applications job={job} onSaved={detail.refresh} />
+      <Applications job={job} onSaved={detail.refresh} versions={versions} />
       <Reminders jobId={job.id} />
+      <ResumeSuggestions key={job.id} job={job} versions={versions} onCreated={(version) => setCreatedVersions((previous) => [version, ...previous])} />
     </div>
   );
 }

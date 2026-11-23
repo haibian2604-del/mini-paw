@@ -17,3 +17,11 @@ test("unchanged comma-containing tags stay intact when relinking", async () => {
   const values = { relative_path: "new.md", tags: tagsFromInput("研发，上海", initial.tags) };
   expect(changedFields(initial, values)).toEqual({ relative_path: "new.md" });
 });
+
+test("refresh updates clean fields while retaining unsaved sibling edits", async () => {
+  const { mergePristineFields } = await import("./api");
+  const before = { status: "to_apply", notes: "" };
+  const edited = { status: "to_apply", notes: "unsaved note" };
+  expect(mergePristineFields(before, edited, { status: "applied", notes: "" }))
+    .toEqual({ status: "applied", notes: "unsaved note" });
+});

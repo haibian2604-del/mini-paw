@@ -4,8 +4,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from server.briefs.repository import create_run, get_run, list_runs
-from server.briefs.service import BriefStreamResponse, generate
+from server.briefs.repository import create_run, finish_run, get_run, list_runs
+from server.briefs.service import GenerationResponse, generate
 from server.documents.files import resolve_source
 
 router = APIRouter(prefix="/api/briefs")
@@ -64,9 +64,9 @@ async def stream(selection: BriefRequest, request: Request):
     try:
         references = [{"source_id": source["source_id"], "name": source["name"]} for source in sources]
         create_run(state.db_path, id, selection.topic, references, settings.model_id)
-        return BriefStreamResponse(
+        return GenerationResponse(
             generate(id, state.db_path, settings, selection.topic, sources, state.model_stream),
-            state=state, id=id,
+            state=state, on_cancel=lambda: finish_run(state.db_path, id, "cancelled"),
         )
     except BaseException:
         state.generation_busy = False

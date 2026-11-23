@@ -10,6 +10,9 @@ export type ResumeVersion = {
   id: string; label: string; format: "pdf" | "md"; created_at: string;
   parent_version_id: string | null; document_id: string | null; file_url: string;
 };
+export type ResumeOptions = {
+  data?: { items: ResumeVersion[] }; error?: string; refresh: () => void;
+};
 export type ResumePreviewData = { text: string; truncated: boolean };
 export type Application = { id: string; job_id: string; resume_version_id: string; resume_label: string; submitted_at: string; notes: string; file_url: string };
 export type JobDetail = Job & { documents: Document[]; applications: Application[]; reminders: { id: string; kind: string; due_at: string; completed_at: string | null }[] };
@@ -34,11 +37,14 @@ export function useLoad<T>(url: string) {
   const refresh = useCallback(() => setAttempt((value) => value + 1), []);
   useEffect(() => {
     const controller = new AbortController();
-    setState({ url });
+    setState((previous) => ({ url, data: previous.url === url ? previous.data : undefined }));
     void api<T>(url, "GET", undefined, controller.signal).then(
       (data) => { if (!controller.signal.aborted) setState({ url, data }); },
       (error: unknown) => {
-        if (!controller.signal.aborted) setState({ url, error: error instanceof Error ? error.message : "读取失败。" });
+        if (!controller.signal.aborted) setState((previous) => ({
+          url, data: previous.url === url ? previous.data : undefined,
+          error: error instanceof Error ? error.message : "读取失败。",
+        }));
       },
     );
     return () => controller.abort();
@@ -55,4 +61,8 @@ export function changedFields(initial: Record<string, unknown>, values: Record<s
 export function tagsFromInput(value: string, original?: string[]) {
   if (original && value === original.join(", ")) return original;
   return value.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean);
+}
+
+export function mergePristineFields<T extends Record<string, unknown>>(before: T, edited: T, incoming: T): T {
+  return { ...incoming, ...changedFields(before, edited) };
 }

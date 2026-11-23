@@ -26,8 +26,9 @@ def payload():
 
 
 class StreamConnection:
-    def __init__(self, app, body):
+    def __init__(self, app, body, path="/api/briefs/stream"):
         self.app = app
+        self.path = path
         self.body = body
         self.incoming = asyncio.Queue()
         self.outgoing = asyncio.Queue()
@@ -38,8 +39,8 @@ class StreamConnection:
         await self.incoming.put({"type": "http.request", "body": data})
         scope = {
             "type": "http", "asgi": {"version": "3.0", "spec_version": "2.0"},
-            "http_version": "1.1", "method": "POST", "scheme": "http", "path": "/api/briefs/stream",
-            "raw_path": b"/api/briefs/stream", "query_string": b"",
+            "http_version": "1.1", "method": "POST", "scheme": "http", "path": self.path,
+            "raw_path": self.path.encode(), "query_string": b"",
             "headers": [(b"host", b"127.0.0.1:8000"), (b"origin", ORIGIN.encode()),
                         (b"content-type", b"application/json")],
             "server": ("127.0.0.1", 8000), "client": ("127.0.0.1", 12345),

@@ -1,7 +1,7 @@
 export type BriefEvent =
   | { type: "started"; id: string }
   | { type: "delta"; text: string }
-  | { type: "completed"; id: string }
+  | { type: "completed"; id: string; result_markdown?: string }
   | { type: "error"; id: string; code: string; message: string };
 
 function parseEvent(frame: string): BriefEvent | null {
@@ -13,6 +13,12 @@ function parseEvent(frame: string): BriefEvent | null {
   if (typeof payload !== "object" || payload === null) throw new Error("生成事件格式错误。");
   const fields = payload as Record<string, unknown>;
   if (name === "delta" && typeof fields.text === "string") return { type: name, text: fields.text };
+  if (name === "completed" && fields.result_markdown !== undefined) {
+    if (typeof fields.id !== "string" || typeof fields.result_markdown !== "string") {
+      throw new Error("生成事件格式错误。");
+    }
+    return { type: "completed", id: fields.id, result_markdown: fields.result_markdown };
+  }
   if ((name === "started" || name === "completed") && typeof fields.id === "string") {
     return { type: name, id: fields.id };
   }

@@ -35,3 +35,9 @@ test("malformed event is rejected", async () => {
   };
   await expect(consume()).rejects.toThrow();
 });
+
+test("suggestion completion preserves the editable result", async () => {
+  const events = [];
+  for await (const event of readBriefEvents(body('event: completed\ndata: {"id":"s","result_markdown":"# New resume"}\n\n'))) events.push(event);
+  expect(events).toEqual([{ type: "completed", id: "s", result_markdown: "# New resume" }]);
+});
