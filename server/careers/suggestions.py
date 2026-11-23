@@ -28,7 +28,7 @@ class SuggestionInput(BaseModel):
         return text
 
 
-async def suggestions(id: str, state, data: SuggestionInput):
+async def suggestions(id: str, state, data: SuggestionInput, settings):
     yield event("started", {"id": id})
     messages = [
         {"role": "system", "content": (
@@ -41,7 +41,7 @@ async def suggestions(id: str, state, data: SuggestionInput):
     ]
     result = ""
     try:
-        async with aclosing(model_deltas(state.settings, messages, state.model_stream)) as output:
+        async with aclosing(model_deltas(settings, messages, state.model_stream)) as output:
             async for delta in output:
                 result += delta
                 yield event("delta", {"text": delta})
@@ -65,4 +65,4 @@ async def stream(data: SuggestionInput, request: Request):
         return JSONResponse({"error": {"code": "generation_busy", "message": "已有生成正在进行，请稍后重试。"}}, status_code=409)
     state.generation_busy = True
     id = str(uuid4())
-    return GenerationResponse(suggestions(id, state, data), state=state)
+    return GenerationResponse(suggestions(id, state, data, state.settings), state=state)

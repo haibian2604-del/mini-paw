@@ -20,6 +20,7 @@ from server.careers.suggestions import router as suggestions_router
 from server.careers.resumes import router as resumes_router
 from server.documents.catalog import router as catalog_router
 from server.config import Settings
+from server.settings import load_settings, router as settings_router
 from server.documents.files import SourceError
 from server.documents.routes import router as sources_router
 from server.storage.db import migrate
@@ -87,7 +88,7 @@ class LocalRequests:
 def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.settings = settings.prepare_directories()
+        app.state.settings = load_settings(settings.prepare_directories())
         app.state.db_path = app.state.settings.data_dir / "mini-paw.sqlite3"
         migrate(app.state.db_path)
         interrupt_running(app.state.db_path)
@@ -115,6 +116,14 @@ def create_app(settings: Settings) -> FastAPI:
     async def handle_source_error(request: Request, exc: SourceError):
         return error(422, exc.code, exc.message)
 
+    @app.middleware("http")
+    async def private_settings(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/settings"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    app.include_router(settings_router)
     app.include_router(sources_router)
     app.include_router(briefs_router)
     app.include_router(catalog_router)
