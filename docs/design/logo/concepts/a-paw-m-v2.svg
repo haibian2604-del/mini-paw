@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#171717" role="img">
+<title>mini-paw — Paw m concept</title>
+<g transform="translate(0 6)">
+<ellipse cx="62" cy="78" rx="20" ry="26"/>
+<ellipse cx="128" cy="54" rx="21" ry="27"/>
+<ellipse cx="194" cy="78" rx="20" ry="26"/>
+<path d="M40 207V163C40 120 91 101 128 133C165 101 216 120 216 163V207H181V162C181 143 146 143 146 162V207H110V162C110 143 75 143 75 162V207Z"/>
+</g>
+</svg>
