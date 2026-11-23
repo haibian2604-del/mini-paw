@@ -5,6 +5,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
 import { BriefComposer } from "@/features/briefs/BriefComposer";
 import { DocumentCatalog } from "@/features/documents/DocumentCatalog";
+import { Resumes } from "@/features/careers/Resumes";
 import { Jobs } from "@/features/careers/Jobs";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
 import { exampleDocuments, type Brief } from "@/features/workspace/examples";
@@ -173,6 +174,7 @@ export default function App() {
               )}
             </>
           )}
+          {path === "/jobs/resumes" && <Resumes />}
           {(path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
             <Jobs key={path} id={path === "/jobs" ? undefined : path.slice("/jobs/".length)} />}
           {path === "/briefs/new" && <BriefComposer sources={confirmed} preview={preview} onComplete={(result) => {

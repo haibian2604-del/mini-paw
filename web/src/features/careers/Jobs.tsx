@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Applications } from "./Applications";
 import { api, changedFields, statuses, useLoad, type Document, type Job, type JobDetail } from "./api";
 
 function JobForm({ initial, onSaved }: { initial?: Job; onSaved: (job: Job) => void }) {
@@ -119,6 +120,7 @@ export function JobPage({ id }: { id: string }) {
         </section>
         <JobDocuments key={job.id + JSON.stringify(job.documents)} job={job} onSaved={detail.refresh} />
       </div>
+      <Applications job={job} onSaved={detail.refresh} />
     </div>
   );
 }

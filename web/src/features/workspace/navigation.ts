@@ -26,7 +26,7 @@ export const navigation: NavGroup[] = [
   ] },
   { name: "实验室 / 专项", pages: [
     { path: "/jobs", ready: true, icon: BriefcaseBusiness, description: "记录岗位、投递进度与后续面试和跟进。", name: "求职管理", phase: "v0.2" },
-    { path: "/jobs/resumes", icon: UserRound, description: "保存简历版本，回查投递时使用的快照。", name: "简历版本", phase: "v0.2" },
+    { path: "/jobs/resumes", ready: true, icon: UserRound, description: "保存简历版本，回查投递时使用的快照。", name: "简历版本", phase: "v0.2" },
   ] },
   { name: "配置", pages: [{ path: "/settings", icon: Settings, description: "管理模型、本地工作区路径、权限与偏好。", name: "设置" }] },
 ];

@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from server.careers.resumes import resume_file_url
 from server.documents.catalog import available_document
 from server.documents.repository import decode_document
 from server.storage.db import connect
@@ -98,7 +99,7 @@ def detail(id: str, request: Request):
             """SELECT a.*,r.label AS resume_label FROM applications a
                JOIN resume_versions r ON r.id=a.resume_version_id WHERE job_id=? ORDER BY submitted_at DESC,a.id""", (id,))]
         for item in job["applications"]:
-            item["file_url"] = f"/api/resume-versions/{item['resume_version_id']}/file"
+            item["file_url"] = resume_file_url(item["resume_version_id"])
         job["reminders"] = [dict(item) for item in connection.execute("SELECT * FROM reminders WHERE job_id=? ORDER BY due_at,id", (id,))]
     job["documents"] = [available_document(state.settings.source_dir, document) for document in documents]
     return job
