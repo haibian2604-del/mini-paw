@@ -2,7 +2,7 @@ import { ArrowLeft, Link2, RefreshCw, Save } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Reminders } from "@/features/reminders/Reminders";
@@ -59,9 +59,8 @@ function JobForm({ initial, onSaved }: { initial?: Job; onSaved: (job: Job) => v
       </div>
       <label className="grid gap-1">岗位链接<Input className="w-full" type="url" name="url" value={values.url} onChange={(event) => edit("url", event.target.value)} maxLength={2000} disabled={busy} /></label>
       <label className="grid gap-1">职位描述<Textarea className="min-h-32" name="description" value={values.description} onChange={(event) => edit("description", event.target.value)} maxLength={20000} disabled={busy} /></label>
-      <label className="grid gap-1">进度<NativeSelect className="w-full" name="status" value={values.status} onChange={(event) => edit("status", event.target.value)} disabled={busy}>
-        {Object.entries(statuses).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-      </NativeSelect></label>
+      <label className="grid gap-1">进度<ChoiceSelect name="status" value={values.status} onValueChange={(value) => edit("status", value)} disabled={busy}
+        items={Object.entries(statuses).map(([value, label]) => ({ value, label }))} /></label>
       <label className="grid gap-1">备注<Textarea className="w-full" name="notes" value={values.notes} onChange={(event) => edit("notes", event.target.value)} maxLength={4000} disabled={busy} /></label>
       {error && <p role="alert" className="text-destructive">{error}</p>}
       <Button type="submit" disabled={busy}><Save aria-hidden="true" />{busy ? "保存中…" : initial ? "保存岗位" : "创建岗位"}</Button>
@@ -110,10 +109,8 @@ export function Jobs({ id }: { id?: string }) {
     <div className="work-grid">
       <section className="work-pane space-y-4">
         <div className="pane-heading"><h2 className="pane-title">岗位列表</h2>
-          <label className="text-sm">状态<NativeSelect className="ml-2 inline-block align-middle" value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">全部</option>
-            {Object.entries(statuses).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </NativeSelect></label>
+          <label className="text-sm">状态<ChoiceSelect className="ml-2 inline-flex w-32 align-middle" value={status} onValueChange={setStatus}
+            items={[{ value: "", label: "全部" }, ...Object.entries(statuses).map(([value, label]) => ({ value, label }))]} /></label>
         </div>
         {list.error && <p role="alert">{list.error} <Button onClick={list.refresh}><RefreshCw aria-hidden="true" />重试</Button></p>}
         {!list.data && !list.error && <p role="status">正在读取岗位…</p>}

@@ -1,6 +1,6 @@
 import { RefreshCw, Save } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { api, changedFields, tagsFromInput, useLoad, type Document } from "@/features/careers/api";
@@ -36,12 +36,13 @@ function CatalogForm({ document, sources, onSaved }: {
     <form className="grid gap-3 sm:grid-cols-2" onSubmit={save}>
       <label className="grid gap-1 text-sm">
         {document ? "源文件位置" : "选择本机文件"}
-        <NativeSelect className="w-full" name="path" defaultValue={document?.relative_path ?? ""} required disabled={busy}>
-          <option value="">选择文件</option>
-          {document && !sources.some(({ name }) => name === document.relative_path) &&
-            <option value={document.relative_path}>{document.relative_path} · 不可用</option>}
-          {sources.map(({ name }) => <option key={name} value={name}>{name}</option>)}
-        </NativeSelect>
+        <ChoiceSelect name="path" defaultValue={document?.relative_path ?? ""} required disabled={busy}
+          items={[
+            { value: "", label: "选择文件" },
+            ...(document && !sources.some(({ name }) => name === document.relative_path)
+              ? [{ value: document.relative_path, label: `${document.relative_path} · 不可用` }] : []),
+            ...sources.map(({ name }) => ({ value: name, label: name })),
+          ]} />
       </label>
       <label className="grid gap-1 text-sm">
         标签（逗号分隔）

@@ -1,7 +1,7 @@
 import { RefreshCw, Send } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { api, type Application, type JobDetail, type ResumeOptions } from "./api";
@@ -59,14 +59,10 @@ export function Applications({ job, onSaved, versions }: { job: JobDetail; onSav
           <fieldset className="space-y-3" disabled={busy}>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid min-w-0 gap-1">投递版本
-                <NativeSelect className="w-full min-w-0" name="resume_version_id" defaultValue="" required>
-                  <option value="" disabled>请选择版本</option>
-                  {versions.data.items.map((version) => (
-                    <option key={version.id} value={version.id}>
-                      {version.label} · {formatCareerTime(version.created_at)}
-                    </option>
-                  ))}
-                </NativeSelect>
+                <ChoiceSelect name="resume_version_id" defaultValue="" required
+                  items={[{ value: "", label: "请选择版本", disabled: true }, ...versions.data.items.map((version) => ({
+                    value: version.id, label: `${version.label} · ${formatCareerTime(version.created_at)}`,
+                  }))]} />
               </label>
               <label className="grid min-w-0 gap-1 wrap-anywhere">投递时间（{localTimeZone()}）
                 <Input className="w-full min-w-0" type="datetime-local" name="submitted_at" required />

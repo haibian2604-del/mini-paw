@@ -1,6 +1,6 @@
 import { Download, Eye, RefreshCw, Save, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { api, useLoad, type Document, type ResumePreviewData, type ResumeVersion } from "./api";
@@ -87,10 +87,8 @@ export function Resumes() {
             <fieldset className="space-y-3" disabled={busy}>
               <label className="grid gap-1">版本名称<Input className="w-full" name="label" required maxLength={200} /></label>
               <label className="grid gap-1">简历原件
-                <NativeSelect className="w-full min-w-0" name="document_id" required defaultValue="">
-                  <option value="" disabled>请选择归档资料</option>
-                  {documents.map((document) => <option key={document.id} value={document.id}>{document.relative_path}</option>)}
-                </NativeSelect>
+                <ChoiceSelect name="document_id" required defaultValue=""
+                  items={[{ value: "", label: "请选择归档资料", disabled: true }, ...documents.map((document) => ({ value: document.id, label: document.relative_path }))]} />
               </label>
               {error && <p role="alert" className="text-destructive">{error}</p>}
               <Button type="submit"><Save aria-hidden="true" />{busy ? "保存中…" : "保存简历版本"}</Button>

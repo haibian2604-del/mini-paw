@@ -1,7 +1,7 @@
 import { Download, RefreshCw, Save, Sparkles, Square } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { readBriefEvents } from "@/features/briefs/stream";
@@ -123,20 +123,17 @@ export function ResumeSuggestions({ job, versions, onCreated }: {
       {versions.data?.items.length === 0 && <a href="#/jobs/resumes" className="work-link">先登记简历版本</a>}
       <form className="space-y-4" onSubmit={generate}>
         <label className="grid gap-1">选用简历版本
-          <NativeSelect className="w-full" value={versionId} required disabled={running || saving} onChange={(event) => {
-            setVersionId(event.target.value);
+          <ChoiceSelect value={versionId} required disabled={running || saving} onValueChange={(value) => {
+            setVersionId(value);
             setResumeExcerpt("");
             setResult(undefined);
             setSaved(undefined);
             setOutput("");
             setError("");
             setStatus("");
-            const version = versions.data?.items.find(({ id }) => id === event.target.value);
+            const version = versions.data?.items.find(({ id }) => id === value);
             setLabel(version ? `${version.label.slice(0, 180)} · 建议` : "");
-          }}>
-            <option value="">请选择</option>
-            {versions.data?.items.map((version) => <option key={version.id} value={version.id}>{version.label}</option>)}
-          </NativeSelect>
+          }} items={[{ value: "", label: "请选择" }, ...(versions.data?.items ?? []).map((version) => ({ value: version.id, label: version.label }))]} />
         </label>
         <div className="grid gap-4 lg:grid-cols-2">
           <label className="grid gap-1">本轮职位片段

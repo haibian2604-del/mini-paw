@@ -1,6 +1,6 @@
 import { BellPlus, CalendarClock, Check, RefreshCw, Save } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { lazy, Suspense, useEffect, useId, useState, type FormEvent } from "react";
 import { zhCN } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
@@ -67,10 +67,9 @@ function ReminderForm({ jobId, initial, onSaved }: {
   }
   return (
     <form className="space-y-3 rounded-lg border p-3" onSubmit={save}>
-      {!initial && <label className="grid gap-1">提醒类型<NativeSelect className="w-full" value={kind} disabled={busy}
-        onChange={(event) => setKind(event.target.value as Reminder["kind"])}>
-        <option value="interview">面试</option><option value="follow_up">跟进</option>
-      </NativeSelect></label>}
+      {!initial && <label className="grid gap-1">提醒类型<ChoiceSelect value={kind} disabled={busy}
+        onValueChange={(value) => setKind(value as Reminder["kind"])}
+        items={[{ value: "interview", label: "面试" }, { value: "follow_up", label: "跟进" }]} /></label>}
       <div role="group" aria-labelledby={id}>
         <p className="font-medium" id={id}>提醒日期</p>
         <div className="overflow-x-auto"><Suspense fallback={<p role="status">正在加载日历…</p>}><Calendar mode="single" selected={day} onSelect={setDay} locale={zhCN} disabled={busy} /></Suspense></div>
