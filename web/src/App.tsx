@@ -117,7 +117,7 @@ export default function App() {
   return (
     <div className="work-shell">
       <aside className="work-sidebar">
-        <a href="#/" className="work-brand"><span aria-hidden="true">m.</span>mini-paw</a>
+        <a href="#/" className="work-brand"><img src="/logo.svg" width="34" height="34" alt="" />mini-paw</a>
         <nav aria-label="工作台导航">
           {navigation.map(({ name, pages }) => {
             const links = pages;

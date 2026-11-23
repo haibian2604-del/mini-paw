@@ -165,7 +165,7 @@
 
 .work-sidebar nav { overflow-y: auto; }
 .work-brand { display: flex; align-items: center; gap: 10px; padding-inline: 7px; font-size: 23px; font-weight: 750; letter-spacing: -.05em; }
-.work-brand span { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: var(--primary); color: white; font: 700 20px ui-monospace, monospace; }
+.work-brand img { display: block; flex: none; width: 34px; height: 34px; }
 .work-label { margin: 12px 10px 4px; color: var(--muted-foreground); font-size: 12px; }
 .work-nav-link { display: flex; align-items: center; gap: 10px; border-radius: 8px; padding: 8px 12px; font-size: 14px; overflow-wrap: anywhere; }
 .work-nav-link:hover { background: var(--accent); }

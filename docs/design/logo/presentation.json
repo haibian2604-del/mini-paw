@@ -1,0 +1,37 @@
+{
+  "brand": "mini-paw",
+  "tagline": "Your local personal workstation",
+  "brief": "A light, dependable companion for documents and everyday work.",
+  "adjectives": [
+    "Local",
+    "Light",
+    "Dependable",
+    "Friendly"
+  ],
+  "industry": "software",
+  "nav": [
+    "Workspace",
+    "Documents",
+    "Careers"
+  ],
+  "brand_color": "#9B4524",
+  "greyscale": false,
+  "final": true,
+  "concepts": [
+    {
+      "name": "Paw / m",
+      "symbol": "final/mini-paw-symbol.svg",
+      "lockup": "final/mini-paw-horizontal.svg",
+      "stacked": "final/mini-paw-stacked.svg",
+      "avatar": "exports/mini-paw-app-icon.svg",
+      "symbol_on_dark": "final/mini-paw-reversed.svg",
+      "idea": "A little paw, with mini-paw at its heart.",
+      "rationale": [
+        "The lowercase m anchors the name.",
+        "Three soft touchpoints suggest a helpful companion.",
+        "Simple silhouettes work across the workspace."
+      ]
+    }
+  ],
+  "recommendation": "Approved direction A. Terracotta on warm paper, white on dark backgrounds."
+}
