@@ -1,3 +1,4 @@
+import type { ChatSession } from "@/features/chat/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 
 export const exampleDocuments = [
@@ -26,6 +27,33 @@ export const exampleBrief: Brief = {
   markdown: "## 首版工作流\n\n从本机文件夹选择 PDF 或 Markdown，核对本轮片段，再生成带来源的简报。[S1]\n\n## 验收关注点\n\n浏览器可下载 Markdown，历史详情保留正文和来源。[S2]",
 };
 exampleBrief.markdown = briefMarkdown(exampleBrief);
+
+export const exampleChatSessions: ChatSession[] = [
+  {
+    id: "chat-sample-1",
+    title: "工作站选型讨论",
+    created_at: "2026-11-22T10:00:00",
+    updated_at: "2026-11-22T10:06:00",
+    turns: [
+      {
+        id: "chat-turn-1", session_id: "chat-sample-1", request_id: "chat-request-1",
+        user_text: "帮我整理工作站选型的核心需求。",
+        assistant_text: "## 核心需求\n\n- 本机资料留在原目录，仅发送确认过的片段\n- 生成结果带来源，可回查 [S2]\n\n请先核对要用于本轮的材料。",
+        status: "completed", error_code: null, model_id: "example-model",
+        source_names: ["工作站需求笔记.md"],
+        created_at: "2026-11-22T10:01:00", finished_at: "2026-11-22T10:02:00",
+      },
+      {
+        id: "chat-turn-2", session_id: "chat-sample-1", request_id: "chat-request-2",
+        user_text: "再对比一下静音机箱的选项。",
+        assistant_text: null, status: "cancelled", error_code: null, model_id: "example-model",
+        source_names: [],
+        created_at: "2026-11-22T10:04:00", finished_at: "2026-11-22T10:05:00",
+      },
+    ],
+  },
+  { id: "chat-sample-2", title: "面试复盘", created_at: "2026-11-22T11:00:00", updated_at: "2026-11-22T11:12:00" },
+];
 
 export function briefMarkdown(brief: Brief) {
   const index = brief.sources.map(({ source_id, name }) => `- [${source_id}] ${name}`).join("\n");

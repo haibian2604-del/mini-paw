@@ -1,0 +1,351 @@
+import { Plus, Square } from "lucide-react";
+import Markdown from "react-markdown";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { SourcePicker } from "@/features/documents/SourcePicker";
+import { exampleChatSessions, exampleDocuments } from "@/features/workspace/examples";
+import * as api from "./api";
+import type { ChatSession, ChatSource, ChatTurn } from "./api";
+import { createChatSession, type ChatDeps } from "./chatSession";
+
+const statusLabels = { running: "生成中", completed: "已完成", failed: "失败", cancelled: "已停止" };
+
+function SafeMarkdown({ text }: { text: string }) {
+  return (
+    <div className="brief-markdown">
+      <Markdown skipHtml components={{
+        img: ({ alt }) => <span>{alt ? `[图片：${alt}]` : "[图片]"}</span>,
+        a: ({ children, href }) => href
+          ? <a href={href} target="_blank" rel="noreferrer">{children}</a>
+          : <span>{children}</span>,
+      }}>{text}</Markdown>
+    </div>
+  );
+}
+
+export function ChatMessageList({ turns, onRetry }: {
+  turns: ChatTurn[];
+  onRetry?: (turn: ChatTurn) => void;
+}) {
+  if (!turns.length) return <p className="text-muted-foreground">还没有消息，发送第一条问题。</p>;
+  return (
+    <ol className="space-y-5">
+      {turns.map((turn) => (
+        <li key={turn.id} className="space-y-2">
+          <p className="ml-auto w-fit max-w-[85%] rounded-lg bg-accent px-3 py-2 whitespace-pre-wrap wrap-anywhere">{turn.user_text}</p>
+          <div className="space-y-1">
+            <span className="work-tag">{statusLabels[turn.status]}</span>
+            {turn.status === "completed" && turn.assistant_text && <SafeMarkdown text={turn.assistant_text} />}
+            {turn.status === "failed" && (
+              <Button type="button" variant="outline" size="sm" aria-label={`重新发送：${turn.user_text}`}
+                onClick={() => onRetry?.(turn)}>重试</Button>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function ChatSessionList({ sessions, activeId, onOpen }: {
+  sessions: ChatSession[];
+  activeId?: string;
+  onOpen: (id: string) => void;
+}) {
+  if (!sessions.length) return <p className="text-muted-foreground">暂无会话。</p>;
+  return (
+    <ul className="divide-y">
+      {sessions.map(({ id, title, updated_at }) => (
+        <li key={id}>
+          <button type="button"
+            className={`w-full rounded px-2 py-2 text-left wrap-anywhere hover:bg-accent ${id === activeId ? "bg-accent font-medium" : ""}`}
+            aria-current={id === activeId ? "true" : undefined}
+            onClick={() => onOpen(id)}>
+            <span className="block">{title}</span>
+            <time className="text-xs text-muted-foreground" dateTime={updated_at}>
+              {new Date(updated_at).toLocaleDateString("zh-CN")}
+            </time>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type StopConfirm = { kind: "open"; id: string } | { kind: "leave"; hash: string };
+
+export function ChatPage({ preview }: { preview: boolean }) {
+  const [, force] = useReducer((count: number) => count + 1, 0);
+  const chat = useMemo(() => {
+    if (preview) return null;
+    let handoff: string | undefined;
+    const deps: ChatDeps = {
+      listSessions: api.listSessions,
+      createSession: api.createSession,
+      getSession: api.getSession,
+      renameSession: api.renameSession,
+      openStream: api.openStream,
+      takeHandoffDraft: () => (handoff ??= api.takeHandoffDraft()),
+    };
+    const session = createChatSession(deps, force);
+    handoff = api.takeHandoffDraft();
+    if (handoff) session.setDraft(handoff);
+    return { session, handoff };
+  }, [preview]);
+  const view = chat?.session.view();
+  const [notice, setNotice] = useState("");
+  const [confirm, setConfirm] = useState<StopConfirm | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const sendPromise = useRef<Promise<void> | undefined>(undefined);
+  const composing = useRef(false);
+  const disarm = useRef(false);
+  const running = view?.running ?? false;
+
+  useEffect(() => {
+    if (!chat) return;
+    const boot = chat.handoff
+      ? chat.session.create().catch(() => setNotice("无法新建会话，请重试。"))
+      : chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
+    void boot.finally(() => setLoaded(true));
+    return () => chat.session.stop();
+  }, [chat]);
+
+  useEffect(() => {
+    if (!running) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [running]);
+
+  useEffect(() => {
+    if (!running) return;
+    disarm.current = false;
+    const anchor = window.location.hash || "#/chat";
+    const onHashChange = () => {
+      if (disarm.current) { disarm.current = false; return; }
+      const target = window.location.hash;
+      if (!target || target === anchor) return;
+      window.location.hash = anchor;
+      setConfirm({ kind: "leave", hash: target });
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [running]);
+
+  function beginSend() {
+    if (!chat || !view || view.running || !view.sessionId) return;
+    const sending = chat.session.send();
+    sendPromise.current = sending;
+    void sending.finally(() => {
+      if (sendPromise.current === sending) sendPromise.current = undefined;
+    });
+  }
+
+  // ponytail: settle() waits for the aborted send's detail re-read so a follow-up
+  // open() wins the race; a controller-level settle hook would be cleaner if more
+  // call sites appear.
+  async function settle() {
+    if (!chat) return;
+    const sending = sendPromise.current;
+    chat.session.stop();
+    if (sending) await sending;
+  }
+
+  async function openSession(id: string) {
+    if (!chat || !view || id === view.sessionId) return;
+    if (view.running) {
+      setConfirm({ kind: "open", id });
+      return;
+    }
+    setNotice("");
+    try {
+      await chat.session.open(id);
+    } catch {
+      setNotice("无法打开会话，请重试。");
+    }
+  }
+
+  async function confirmStop() {
+    if (!chat || !confirm) return;
+    const decision = confirm;
+    setConfirm(null);
+    await settle();
+    if (decision.kind === "open") {
+      try {
+        await chat.session.open(decision.id);
+      } catch {
+        setNotice("无法打开会话，请重试。");
+      }
+    } else {
+      disarm.current = true;
+      window.location.hash = decision.hash;
+    }
+  }
+
+  function retryTurn(turn: ChatTurn) {
+    if (!chat || !view || view.running) return;
+    chat.session.setDraft(turn.user_text);
+    beginSend();
+  }
+
+  function confirmSources(sources: ChatSource[]) {
+    if (!chat || !view) return;
+    const had = view.sources.length;
+    chat.session.setSources(sources);
+    setNotice(!sources.length && had ? "已选资料变化，原确认片段已作废，请重新确认。" : "");
+  }
+
+  function renameSession(title: string) {
+    if (!chat || !view?.sessionId || !title || title === view.detail?.title) return;
+    chat.session.rename(title).catch(() => setNotice("重命名失败，请重试。"));
+  }
+
+  if (!chat || !view) {
+    const exampleTurns = exampleChatSessions.flatMap(({ turns }) => turns ?? []);
+    return (
+      <div className="work-grid">
+        <section className="work-pane space-y-3" aria-label="会话列表">
+          <div className="pane-heading">
+            <h2 className="pane-title">会话</h2>
+            <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建会话</Button>
+          </div>
+          <ChatSessionList sessions={exampleChatSessions} activeId={exampleChatSessions[0]?.id} onOpen={() => {}} />
+        </section>
+        <div className="space-y-4">
+          <section className="work-pane space-y-4" aria-label="对话消息">
+            <p role="status" className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">
+              会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮。
+            </p>
+            <ChatMessageList turns={exampleTurns} />
+          </section>
+          <section className="work-pane space-y-4" aria-label="发送消息">
+            <label className="grid gap-2 font-medium">
+              问题
+              <Textarea disabled placeholder="预览页面中不可发送" />
+            </label>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="work-tag">已确认片段 0 / 4</span>
+              <Button disabled>发送</Button>
+            </div>
+            <SourcePicker examples={exampleDocuments} onConfirm={() => {}} />
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="work-grid">
+      <section className="work-pane space-y-3" aria-label="会话列表">
+        <div className="pane-heading">
+          <h2 className="pane-title">会话</h2>
+          <Button variant="outline" size="sm" disabled={view.running} onClick={() => {
+            setNotice("");
+            chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));
+          }}><Plus aria-hidden="true" />新建会话</Button>
+        </div>
+        {!loaded && !loadFailed && <p role="status">正在读取会话…</p>}
+        {loadFailed && (
+          <p role="alert">无法读取会话列表。
+            <Button variant="outline" size="sm" onClick={() => {
+              chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
+            }}>重试</Button>
+          </p>
+        )}
+        <ChatSessionList sessions={view.sessions} activeId={view.sessionId} onOpen={(id) => void openSession(id)} />
+      </section>
+      <div className="space-y-4">
+        <section className="work-pane space-y-4" aria-label="对话消息">
+          <div className="pane-heading">
+            <h2 className="pane-title">{view.detail?.title ?? "对话"}</h2>
+            {view.sessionId && (
+              <Input key={view.sessionId} defaultValue={view.detail?.title ?? ""} aria-label="会话名称"
+                className="h-8 max-w-48 font-normal" disabled={view.running}
+                onBlur={(event) => renameSession(event.target.value.trim())} />
+            )}
+          </div>
+          {view.contextNotice && (
+            <p role="status" className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">
+              会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮。
+            </p>
+          )}
+          {view.statusMessage && <p role="status" className="text-sm text-muted-foreground">{view.statusMessage}</p>}
+          {view.error && (
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                {view.error}
+                <Button variant="outline" onClick={beginSend}>重试</Button>
+              </AlertDescription>
+            </Alert>
+          )}
+          <ChatMessageList turns={view.detail?.turns ?? []} onRetry={retryTurn} />
+          {view.running && (
+            <div className="space-y-2">
+              <p role="status" className="text-sm text-muted-foreground">正在生成…</p>
+              {view.output && <SafeMarkdown text={view.output} />}
+              <Button type="button" variant="outline" onClick={() => chat.session.stop()}>
+                <Square aria-hidden="true" />停止生成
+              </Button>
+            </div>
+          )}
+        </section>
+        <section className="work-pane space-y-4" aria-label="发送消息">
+          <form className="space-y-3" onSubmit={(event) => {
+            event.preventDefault();
+            beginSend();
+          }}>
+            <label className="grid gap-2 font-medium">
+              问题
+              <Textarea
+                value={view.draft}
+                maxLength={4000}
+                disabled={!view.sessionId || view.running}
+                placeholder="输入问题，Enter 发送，Shift+Enter 换行"
+                onChange={(event) => chat.session.setDraft(event.target.value)}
+                onCompositionStart={() => { composing.current = true; }}
+                onCompositionEnd={() => { composing.current = false; }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" || event.shiftKey || composing.current) return;
+                  event.preventDefault();
+                  beginSend();
+                }}
+              />
+            </label>
+            {!view.sessionId && <p className="text-sm text-muted-foreground">新建或选择一个会话后即可发送。</p>}
+            {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="work-tag" aria-label={`已确认 ${view.sources.length} 份片段，最多 4 份`}>
+                已确认片段 {view.sources.length} / 4
+              </span>
+              <Button type="submit" disabled={!view.sessionId || view.running || !view.draft.trim()}>发送</Button>
+            </div>
+          </form>
+          <SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={confirmSources} />
+        </section>
+      </div>
+      {confirm && (
+        <Dialog open onOpenChange={(open) => { if (!open) setConfirm(null); }}>
+          <DialogContent showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>停止当前生成？</DialogTitle>
+              <DialogDescription>当前输出将停止，停止后可以继续其他操作。</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirm(null)}>继续生成</Button>
+              <Button onClick={() => void confirmStop()}>
+                {confirm.kind === "open" ? "停止并切换" : "停止并离开"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}

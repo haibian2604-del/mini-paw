@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
 import { BriefComposer } from "@/features/briefs/BriefComposer";
+import { ChatPage } from "@/features/chat/ChatPage";
 import { DocumentCatalog } from "@/features/documents/DocumentCatalog";
 import { Reminders } from "@/features/reminders/Reminders";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
@@ -150,6 +151,7 @@ export default function App() {
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
               {path === "/documents" && <p>选择要用于简报的本机文件。</p>}
+              {path === "/chat" && <p>结合会话上下文、确认的资料与工作流讨论问题。</p>}
               {path === "/briefs/new" && <p>填写主题，核对本轮已确认的片段。</p>}
               {path === "/briefs" && <p>查看已生成的简报和来源。</p>}
             </div>
@@ -179,6 +181,7 @@ export default function App() {
               )}
             </>
           )}
+          {path === "/chat" && <ChatPage preview={preview} />}
           {preview && (path === "/connections/activity" || path === "/jobs" || path.startsWith("/jobs/")) && (
             <section className="work-pane space-y-3">
               <p>求职与提醒功能使用本机业务记录，请进入工作台操作。</p>

@@ -11,7 +11,7 @@ type NavGroup = { name: string; pages: {
 export const navigation: NavGroup[] = [
   { name: "工作区", pages: [
     { path: "/", icon: LayoutDashboard, name: "工作台", ready: true },
-    { path: "/chat", icon: MessageSquare, description: "结合会话上下文、确认的资料与选定工作流讨论问题。", name: "AI 对话" },
+    { path: "/chat", icon: MessageSquare, ready: true, description: "结合会话上下文、确认的资料与选定工作流讨论问题。", name: "AI 对话" },
     { path: "/briefs", icon: FileText, name: "简报与总结", ready: true },
     { path: "/documents", icon: Files, name: "文档资料", ready: true },
   ] },
