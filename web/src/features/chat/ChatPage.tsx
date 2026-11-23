@@ -16,6 +16,16 @@ import { createChatSession, type ChatDeps } from "./chatSession";
 
 const statusLabels = { running: "生成中", completed: "已完成", failed: "失败", cancelled: "已停止" };
 
+// StrictMode double-invokes the ChatPage factory, so the handoff must be read
+// non-destructively here; the boot effect drains the key after consumption.
+function peekHandoffDraft(): string {
+  try {
+    return sessionStorage.getItem(api.CHAT_DRAFT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function SafeMarkdown({ text }: { text: string }) {
   return (
     <div className="brief-markdown">
@@ -84,17 +94,16 @@ export function ChatPage({ preview }: { preview: boolean }) {
   const [, force] = useReducer((count: number) => count + 1, 0);
   const chat = useMemo(() => {
     if (preview) return null;
-    let handoff: string | undefined;
+    const handoff = peekHandoffDraft();
     const deps: ChatDeps = {
       listSessions: api.listSessions,
       createSession: api.createSession,
       getSession: api.getSession,
       renameSession: api.renameSession,
       openStream: api.openStream,
-      takeHandoffDraft: () => (handoff ??= api.takeHandoffDraft()),
+      takeHandoffDraft: () => handoff,
     };
     const session = createChatSession(deps, force);
-    handoff = api.takeHandoffDraft();
     if (handoff) session.setDraft(handoff);
     return { session, handoff };
   }, [preview]);
@@ -108,8 +117,14 @@ export function ChatPage({ preview }: { preview: boolean }) {
   const disarm = useRef(false);
   const running = view?.running ?? false;
 
+  const booted = useRef(false);
   useEffect(() => {
-    if (!chat) return;
+    if (!chat || booted.current) return;
+    booted.current = true;
+    if (chat.handoff) {
+      // The value is already captured by the memo; drain the key exactly once.
+      try { sessionStorage.removeItem(api.CHAT_DRAFT_KEY); } catch { /* storage unavailable */ }
+    }
     const boot = chat.handoff
       ? chat.session.create().catch(() => setNotice("无法新建会话，请重试。"))
       : chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));

@@ -30,8 +30,7 @@ test("preview renders example sessions with disabled composer and never fetches"
   }
 });
 
-test("first frame adopts the handoff draft from sessionStorage without fetching", () => {
-  const fetchSpy = vi.spyOn(globalThis, "fetch");
+function stubSessionStorage() {
   const store = new Map<string, string>();
   vi.stubGlobal("sessionStorage", {
     getItem: (key: string) => store.get(key) ?? null,
@@ -42,10 +41,35 @@ test("first frame adopts the handoff draft from sessionStorage without fetching"
       store.delete(key);
     },
   });
+  return store;
+}
+
+test("first frame adopts the handoff draft from sessionStorage without fetching", () => {
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  const store = stubSessionStorage();
   try {
     sessionStorage.setItem(CHAT_DRAFT_KEY, "来自模板");
     const html = renderToStaticMarkup(<ChatPage preview={false} />);
     expect(html).toContain("来自模板");
+    expect(store.get(CHAT_DRAFT_KEY)).toBe("来自模板");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally {
+    sessionStorage.removeItem(CHAT_DRAFT_KEY);
+    vi.unstubAllGlobals();
+    fetchSpy.mockRestore();
+  }
+});
+
+test("handoff draft survives repeated renders over one sessionStorage (strict-mode double pass)", () => {
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  const store = stubSessionStorage();
+  try {
+    sessionStorage.setItem(CHAT_DRAFT_KEY, "来自模板");
+    const first = renderToStaticMarkup(<ChatPage preview={false} />);
+    const second = renderToStaticMarkup(<ChatPage preview={false} />);
+    expect(first).toContain("来自模板");
+    expect(second).toContain("来自模板");
+    expect(store.get(CHAT_DRAFT_KEY)).toBe("来自模板");
     expect(fetchSpy).not.toHaveBeenCalled();
   } finally {
     sessionStorage.removeItem(CHAT_DRAFT_KEY);
