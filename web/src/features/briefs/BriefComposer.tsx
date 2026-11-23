@@ -1,3 +1,5 @@
+import { Sparkles, Square } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
@@ -117,7 +119,7 @@ export function BriefComposer({ sources, preview, onComplete }: {
       <form className="work-pane space-y-5" onSubmit={start}>
         <label className="grid gap-2 font-medium">
           简报主题
-          <input className="rounded-lg border px-3 py-2.5 font-normal" value={topic}
+          <Input className="h-10 font-normal" value={topic}
             onChange={(event) => setTopic(event.target.value)} maxLength={200}
             placeholder="例如：个人工作站需求整理" required disabled={running} />
         </label>
@@ -133,8 +135,8 @@ export function BriefComposer({ sources, preview, onComplete }: {
           )) : <a className="work-link" href="#/documents">前往资料页选择并确认片段</a>}
         </section>
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" disabled={!topic.trim() || !sources.length || running}>开始生成</Button>
-          {running && <Button type="button" variant="outline" onClick={cancel}>停止生成</Button>}
+          <Button type="submit" disabled={!topic.trim() || !sources.length || running}><Sparkles aria-hidden="true" />开始生成</Button>
+          {running && <Button type="button" variant="outline" onClick={cancel}><Square aria-hidden="true" />停止生成</Button>}
         </div>
       </form>
       <section className="work-pane space-y-4" aria-label="简报预览">

@@ -1,3 +1,7 @@
+import { Download, RefreshCw, Save, Sparkles, Square } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { readBriefEvents } from "@/features/briefs/stream";
@@ -114,12 +118,12 @@ export function ResumeSuggestions({ job, versions, onCreated }: {
     <section className="work-pane space-y-4" aria-labelledby="suggestions-title">
       <h2 id="suggestions-title" className="pane-title">AI 简历修改建议</h2>
       <p className="text-sm text-muted-foreground">确认并生成时，云模型会收到下方职位和简历片段。建议经你核对后另存。</p>
-      {versions.error && <p role="alert">{versions.error} <Button variant="outline" onClick={versions.refresh}>重试</Button></p>}
+      {versions.error && <p role="alert">{versions.error} <Button variant="outline" onClick={versions.refresh}><RefreshCw aria-hidden="true" />重试</Button></p>}
       {!versions.data && !versions.error && <p role="status">正在读取简历版本…</p>}
       {versions.data?.items.length === 0 && <a href="#/jobs/resumes" className="work-link">先登记简历版本</a>}
       <form className="space-y-4" onSubmit={generate}>
         <label className="grid gap-1">选用简历版本
-          <select className="work-input" value={versionId} required disabled={running || saving} onChange={(event) => {
+          <NativeSelect className="w-full" value={versionId} required disabled={running || saving} onChange={(event) => {
             setVersionId(event.target.value);
             setResumeExcerpt("");
             setResult(undefined);
@@ -132,23 +136,23 @@ export function ResumeSuggestions({ job, versions, onCreated }: {
           }}>
             <option value="">请选择</option>
             {versions.data?.items.map((version) => <option key={version.id} value={version.id}>{version.label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <div className="grid gap-4 lg:grid-cols-2">
           <label className="grid gap-1">本轮职位片段
-            <textarea className="work-input min-h-32" value={jobExcerpt} disabled={running || saving}
+            <Textarea className="min-h-32" value={jobExcerpt} disabled={running || saving}
               onChange={(event) => setJobExcerpt(event.target.value)} required />
             <span className="text-sm text-muted-foreground">{Array.from(jobExcerpt).length} / 4,000 字符</span>
           </label>
           <label className="grid gap-1">本轮简历片段
-            <textarea className="work-input min-h-32" value={resumeExcerpt} disabled={reading || running || saving}
+            <Textarea className="min-h-32" value={resumeExcerpt} disabled={reading || running || saving}
               onChange={(event) => setResumeExcerpt(event.target.value)} required />
             <span className="text-sm text-muted-foreground">{reading ? "读取本机片段中…" : `${Array.from(resumeExcerpt).length} / 4,000 字符`}</span>
           </label>
         </div>
         <div className="flex gap-3">
-          <Button type="submit" disabled={!versionId || !validExcerpt(resumeExcerpt) || !validExcerpt(jobExcerpt) || reading || running || saving}>确认并生成建议</Button>
-          {running && <Button type="button" variant="outline" onClick={cancel}>停止建议生成</Button>}
+          <Button type="submit" disabled={!versionId || !validExcerpt(resumeExcerpt) || !validExcerpt(jobExcerpt) || reading || running || saving}><Sparkles aria-hidden="true" />确认并生成建议</Button>
+          {running && <Button type="button" variant="outline" onClick={cancel}><Square aria-hidden="true" />停止建议生成</Button>}
         </div>
       </form>
       {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}
@@ -156,14 +160,14 @@ export function ResumeSuggestions({ job, versions, onCreated }: {
       {running && <pre className="whitespace-pre-wrap wrap-anywhere rounded border p-3">{output}</pre>}
       {result !== undefined && (
         <div className="space-y-3 border-t pt-4">
-          <label className="grid gap-1">新版本名称<input className="work-input" value={label} maxLength={200} disabled={saving} onChange={(event) => { setLabel(event.target.value); setSaved(undefined); }} /></label>
+          <label className="grid gap-1">新版本名称<Input className="w-full" value={label} maxLength={200} disabled={saving} onChange={(event) => { setLabel(event.target.value); setSaved(undefined); }} /></label>
           <label className="grid gap-1">确认后的 Markdown 简历
-            <textarea className="work-input min-h-52" value={result} disabled={saving} onChange={(event) => { setResult(event.target.value); setSaved(undefined); }} />
+            <Textarea className="min-h-52" value={result} disabled={saving} onChange={(event) => { setResult(event.target.value); setSaved(undefined); }} />
           </label>
           <Button onClick={() => void save()} disabled={saving || !result.trim() || Array.from(result).length > 32000 || !label.trim() || Boolean(saved)}>
-            {saving ? "保存中…" : "确认另存为新版本"}
+            <Save aria-hidden="true" />{saving ? "保存中…" : "确认另存为新版本"}
           </Button>
-          {saved && <a className="work-link ml-3" href={saved.file_url}>下载新版本</a>}
+          {saved && <a className="work-link ml-3" href={saved.file_url}><Download className="inline size-4" aria-hidden="true" /> 下载新版本</a>}
         </div>
       )}
     </section>

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowUpRight, FileText } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, FileText, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
@@ -49,7 +49,7 @@ function ServiceStatus() {
         <Button variant="outline" onClick={() => {
           setStatus("loading");
           setAttempt((previous) => previous + 1);
-        }}>重试</Button>
+        }}><RefreshCw aria-hidden="true" />重试</Button>
       </AlertDescription>
     </Alert>
   ) : (
@@ -156,14 +156,14 @@ export default function App() {
               {new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date())}
             </span>}
             {path === "/briefs" && <a className={buttonVariants()} href="#/documents">新建简报</a>}
-            {path === "/briefs/new" && <a className="work-link" href="#/documents">← 返回资料</a>}
-            {brief && <a className="work-link" href="#/briefs">← 返回历史</a>}
+            {path === "/briefs/new" && <a className="work-link inline-flex items-center gap-1" href="#/documents"><ArrowLeft className="size-4" aria-hidden="true" />返回资料</a>}
+            {brief && <a className="work-link inline-flex items-center gap-1" href="#/briefs"><ArrowLeft className="size-4" aria-hidden="true" />返回历史</a>}
           </div>
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
           {path === "/" && <>
             {!preview && <ServiceStatus />}
             {history.loading && <p role="status">正在读取简报历史…</p>}
-            {history.listError && <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}>重试</Button></p>}
+            {history.listError && <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}><RefreshCw aria-hidden="true" />重试</Button></p>}
             <Home briefs={briefs} preview={preview} />
           </>}
           {path === "/documents" && (
@@ -194,14 +194,14 @@ export default function App() {
           }} />}
           {path === "/briefs" && <section className="work-pane" aria-label="生成历史">
             {history.loading ? <p role="status">正在读取简报历史…</p> :
-              history.listError ? <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}>重试</Button></p> :
+              history.listError ? <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}><RefreshCw aria-hidden="true" />重试</Button></p> :
               <BriefList briefs={briefs} />}
           </section>}
           {brief && <BriefResult brief={brief} />}
           {path !== "/briefs/new" && path.startsWith("/briefs/") && !brief && (
             <div className="work-pane">
               {preview ? <p>未找到该简报。</p> :
-                history.detailError ? <p role="alert">{history.detailError} <Button variant="outline" onClick={history.retry}>重试</Button></p> :
+                history.detailError ? <p role="alert">{history.detailError} <Button variant="outline" onClick={history.retry}><RefreshCw aria-hidden="true" />重试</Button></p> :
                 <p role="status">正在读取简报…</p>}
               <a className="work-link" href="#/briefs">返回历史</a>
             </div>

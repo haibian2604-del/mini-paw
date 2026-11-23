@@ -1,3 +1,5 @@
+import { ArrowLeft, Check, X } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -96,11 +98,11 @@ function SourcePreview({ names, examples, onConfirm }: {
                   {source_id} · {name}
                 </label>
                 <Button variant="ghost" size="sm" onClick={() => remove(source_id)}
-                  aria-label={`移除 ${name}`}>移除</Button>
+                  aria-label={`移除 ${name}`}><X aria-hidden="true" />移除</Button>
               </div>
-              <textarea
+              <Textarea
                 id={source_id}
-                className="min-h-24 w-full resize-y rounded-md border bg-background p-2 focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-h-24 resize-y"
                 value={text}
                 aria-describedby={`${source_id}-length`}
                 aria-invalid={length > 4000}
@@ -114,10 +116,10 @@ function SourcePreview({ names, examples, onConfirm }: {
         })}
       </div>
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>返回</DialogClose>
+        <DialogClose render={<Button variant="outline" />}><ArrowLeft aria-hidden="true" />返回</DialogClose>
         <Button disabled={!canConfirm} onClick={() => {
           onConfirm(items.map(({ source_id, name, text }) => ({ source_id, name, text })));
-        }}>确认片段</Button>
+        }}><Check aria-hidden="true" />确认片段</Button>
       </DialogFooter>
     </>
   );

@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import Markdown from "react-markdown";
 import { sourceReferences } from "./references";
 import { Button } from "@/components/ui/button";
@@ -57,8 +58,8 @@ export function BriefResult({ brief }: { brief: Brief }) {
               img: ({ alt }) => <span>{alt ? `[图片：${alt}]` : "[图片]"}</span>,
               a: ({ children, href }) => {
                 const source = brief.sources.find(({ source_id }) => href === `#source-${source_id}`);
-                if (source) return <button type="button" className="work-link"
-                  onClick={() => document.getElementById(`source-${source.source_id}`)?.focus()}>{children}</button>;
+                if (source) return <Button type="button" variant="link" className="h-auto p-0 align-baseline text-inherit"
+                  onClick={() => document.getElementById(`source-${source.source_id}`)?.focus()}>{children}</Button>;
                 return href ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>;
               },
             }}>{brief.markdown}</Markdown>
@@ -75,7 +76,7 @@ export function BriefResult({ brief }: { brief: Brief }) {
             </li>
           ))}
         </ul>
-        <Button onClick={download} disabled={brief.status !== undefined && brief.status !== "completed"}>下载 Markdown</Button>
+        <Button onClick={download} disabled={brief.status !== undefined && brief.status !== "completed"}><Download aria-hidden="true" />下载 Markdown</Button>
       </aside>
     </div>
   );

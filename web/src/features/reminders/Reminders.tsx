@@ -1,3 +1,6 @@
+import { BellPlus, CalendarClock, Check, RefreshCw, Save } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { lazy, Suspense, useEffect, useId, useState, type FormEvent } from "react";
 import { zhCN } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
@@ -64,18 +67,18 @@ function ReminderForm({ jobId, initial, onSaved }: {
   }
   return (
     <form className="space-y-3 rounded-lg border p-3" onSubmit={save}>
-      {!initial && <label className="grid gap-1">提醒类型<select className="work-input" value={kind} disabled={busy}
+      {!initial && <label className="grid gap-1">提醒类型<NativeSelect className="w-full" value={kind} disabled={busy}
         onChange={(event) => setKind(event.target.value as Reminder["kind"])}>
         <option value="interview">面试</option><option value="follow_up">跟进</option>
-      </select></label>}
+      </NativeSelect></label>}
       <div role="group" aria-labelledby={id}>
         <p className="font-medium" id={id}>提醒日期</p>
         <div className="overflow-x-auto"><Suspense fallback={<p role="status">正在加载日历…</p>}><Calendar mode="single" selected={day} onSelect={setDay} locale={zhCN} disabled={busy} /></Suspense></div>
       </div>
-      <label className="grid gap-1">提醒时间<input type="time" name="time" className="work-input" defaultValue={initialTime} required disabled={busy} /></label>
+      <label className="grid gap-1">提醒时间<Input type="time" name="time" className="w-full" defaultValue={initialTime} required disabled={busy} /></label>
       <p className="text-sm text-muted-foreground">本机时区 · {timezone}</p>
       {error && <p role="alert" className="text-destructive">{error}</p>}
-      <Button type="submit" disabled={busy || !day}>{busy ? "保存中…" : initial ? "保存改期" : "创建提醒"}</Button>
+      <Button type="submit" disabled={busy || !day}><Save aria-hidden="true" />{busy ? "保存中…" : initial ? "保存改期" : "创建提醒"}</Button>
     </form>
   );
 }
@@ -109,8 +112,8 @@ export function Reminders({ jobId, summary = false }: { jobId?: string; summary?
             {item.is_due && <span className="work-tag">已到期</span>}
           </div>
           {!summary && <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={busy === item.id} onClick={() => setEditing(editing === item.id ? undefined : item.id)}>改期</Button>
-            <Button size="sm" disabled={busy === item.id} onClick={() => void complete(item)}>完成</Button>
+            <Button variant="outline" size="sm" disabled={busy === item.id} onClick={() => setEditing(editing === item.id ? undefined : item.id)}><CalendarClock aria-hidden="true" />改期</Button>
+            <Button size="sm" disabled={busy === item.id} onClick={() => void complete(item)}><Check aria-hidden="true" />完成</Button>
           </div>}
         </div>
         {!summary && editing === item.id && <ReminderForm jobId={item.job_id} initial={item} onSaved={() => { setEditing(undefined); query.refresh(); }} />}
@@ -121,10 +124,10 @@ export function Reminders({ jobId, summary = false }: { jobId?: string; summary?
     <section className="work-pane col-span-full space-y-4" aria-labelledby="reminder-heading">
       <div className="pane-heading">
         <h2 className="pane-title" id="reminder-heading">{summary ? "今日待办与面试" : "站内提醒"}</h2>
-        {jobId && <Button variant="outline" onClick={() => setCreating(!creating)}>{creating ? "收起提醒表单" : "添加提醒"}</Button>}
+        {jobId && <Button variant="outline" onClick={() => setCreating(!creating)}><BellPlus aria-hidden="true" />{creating ? "收起提醒表单" : "添加提醒"}</Button>}
       </div>
       <p className="text-sm text-muted-foreground">{timezone}</p>
-      {(query.error || error) && <p role="alert" className="text-destructive">{query.error || error} <Button variant="outline" onClick={query.refresh}>重试</Button></p>}
+      {(query.error || error) && <p role="alert" className="text-destructive">{query.error || error} <Button variant="outline" onClick={query.refresh}><RefreshCw aria-hidden="true" />重试</Button></p>}
       {!query.items && !query.error && <p role="status">正在读取提醒…</p>}
       {creating && jobId && <ReminderForm jobId={jobId} onSaved={() => { setCreating(false); query.refresh(); }} />}
       {summary ? (

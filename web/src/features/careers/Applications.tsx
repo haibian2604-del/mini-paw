@@ -1,3 +1,7 @@
+import { RefreshCw, Send } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { api, type Application, type JobDetail, type ResumeOptions } from "./api";
@@ -48,29 +52,29 @@ export function Applications({ job, onSaved, versions }: { job: JobDetail; onSav
         ))}
       </ul>}
       {!versions.data && !versions.error && <p role="status">正在读取简历版本…</p>}
-      {versions.error && <p role="alert">{versions.error} <Button variant="outline" onClick={versions.refresh}>重试</Button></p>}
+      {versions.error && <p role="alert">{versions.error} <Button variant="outline" onClick={versions.refresh}><RefreshCw aria-hidden="true" />重试</Button></p>}
       {versions.data?.items.length === 0 && <p className="text-muted-foreground">登记投递前，请先保存一份简历版本。</p>}
       {versions.data && versions.data.items.length > 0 && (
         <form onSubmit={save}>
           <fieldset className="space-y-3" disabled={busy}>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid min-w-0 gap-1">投递版本
-                <select className="work-input min-w-0" name="resume_version_id" defaultValue="" required>
+                <NativeSelect className="w-full min-w-0" name="resume_version_id" defaultValue="" required>
                   <option value="" disabled>请选择版本</option>
                   {versions.data.items.map((version) => (
                     <option key={version.id} value={version.id}>
                       {version.label} · {formatCareerTime(version.created_at)}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <label className="grid min-w-0 gap-1 wrap-anywhere">投递时间（{localTimeZone()}）
-                <input className="work-input min-w-0" type="datetime-local" name="submitted_at" required />
+                <Input className="w-full min-w-0" type="datetime-local" name="submitted_at" required />
               </label>
             </div>
-            <label className="grid gap-1">投递备注<textarea className="work-input" name="notes" maxLength={4000} /></label>
+            <label className="grid gap-1">投递备注<Textarea className="w-full" name="notes" maxLength={4000} /></label>
             {error && <p role="alert" className="text-destructive">{error}</p>}
-            <Button type="submit">{busy ? "登记中…" : "登记投递"}</Button>
+            <Button type="submit"><Send aria-hidden="true" />{busy ? "登记中…" : "登记投递"}</Button>
           </fieldset>
         </form>
       )}
