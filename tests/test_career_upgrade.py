@@ -18,7 +18,7 @@ def test_upgrade_preserves_briefs_and_creates_backup(tmp_path):
     db.migrate(path)
     db.migrate(path)
     with closing(db.connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
         assert connection.execute("SELECT result_markdown FROM brief_runs").fetchone()[0] == "historic body"
     backups = list((tmp_path / "backups").glob("*/mini-paw.sqlite3"))
     assert len(backups) == 1
