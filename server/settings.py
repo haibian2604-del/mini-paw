@@ -5,7 +5,10 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient, APIConnectionError, APIError, APIStatusError, APITimeoutError
+
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from server.config import Settings
@@ -116,3 +119,42 @@ async def update_model(data: ModelInput, request: Request):
         raise HTTPException(503, "配置保存失败，请检查应用数据目录的写入权限后重试。") from None
     request.app.state.settings = candidate
     return public_settings(candidate)
+
+
+async def probe_model(settings: Settings):
+    async with AsyncOpenAI(
+        base_url=settings.model_base_url, api_key=settings.model_api_key,
+        max_retries=0, timeout=15,
+        http_client=DefaultAsyncHttpxClient(follow_redirects=False, timeout=15),
+    ) as client:
+        result = await client.chat.completions.create(
+            model=settings.model_id, max_tokens=32,
+            messages=[{"role": "user", "content": "Reply with OK."}],
+        )
+        if not result.choices or not result.choices[0].message.content:
+            raise ValueError("Empty model response")
+
+
+@router.post("/model/test")
+async def test_model(data: ModelInput, request: Request):
+    candidate = data.resolve(request.app.state.settings)
+    try:
+        await probe_model(candidate)
+    except APITimeoutError:
+        status, code, message = 504, "model_timeout", "连接超时，请检查地址或稍后重试。"
+    except APIConnectionError:
+        status, code, message = 502, "model_connection_failed", "无法连接模型服务，请检查地址和网络。"
+    except APIStatusError as failure:
+        if failure.status_code in (401, 403):
+            status, code, message = 401, "model_auth_failed", "认证失败，请检查此服务的 API Key 和访问权限。"
+        elif failure.status_code == 404:
+            status, code, message = 404, "model_not_found", "未找到模型或接口，请检查模型名称和 API 地址。"
+        elif failure.status_code == 429:
+            status, code, message = 429, "model_rate_limited", "模型服务限流或额度不足，请稍后重试。"
+        else:
+            status, code, message = 502, "model_test_failed", "模型服务返回异常，请检查地址和模型配置。"
+    except (APIError, ValueError, TypeError, AttributeError):
+        status, code, message = 502, "model_response_invalid", "模型未返回有效文本，请检查模型兼容性。"
+    else:
+        return {"status": "ok", "message": "连接成功，模型已返回测试文本。配置尚未因此保存。"}
+    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)

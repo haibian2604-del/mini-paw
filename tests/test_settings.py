@@ -120,3 +120,52 @@ def test_suggestions_hold_settings_snapshot(config):
         return [chunk async for chunk in output]
     assert asyncio.run(run())
     assert seen == ["original"]
+
+
+@pytest.mark.parametrize("status,expected", [(200,200),(401,401),(403,401),(404,404),(429,429),(500,502),(302,502)])
+def test_connection_probe_fixed_payload_and_safe_errors(config, monkeypatch, status, expected):
+    import httpx
+    import openai
+    import server.settings as module
+    requests = []
+    def respond(request):
+        requests.append(request)
+        if status == 200:
+            return httpx.Response(200, json={"id":"test", "choices":[{"message":{"role":"assistant","content":"OK"},"finish_reason":"stop","index":0}]})
+        return httpx.Response(status, headers={"Location":"https://other.example/steal"}, json={"error":{"message": KEY, "code":"private"}})
+    factory = openai.AsyncOpenAI
+    def client(**kwargs):
+        kwargs["http_client"] = httpx.AsyncClient(transport=httpx.MockTransport(respond), follow_redirects=False)
+        return factory(**kwargs)
+    monkeypatch.setattr(module, "AsyncOpenAI", client)
+    with client_for(config) as browser:
+        result = browser.post("/api/settings/model/test", headers=ORIGIN, json=fields(model_id="candidate"))
+        assert result.status_code == expected
+        assert result.headers["cache-control"] == "no-store"
+        assert KEY not in result.text
+        assert browser.app.state.settings.model_id == "original"
+        assert not (config.data_dir / "model-settings.json").exists()
+    assert len(requests) == 1
+    payload = json.loads(requests[0].content)
+    assert payload["model"] == "candidate"
+    assert payload["max_tokens"] == 32
+    assert payload["messages"] == [{"role":"user", "content":"Reply with OK."}]
+    assert str(config.source_dir) not in requests[0].content.decode()
+
+
+def test_connection_timeout_is_sanitized(config, monkeypatch):
+    import httpx
+    import openai
+    import server.settings as module
+    factory = openai.AsyncOpenAI
+    def timeout(request):
+        raise httpx.ReadTimeout(KEY)
+    def client(**kwargs):
+        kwargs["http_client"] = httpx.AsyncClient(transport=httpx.MockTransport(timeout))
+        return factory(**kwargs)
+    monkeypatch.setattr(module, "AsyncOpenAI", client)
+    with client_for(config) as browser:
+        response = browser.post("/api/settings/model/test", headers=ORIGIN, json=fields())
+        assert response.status_code == 504
+        assert response.json()["error"]["code"] == "model_timeout"
+        assert KEY not in response.text
