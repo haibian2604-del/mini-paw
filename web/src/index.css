@@ -223,3 +223,13 @@
 .brief-markdown code { font-family: ui-monospace, monospace; font-size: .9em; }
 .brief-markdown blockquote { border-left: 3px solid var(--border); padding-left: 16px; color: var(--muted-foreground); }
 .brief-markdown a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+
+.work-input {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--background);
+  color: var(--foreground);
+}

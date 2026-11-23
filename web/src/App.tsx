@@ -4,6 +4,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
 import { BriefComposer } from "@/features/briefs/BriefComposer";
+import { DocumentCatalog } from "@/features/documents/DocumentCatalog";
+import { Jobs } from "@/features/careers/Jobs";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
 import { exampleDocuments, type Brief } from "@/features/workspace/examples";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
@@ -162,6 +164,7 @@ export default function App() {
           {path === "/documents" && (
             <>
               <SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={setConfirmed} />
+              {!preview && <DocumentCatalog />}
               {confirmed.length > 0 && (
                 <section className="work-pane mt-4 flex flex-wrap items-center justify-between gap-4">
                   <p role="status">已确认 {confirmed.length} 份片段</p>
@@ -170,6 +173,8 @@ export default function App() {
               )}
             </>
           )}
+          {(path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
+            <Jobs key={path} id={path === "/jobs" ? undefined : path.slice("/jobs/".length)} />}
           {path === "/briefs/new" && <BriefComposer sources={confirmed} preview={preview} onComplete={(result) => {
             history.completed(result);
             window.location.hash = `/briefs/${result.id}`;

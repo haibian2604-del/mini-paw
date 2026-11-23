@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
@@ -12,6 +13,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from server.briefs.repository import interrupt_running
 from server.briefs.routes import router as briefs_router
 from server.models.client import stream_model
+from server.careers.jobs import router as jobs_router
+from server.documents.catalog import router as catalog_router
 from server.config import Settings
 from server.documents.files import SourceError
 from server.documents.routes import router as sources_router
@@ -99,6 +102,7 @@ def create_app(settings: Settings) -> FastAPI:
             headers=exc.headers,
         )
 
+    @app.exception_handler(ValidationError)
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(request: Request, exc: RequestValidationError):
         return error(422, "invalid_request", "请求参数不合法")
@@ -109,6 +113,8 @@ def create_app(settings: Settings) -> FastAPI:
 
     app.include_router(sources_router)
     app.include_router(briefs_router)
+    app.include_router(catalog_router)
+    app.include_router(jobs_router)
 
     @app.get("/api/health")
     async def health():
