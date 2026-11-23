@@ -20,7 +20,6 @@ export type ChatView = {
   output: string;
   statusMessage: string;
   error?: string;
-  contextNotice: boolean;
 };
 
 export function createChatSession(deps: ChatDeps, notify: () => void) {
@@ -36,8 +35,6 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
   let abort: AbortController | undefined;
 
   function view(): ChatView {
-    const completed = (detail?.turns ?? []).filter((item) => item.status === "completed");
-    const last = completed[completed.length - 1];
     return {
       sessions,
       sessionId,
@@ -48,7 +45,6 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
       output,
       statusMessage,
       error,
-      contextNotice: !running && (sources.length > 0 || (last?.source_names.length ?? 0) > 0),
     };
   }
 
@@ -57,6 +53,8 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
     draft = "";
     sources = [];
     output = "";
+    statusMessage = "";
+    error = undefined;
     detail = await deps.getSession(id);
     notify();
   }
@@ -101,6 +99,7 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
     running = true;
     output = "";
     error = undefined;
+    statusMessage = "";
     notify();
     abort = new AbortController();
     try {
@@ -110,8 +109,9 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
         const message = payload?.error?.message ?? "发送失败，请重试。";
         if (response.status === 409 && payload?.error?.code === "request_exists") {
           running = false;
-          statusMessage = message;
           await open(sid);
+          statusMessage = message;
+          notify();
           return;
         }
         throw new Error(message);

@@ -110,7 +110,7 @@ function PromptForm({ original, onDone }: { original?: Prompt; onDone: () => voi
       </label>
       <label className="grid gap-1">
         标签（逗号分隔）
-        <Input name="tags" defaultValue={original?.tags.join(", ")} placeholder="写作, 周报" disabled={busy} />
+        <Input name="tags" defaultValue={original?.tags.join(", ")} maxLength={30} placeholder="写作, 周报" disabled={busy} />
       </label>
       {error && <p role="alert" className="text-destructive">{error}</p>}
       <div className="flex flex-wrap gap-2">

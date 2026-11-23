@@ -121,7 +121,6 @@ test("send streams deltas then clears draft, sources and output", async () => {
   expect(state.sources).toEqual([]);
   expect(state.output).toBe("");
   expect(state.detail?.turns?.[0]?.assistant_text).toBe("你好");
-  expect(state.contextNotice).toBe(true);
 });
 
 test("model failure keeps draft and sources and sets error", async () => {
@@ -168,6 +167,25 @@ test("stop aborts the stream, rereads detail and restores draft", async () => {
   expect(state.detail?.turns?.[0]?.status).toBe("cancelled");
 });
 
+test("stop keeps the partial output received so far", async () => {
+  const store = { sessions: [{ ...session("s1"), turns: [turn({ id: "t-run" })] }] };
+  const deps = storeDeps(store, async (_body, signal) => streamUntilAbort(signal, () => {
+    const running = store.sessions[0].turns!.find((item) => item.id === "t-run");
+    if (running) running.status = "cancelled";
+  }));
+  const chat = createChatSession(deps, () => {});
+  await chat.load();
+  await chat.open("s1");
+  chat.setDraft("问题");
+  const sending = chat.send();
+  await vi.waitFor(() => expect(chat.view().output).toBe("你"));
+  chat.stop();
+  await sending;
+  const state = chat.view();
+  expect(state.running).toBe(false);
+  expect(state.output).toBe("你");
+});
+
 test("duplicate request reopens the session holding the existing turn", async () => {
   const store = {
     sessions: [{
@@ -189,24 +207,6 @@ test("duplicate request reopens the session holding the existing turn", async ()
   expect(state.error).toBeUndefined();
   expect(state.statusMessage).toBe("该请求已提交过，请勿重复发送。");
   expect(state.detail?.turns?.[0]?.id).toBe("t-exists");
-});
-
-test("context notice shows before send and hides while running", async () => {
-  const store = { sessions: [{ ...session("s1"), turns: [] as ChatTurn[] }] };
-  const deps = storeDeps(store, async (_body, signal) => streamUntilAbort(signal));
-  const chat = createChatSession(deps, () => {});
-  await chat.load();
-  await chat.open("s1");
-  chat.setDraft("问题");
-  expect(chat.view().contextNotice).toBe(false);
-  chat.setSources([SOURCE]);
-  expect(chat.view().contextNotice).toBe(true);
-  const sending = chat.send();
-  await vi.waitFor(() => expect(chat.view().running).toBe(true));
-  expect(chat.view().contextNotice).toBe(false);
-  chat.stop();
-  await sending;
-  expect(chat.view().running).toBe(false);
 });
 
 test("open clears the previous session's draft and sources", async () => {

@@ -44,6 +44,17 @@ function stubSessionStorage() {
   return store;
 }
 
+test("real mode always discloses context use in the composer section", () => {
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  try {
+    const html = renderToStaticMarkup(<ChatPage preview={false} />);
+    expect(html).toContain("会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});
+
 test("first frame adopts the handoff draft from sessionStorage without fetching", () => {
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   const store = stubSessionStorage();
