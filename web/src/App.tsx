@@ -11,6 +11,7 @@ import { exampleDocuments, type Brief } from "@/features/workspace/examples";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { getPage, navigation } from "@/features/workspace/navigation";
 
+const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
 const Jobs = lazy(() => import("@/features/careers/Jobs").then(({ Jobs }) => ({ default: Jobs })));
 const Resumes = lazy(() => import("@/features/careers/Resumes").then(({ Resumes }) => ({ default: Resumes })));
 
@@ -206,6 +207,7 @@ export default function App() {
               <a className="work-link" href="#/briefs">返回历史</a>
             </div>
           )}
+          {path === "/settings" && <SettingsPage preview={preview} />}
           {current && !current.ready && <div className="work-pane">
             <h2 className="pane-title mb-3">{current.name}</h2>
             <p className="text-muted-foreground">{current.description}</p>

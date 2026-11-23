@@ -85,3 +85,16 @@ def test_rejects_new_directories_with_case_aliases(settings):
     with pytest.raises(ValueError, match="overlap"):
         settings.model_copy(update={"data_dir": data}).prepare_directories()
     assert not data.exists()
+
+
+def test_built_web_public_assets_are_served(settings, tmp_path, monkeypatch):
+    import server.app as module
+    build = tmp_path / "web"
+    build.mkdir()
+    (build / "index.html").write_text("<html>mini-paw</html>")
+    (build / "logo.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    monkeypatch.setattr(module, "WEB_DIST", build)
+    with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as client:
+        assert client.get("/logo.svg").status_code == 200
+        assert client.get("/api/settings").status_code == 200
+        assert client.get("/api/missing").status_code == 404

@@ -146,6 +146,13 @@ def create_app(settings: Settings) -> FastAPI:
             return error(404, "web_build_missing", "请先构建前端")
         return FileResponse(WEB_DIST / "index.html")
 
+    if WEB_DIST.is_dir():
+        public_files = StaticFiles(directory=WEB_DIST)
+
+        @app.get("/{filename}", include_in_schema=False)
+        async def public_asset(filename: str, request: Request):
+            return await public_files.get_response(filename, request.scope)
+
     return app
 
 

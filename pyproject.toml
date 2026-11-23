@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi",
+    "httpx",
     "openai>=3.57.0",
     "pydantic",
     "pypdf>=7.1.1",
@@ -11,7 +12,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["httpx", "pytest"]
+dev = ["pytest"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

@@ -1,3 +1,4 @@
+import asyncio
 import ipaddress
 import json
 import os
@@ -5,6 +6,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient, APIConnectionError, APIError, APIStatusError, APITimeoutError
 
 from fastapi import APIRouter, HTTPException, Request
@@ -14,6 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from server.config import Settings
 
 router = APIRouter(prefix="/api/settings")
+PROBE_TIMEOUT = 15
+CONFIG_LIMIT = 16384
 
 
 def origin(url: str):
@@ -32,6 +36,10 @@ class ModelInput(BaseModel):
     def valid_url(cls, value: str):
         if any(ord(char) < 33 or ord(char) == 127 for char in value):
             raise ValueError("Invalid URL")
+        try:
+            httpx.URL(value)
+        except httpx.InvalidURL:
+            raise ValueError("Invalid URL") from None
         parsed = urlsplit(value)
         if not parsed.hostname or parsed.username is not None or parsed.password is not None or "?" in value or "#" in value or "\\" in value:
             raise ValueError("Invalid URL")
@@ -73,7 +81,7 @@ def load_settings(settings: Settings) -> Settings:
     if not path.exists() and not path.is_symlink():
         return settings
     try:
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > 16384:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > CONFIG_LIMIT:
             raise ValueError("Invalid settings file")
         data = ModelInput.model_validate_json(path.read_bytes())
         if not data.api_key:
@@ -85,10 +93,13 @@ def load_settings(settings: Settings) -> Settings:
 
 def save_settings(settings: Settings):
     payload = {"base_url": settings.model_base_url, "model_id": settings.model_id, "api_key": settings.model_api_key}
+    serialized = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    if len(serialized) > CONFIG_LIMIT:
+        raise HTTPException(422, "配置内容过长，请缩短地址、模型名称或密钥。")
     descriptor, filename = tempfile.mkstemp(prefix=".model-settings-", dir=settings.data_dir)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
-            json.dump(payload, output, ensure_ascii=False)
+        with os.fdopen(descriptor, "wb") as output:
+            output.write(serialized)
             output.flush()
             os.fsync(output.fileno())
         os.replace(filename, settings_path(settings))
@@ -139,8 +150,9 @@ async def probe_model(settings: Settings):
 async def test_model(data: ModelInput, request: Request):
     candidate = data.resolve(request.app.state.settings)
     try:
-        await probe_model(candidate)
-    except APITimeoutError:
+        async with asyncio.timeout(PROBE_TIMEOUT):
+            await probe_model(candidate)
+    except (APITimeoutError, TimeoutError):
         status, code, message = 504, "model_timeout", "连接超时，请检查地址或稍后重试。"
     except APIConnectionError:
         status, code, message = 502, "model_connection_failed", "无法连接模型服务，请检查地址和网络。"

@@ -1,7 +1,6 @@
 import json
 import os
 import stat
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -169,3 +168,36 @@ def test_connection_timeout_is_sanitized(config, monkeypatch):
         assert response.status_code == 504
         assert response.json()["error"]["code"] == "model_timeout"
         assert KEY not in response.text
+
+
+@pytest.mark.parametrize("url", ["https://💩.example/v1", "https://a\u200db.example/v1"])
+def test_invalid_idna_address_rejected_before_save_or_test(config, url):
+    with client_for(config) as client:
+        for path, method in [("/api/settings/model", client.put), ("/api/settings/model/test", client.post)]:
+            response = method(path, headers=ORIGIN, json=fields(base_url=url, api_key="candidate-key"))
+            assert response.status_code == 422
+            assert response.headers["cache-control"] == "no-store"
+        assert not (config.data_dir / "model-settings.json").exists()
+
+
+def test_saved_configuration_cannot_exceed_load_limit(config):
+    with client_for(config) as client:
+        response = client.put("/api/settings/model", headers=ORIGIN, json=fields(
+            base_url="https://example.com/"+"材"*1900, model_id="模"*200, api_key="密"*4096,
+        ))
+        assert response.status_code == 422
+        assert client.app.state.settings.model_id == "original"
+        assert not (config.data_dir / "model-settings.json").exists()
+
+
+def test_probe_has_total_deadline(config, monkeypatch):
+    import asyncio
+    import server.settings as module
+    async def slow_probe(settings):
+        await asyncio.sleep(.1)
+    monkeypatch.setattr(module, "probe_model", slow_probe)
+    monkeypatch.setattr(module, "PROBE_TIMEOUT", .01, raising=False)
+    with client_for(config) as client:
+        response = client.post("/api/settings/model/test", headers=ORIGIN, json=fields())
+        assert response.status_code == 504
+        assert response.json()["error"]["code"] == "model_timeout"
