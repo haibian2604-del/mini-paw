@@ -1,6 +1,6 @@
 import { History, Play, Plus, Square } from "lucide-react";
 import Markdown from "react-markdown";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ChoiceSelect } from "@/components/ui/choice-select";
@@ -52,13 +52,17 @@ export function TaskStepList({ steps, activeStep, outputs = {} }: {
       {steps.map((step) => {
         const output = outputs[step.step_index] ?? step.output;
         return (
-          <li key={step.id} className="space-y-1 rounded-lg border p-3" aria-current={step.step_index === activeStep ? "step" : undefined}>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="work-tag">{step.step_index === activeStep ? "执行中" : stepLabels[step.status]}</span>
-              <h3 className="font-medium wrap-anywhere">{step.step_index}. {step.title}</h3>
+          <li key={step.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border p-3 aria-[current=step]:border-primary"
+            aria-current={step.step_index === activeStep ? "step" : undefined}>
+            <span className="grid size-7 place-items-center rounded-md bg-muted text-xs font-semibold tabular-nums" aria-hidden="true">{step.step_index}</span>
+            <div className="min-w-0 space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 className="font-semibold wrap-anywhere">{step.title}</h3>
+                <span className="work-tag">{step.step_index === activeStep ? "执行中" : stepLabels[step.status]}</span>
+              </div>
+              <p className="text-sm text-muted-foreground wrap-anywhere">{step.description}</p>
+              {output && <SafeMarkdown text={output} />}
             </div>
-            <p className="text-sm text-muted-foreground">{step.description}</p>
-            {output && <SafeMarkdown text={output} />}
           </li>
         );
       })}
@@ -112,11 +116,12 @@ const headings: Record<TaskView["phase"], string> = {
   idle: "新建任务", planning: "正在生成计划", ready: "审阅步骤", running: "正在执行", done: "任务结果",
 };
 
-function Stage({ view, preview, modelSettings, actions }: {
+function Stage({ view, preview, modelSettings, actions, history }: {
   view: TaskView;
   preview: boolean;
   modelSettings?: ModelSettings;
   actions?: StageActions;
+  history: ReactNode;
 }) {
   const { task, phase } = view;
   const disabled = !actions;
@@ -135,6 +140,10 @@ function Stage({ view, preview, modelSettings, actions }: {
             <Plus aria-hidden="true" />新建任务
           </Button>
         )}
+        <details className="chat-history">
+          <summary><History className="size-4" aria-hidden="true" />历史任务</summary>
+          <section className="space-y-3" aria-label="任务列表">{history}</section>
+        </details>
       </div>
       {view.error && (
         <Alert variant="destructive"><AlertDescription>{view.error}</AlertDescription></Alert>
@@ -149,7 +158,7 @@ function Stage({ view, preview, modelSettings, actions }: {
                 onChange={(event) => actions?.setGoal(event.target.value)} />
             </label>
           </form>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             {modelSettings ? (
               <ChoiceSelect className="w-60" aria-label="规划模型" value={actions?.modelProfileId} disabled={disabled}
                 onValueChange={actions?.setModelProfileId} items={modelItems} />
@@ -182,14 +191,16 @@ function Stage({ view, preview, modelSettings, actions }: {
             <p className="text-sm text-muted-foreground">计划模型 · {task.model_id}</p>
           </div>
           <SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={(confirmed) => actions?.setSources(confirmed)} />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" disabled={disabled || !actions?.sources.length} onClick={actions?.run}>
-              <Play aria-hidden="true" />开始执行
-            </Button>
-            <Button type="button" variant="outline" disabled={disabled} onClick={actions?.abandon}>放弃</Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
             <span role="status" className="text-sm text-muted-foreground">
               {actions?.sources.length ? `已确认 ${actions.sources.length} 份片段，点击「开始执行」后发送。` : "请先选择并确认资料片段。"}
             </span>
+            <div className="ml-auto flex flex-wrap gap-2">
+              <Button type="button" variant="outline" disabled={disabled} onClick={actions?.abandon}>放弃</Button>
+              <Button type="button" disabled={disabled || !actions?.sources.length} onClick={actions?.run}>
+                <Play aria-hidden="true" />开始执行
+              </Button>
+            </div>
           </div>
           <p className="text-xs text-muted-foreground">{DISCLOSURE}。</p>
         </section>
@@ -210,15 +221,16 @@ function Stage({ view, preview, modelSettings, actions }: {
       )}
       {phase === "done" && task && (
         <section className="space-y-4" aria-label="任务结果">
-          <div className="work-pane space-y-3">
-            <p className="wrap-anywhere">{task.goal}</p>
-            <TaskStepList steps={task.steps} outputs={view.stepOutputs} />
-          </div>
           <div className="work-pane space-y-2">
+            <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
             <h3 className="pane-title">结果</h3>
             {task.result ? <SafeMarkdown text={task.result} />
               : <p className="text-muted-foreground">任务已完成，模型没有返回结果文本。</p>}
           </div>
+          <details className="work-pane space-y-3">
+            <summary className="cursor-pointer font-medium">查看执行步骤</summary>
+            <TaskStepList steps={task.steps} outputs={view.stepOutputs} />
+          </details>
         </section>
       )}
       {phase === "idle" && task && (
@@ -382,23 +394,10 @@ export function TaskPage({ preview }: { preview: boolean }) {
     ) : <TaskHistoryList tasks={view.tasks} activeId={view.task?.id} onOpen={(id) => void openTask(id)} />;
 
   return (
-    <div className="relative min-h-[calc(100dvh_-_148px)] rounded-2xl border bg-background">
-      <details className="chat-history"><summary><History className="size-4" aria-hidden="true" />历史任务</summary>
-        <section className="space-y-3" aria-label="任务列表">
-          <div className="pane-heading">
-            <h2 className="pane-title">任务</h2>
-            <Button variant="outline" size="sm" disabled={!actions || busy} onClick={() => void openTask()}>
-              <Plus aria-hidden="true" />新建任务
-            </Button>
-          </div>
-          {history}
-        </section>
-      </details>
-      <div className="mx-auto w-full max-w-4xl space-y-4 p-5 sm:p-6">
-        {actions && view ? <Stage view={view} preview={false} modelSettings={modelSettings} actions={actions} />
-          : <Stage view={{ tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false }} preview />}
-        {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
-      </div>
+    <div className="mx-auto w-full max-w-4xl space-y-4">
+      {actions && view ? <Stage view={view} preview={false} modelSettings={modelSettings} actions={actions} history={history} />
+        : <Stage view={{ tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false }} preview history={history} />}
+      {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
       {confirm && (
         <Dialog open onOpenChange={(open) => { if (!open) setConfirm(null); }}>
           <DialogContent showCloseButton={false}>

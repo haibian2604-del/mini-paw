@@ -37,6 +37,6 @@ test("tabs are hash links marking exactly the active one as current", () => {
     expect(html).toContain('href="#/chat"');
     expect(html).toContain('href="#/task"');
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(html).toMatch(new RegExp(`href="#${active.path}"[^>]*aria-current="page">${active.label}</a>`));
+    expect(html).toMatch(new RegExp(`href="#${active.path}"[^>]*aria-current="page">.*${active.label}</a>`));
   }
 });

@@ -304,14 +304,14 @@ export function ChatPage({ preview }: { preview: boolean }) {
     const exampleTurns = exampleChatSessions.flatMap(({ turns }) => turns ?? []);
     return (
       <div className="chat-layout">
-        <details className="chat-history"><summary><History className="size-4" aria-hidden="true" />历史会话</summary><section className="space-y-3" aria-label="会话列表">
-          <div className="pane-heading">
-            <h2 className="pane-title">会话</h2>
-            <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建会话</Button>
-          </div>
-          <ChatSessionList sessions={exampleChatSessions} activeId={exampleChatSessions[0]?.id} onOpen={() => {}} />
-        </section></details>
         <div className="chat-stage">
+          <div className="chat-toolbar">
+            <h2 className="pane-title">{exampleChatSessions[0]?.title ?? "新对话"}</h2>
+            <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建会话</Button>
+            <details className="chat-history"><summary><History className="size-4" aria-hidden="true" />历史会话</summary><section className="space-y-3" aria-label="会话列表">
+              <ChatSessionList sessions={exampleChatSessions} activeId={exampleChatSessions[0]?.id} onOpen={() => {}} />
+            </section></details>
+          </div>
           <section className="chat-messages space-y-4" aria-label="对话消息">
             <p role="status" className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">
               会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮。
@@ -332,52 +332,45 @@ export function ChatPage({ preview }: { preview: boolean }) {
 
   return (
     <div className="chat-layout">
-      <details className="chat-history"><summary><History className="size-4" aria-hidden="true" />历史会话</summary><section className="space-y-3" aria-label="会话列表">
-        <div className="pane-heading">
-          <h2 className="pane-title">会话</h2>
+      <div className="chat-stage">
+        <div className="chat-toolbar">
+          <h2 className="pane-title">{view.detail?.title ?? "新对话"}</h2>
+          {modelSettings ? (
+            <ChoiceSelect className="w-48" aria-label="聊天模型" value={modelProfileId}
+              onValueChange={setModelProfileId} disabled={view.running}
+              items={[
+                { value: "default", label: modelSettings.model.model_id ? `默认 · ${modelSettings.model.model_id}` : "默认模型（未配置）" },
+                ...(modelSettings.models ?? []).map(({ id, model_id, base_url }) => ({
+                  value: id, label: `${model_id} · ${new URL(base_url).host}`,
+                })),
+              ]} />
+          ) : <a className="work-link text-xs" href="#/settings">模型设置</a>}
           <Button variant="outline" size="sm" disabled={view.running} onClick={() => {
             setNotice("");
             chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));
           }}><Plus aria-hidden="true" />新建会话</Button>
-        </div>
-        {!loaded && !loadFailed && <p role="status">正在读取会话…</p>}
-        {loadFailed && (
-          <p role="alert">无法读取会话列表。
-            <Button variant="outline" size="sm" onClick={() => {
-              chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
-            }}>重试</Button>
-          </p>
-        )}
-        <ChatSessionList sessions={view.sessions} activeId={view.sessionId} onOpen={(id) => void openSession(id)}
-          deleteDisabled={view.running} onDelete={(session) => {
-            setDeleteError("");
-            setDeleteTarget(session);
-          }} />
-      </section></details>
-      <div className="chat-stage">
-        <section className="chat-messages space-y-4" aria-label="对话消息">
-          <div className="chat-toolbar">
-            <h2 className="pane-title">{view.detail?.title ?? "新对话"}</h2>
-            {modelSettings ? (
-              <ChoiceSelect className="w-48" aria-label="聊天模型" value={modelProfileId}
-                onValueChange={setModelProfileId} disabled={view.running}
-                items={[
-                  { value: "default", label: modelSettings.model.model_id ? `默认 · ${modelSettings.model.model_id}` : "默认模型（未配置）" },
-                  ...(modelSettings.models ?? []).map(({ id, model_id, base_url }) => ({
-                    value: id, label: `${model_id} · ${new URL(base_url).host}`,
-                  })),
-                ]} />
-            ) : <a className="work-link text-xs" href="#/settings">模型设置</a>}
-            <Button variant="ghost" size="sm" disabled={view.running} onClick={() => {
-              setNotice("");
-              chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));
-            }}><Plus aria-hidden="true" />新建会话</Button>
-            {view.sessionId && (
-              <Input key={view.sessionId} defaultValue={view.detail?.title ?? ""} aria-label="会话名称" maxLength={120}
-                className="h-8 max-w-40 font-normal" disabled={view.running}
-                onBlur={(event) => renameSession(event.target.value.trim())} />
+          {view.sessionId && (
+            <Input key={view.sessionId} defaultValue={view.detail?.title ?? ""} aria-label="会话名称" maxLength={120}
+              className="h-8 max-w-40 font-normal" disabled={view.running}
+              onBlur={(event) => renameSession(event.target.value.trim())} />
+          )}
+          <details className="chat-history"><summary><History className="size-4" aria-hidden="true" />历史会话</summary><section className="space-y-3" aria-label="会话列表">
+            {!loaded && !loadFailed && <p role="status">正在读取会话…</p>}
+            {loadFailed && (
+              <p role="alert">无法读取会话列表。
+                <Button variant="outline" size="sm" onClick={() => {
+                  chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
+                }}>重试</Button>
+              </p>
             )}
-          </div>
+            <ChatSessionList sessions={view.sessions} activeId={view.sessionId} onOpen={(id) => void openSession(id)}
+              deleteDisabled={view.running} onDelete={(session) => {
+                setDeleteError("");
+                setDeleteTarget(session);
+              }} />
+          </section></details>
+        </div>
+        <section className="chat-messages space-y-4" aria-label="对话消息">
           {view.statusMessage && <p role="status" className="text-sm text-muted-foreground">{view.statusMessage}</p>}
           {view.error && (
             <Alert variant="destructive">

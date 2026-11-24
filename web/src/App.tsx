@@ -165,12 +165,13 @@ export default function App() {
         </nav>
         <p className="work-local">本地工作区</p>
       </aside>
-      <div className="work-surface">
+      <div className={path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
         <header className="work-bar">
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{assistant ? title : current?.name ?? title}</strong></span>
+          {assistant && <AssistantTabs active={assistant} />}
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
         </header>
-        <main className={`work-main ${assistant ? "work-main-chat" : ""}`} id="main">
+        <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
           <div className="work-intro">
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
@@ -195,8 +196,6 @@ export default function App() {
             {path === "/briefs/new" && <a className="work-link inline-flex items-center gap-1" href="#/documents"><ArrowLeft className="size-4" aria-hidden="true" />返回资料</a>}
             {brief && <a className="work-link inline-flex items-center gap-1" href="#/briefs"><ArrowLeft className="size-4" aria-hidden="true" />返回历史</a>}
           </div>
-          {/* 助手页签放在 .work-intro 之外：work-main-chat 下 .work-intro 为视觉隐藏块 */}
-          {assistant && <AssistantTabs active={assistant} />}
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
           {path === "/" && <>
             {!preview && <ServiceStatus />}
