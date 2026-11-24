@@ -29,6 +29,8 @@ from server.documents.files import SourceError
 from server.documents.routes import router as sources_router
 from server.prompts.routes import router as prompts_router
 from server.storage.db import migrate
+from server.tasks.repository import interrupt_running as interrupt_task_running
+from server.tasks.routes import router as tasks_router
 
 WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 HOSTS = {"127.0.0.1:8000", "localhost:8000", "127.0.0.1:5173", "localhost:5173"}
@@ -99,6 +101,7 @@ def create_app(settings: Settings) -> FastAPI:
         migrate(app.state.db_path)
         interrupt_running(app.state.db_path)
         interrupt_chat_running(app.state.db_path)
+        interrupt_task_running(app.state.db_path)
         app.state.generation_busy = False
         app.state.model_stream = stream_model
         app.state.daily_client = DailyClient()
@@ -135,6 +138,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(sources_router)
     app.include_router(briefs_router)
     app.include_router(chat_router)
+    app.include_router(tasks_router)
     app.include_router(daily_router)
     app.include_router(prompts_router)
     app.include_router(catalog_router)

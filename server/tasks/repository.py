@@ -1,0 +1,108 @@
+import json
+from contextlib import closing
+from pathlib import Path
+from typing import Literal
+from uuid import uuid4
+
+from server.briefs.repository import now
+from server.storage.db import connect
+
+TASK_KEYS = "id,request_id,goal,status,error_code,model_id,source_names_json,result,created_at,started_at,finished_at"
+STEP_KEYS = "id,task_id,step_index,title,description,status,output,finished_at"
+
+
+def _task(row) -> dict:
+    task = dict(row)
+    task["source_names"] = json.loads(task.pop("source_names_json"))
+    return task
+
+
+def _find(db_path: Path, column: str, value: str) -> dict | None:
+    with closing(connect(db_path)) as connection:
+        row = connection.execute(f"SELECT {TASK_KEYS} FROM tasks WHERE {column}=?", (value,)).fetchone()
+        if row is None:
+            return None
+        steps = connection.execute(
+            f"SELECT {STEP_KEYS} FROM task_steps WHERE task_id=? ORDER BY step_index", (row["id"],),
+        ).fetchall()
+    return {**_task(row), "steps": [dict(step) for step in steps]}
+
+
+def create_task(db_path: Path, task_id: str, request_id: str, goal: str, model_id: str) -> dict:
+    with closing(connect(db_path)) as connection, connection:
+        connection.execute(
+            "INSERT INTO tasks (id,request_id,goal,status,model_id,created_at) VALUES (?,?,?,'planning',?,?)",
+            (task_id, request_id, goal, model_id, now()),
+        )
+    return get_task(db_path, task_id)
+
+
+def get_task(db_path: Path, task_id: str) -> dict | None:
+    return _find(db_path, "id", task_id)
+
+
+def get_task_by_request(db_path: Path, request_id: str) -> dict | None:
+    return _find(db_path, "request_id", request_id)
+
+
+def list_tasks(db_path: Path) -> list[dict]:
+    with closing(connect(db_path)) as connection:
+        rows = connection.execute(f"SELECT {TASK_KEYS} FROM tasks ORDER BY created_at DESC, id DESC").fetchall()
+    return [_task(row) for row in rows]
+
+
+def save_plan(db_path: Path, task_id: str, steps: list[dict]) -> dict | None:
+    with closing(connect(db_path)) as connection, connection:
+        cursor = connection.execute(
+            "UPDATE tasks SET status='awaiting_confirmation' WHERE id=? AND status='planning'", (task_id,),
+        )
+        if cursor.rowcount == 0:
+            return None
+        connection.executemany(
+            "INSERT INTO task_steps (id,task_id,step_index,title,description) VALUES (?,?,?,?,?)",
+            [(str(uuid4()), task_id, step["index"], step["title"], step["description"]) for step in steps],
+        )
+    return get_task(db_path, task_id)
+
+
+def finish_task(
+    db_path: Path, task_id: str, status: Literal["completed", "failed", "cancelled"], *,
+    result: str | None = None, error_code: str | None = None,
+) -> None:
+    # awaiting_confirmation 是计划流的成功态：流结束时的 on_cancel 不得把它标成取消。
+    with closing(connect(db_path)) as connection, connection:
+        connection.execute(
+            "UPDATE tasks SET status=?,result=?,error_code=?,finished_at=? "
+            "WHERE id=? AND status IN ('planning','running')",
+            (status, result, error_code, now(), task_id),
+        )
+
+
+def start_run(db_path: Path, task_id: str, source_names: list[str]) -> Literal["started", "wrong_state", "missing"]:
+    with closing(connect(db_path)) as connection, connection:
+        cursor = connection.execute(
+            "UPDATE tasks SET status='running',source_names_json=?,started_at=? WHERE id=? AND status='awaiting_confirmation'",
+            (json.dumps(source_names, ensure_ascii=False), now(), task_id),
+        )
+        if cursor.rowcount:
+            return "started"
+        exists = connection.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone() is not None
+        return "wrong_state" if exists else "missing"
+
+
+def finish_step(
+    db_path: Path, step_id: str, status: Literal["completed", "failed"], *, output: str | None = None,
+) -> None:
+    with closing(connect(db_path)) as connection, connection:
+        connection.execute(
+            "UPDATE task_steps SET status=?,output=?,finished_at=? WHERE id=? AND status='pending'",
+            (status, output, now(), step_id),
+        )
+
+
+def interrupt_running(db_path: Path) -> None:
+    with closing(connect(db_path)) as connection, connection:
+        connection.execute(
+            "UPDATE tasks SET status='failed',error_code='interrupted',finished_at=? WHERE status IN ('planning','running')",
+            (now(),),
+        )
