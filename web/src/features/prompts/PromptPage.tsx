@@ -230,7 +230,7 @@ export function PromptPage({ preview }: { preview: boolean }) {
         {formOpen ? (
           <PromptForm key={editing?.id ?? "new"} original={editing} onDone={closeForm} />
         ) : (
-          <p className="text-muted-foreground">选择模板进行编辑，或新建模板；「带入对话」会把正文填入 AI 对话的输入框，发送前可再确认。</p>
+          <p className="text-muted-foreground">选择模板进行编辑，或新建模板；「带入对话」会把正文填入 AI 助手的输入框，发送前可再确认。</p>
         )}
       </section>
       {pendingDelete && (

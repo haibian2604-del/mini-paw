@@ -255,7 +255,8 @@
   .chat-composer { margin-bottom: 12px; }
 }
 @media (min-width: 701px) {
-  .chat-layout { height: calc(100dvh - 110px); min-height: 580px; }
+  /* 110px 为原布局留白；助手页签再占约 36px，一并扣掉免得输入框被顶出视口。 */
+  .chat-layout { height: calc(100dvh - 146px); min-height: 580px; }
   .chat-stage { height: 100%; min-height: 0; }
   .chat-messages { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding-block: 16px; }
   .chat-toolbar { flex-shrink: 0; }

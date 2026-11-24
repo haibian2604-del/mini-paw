@@ -381,7 +381,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
     ) : <TaskHistoryList tasks={view.tasks} activeId={view.task?.id} onOpen={(id) => void openTask(id)} />;
 
   return (
-    <div className="relative min-h-[calc(100dvh_-_96px)] rounded-2xl border bg-background">
+    <div className="relative min-h-[calc(100dvh_-_148px)] rounded-2xl border bg-background">
       <details className="chat-history"><summary><History className="size-4" aria-hidden="true" />历史任务</summary>
         <section className="space-y-3" aria-label="任务列表">
           <div className="pane-heading">
