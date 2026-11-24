@@ -112,3 +112,12 @@ test("session list marks the active session", () => {
   expect(html).toContain("资料问答");
   expect(html).toContain('aria-current="true"');
 });
+
+test("chat uses a welcome canvas, collapsed history and a dedicated composer", () => {
+  const html = renderToStaticMarkup(<ChatPage preview={false} />);
+  expect(html).toContain('class="chat-layout"');
+  expect(html).toContain('class="chat-history"');
+  expect(html).toContain("今天，有什么想一起解决？");
+  expect(html).toContain('id="chat-question"');
+  expect(html).toContain("选择本轮资料");
+});

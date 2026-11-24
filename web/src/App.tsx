@@ -146,7 +146,7 @@ export default function App() {
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
         </header>
-        <main className="work-main" id="main">
+        <main className={`work-main ${path === "/chat" ? "work-main-chat" : ""}`} id="main">
           <div className="work-intro">
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>

@@ -1,4 +1,4 @@
-import { Plus, Square } from "lucide-react";
+import { ArrowUp, ArrowRight, History, Paperclip, Plus, Square } from "lucide-react";
 import Markdown from "react-markdown";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useLoad } from "@/features/careers/api";
 import { CHAT_HANDOFF_KEY } from "@/features/prompts/api";
 import { SourcePicker } from "@/features/documents/SourcePicker";
 import { exampleChatSessions, exampleDocuments } from "@/features/workspace/examples";
@@ -38,6 +39,11 @@ function SafeMarkdown({ text }: { text: string }) {
       }}>{text}</Markdown>
     </div>
   );
+}
+
+function ChatModel() {
+  const { data, error } = useLoad<{ model: { model_id: string } }>("/api/settings");
+  return <a className="text-xs text-muted-foreground" href="#/settings" title="查看模型设置">{error ? "查看模型设置" : data?.model.model_id || "模型设置"}</a>;
 }
 
 export function ChatMessageList({ turns, onRetry }: {
@@ -232,22 +238,22 @@ export function ChatPage({ preview }: { preview: boolean }) {
   if (!chat || !view) {
     const exampleTurns = exampleChatSessions.flatMap(({ turns }) => turns ?? []);
     return (
-      <div className="work-grid">
-        <section className="work-pane space-y-3" aria-label="会话列表">
+      <div className="chat-layout">
+        <details className="chat-history"><summary><History className="size-4" aria-hidden="true" />历史会话</summary><section className="space-y-3" aria-label="会话列表">
           <div className="pane-heading">
             <h2 className="pane-title">会话</h2>
             <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建会话</Button>
           </div>
           <ChatSessionList sessions={exampleChatSessions} activeId={exampleChatSessions[0]?.id} onOpen={() => {}} />
-        </section>
-        <div className="space-y-4">
-          <section className="work-pane space-y-4" aria-label="对话消息">
+        </section></details>
+        <div className="chat-stage">
+          <section className="chat-messages space-y-4" aria-label="对话消息">
             <p role="status" className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">
               会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮。
             </p>
             <ChatMessageList turns={exampleTurns} />
           </section>
-          <section className="work-pane space-y-4" aria-label="发送消息">
+          <section className="chat-composer space-y-3" aria-label="发送消息">
             <label className="grid gap-2 font-medium">
               问题
               <Textarea disabled placeholder="预览页面中不可发送" />
@@ -256,7 +262,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
               <span className="work-tag">已确认片段 0 / 4</span>
               <Button disabled>发送</Button>
             </div>
-            <SourcePicker examples={exampleDocuments} onConfirm={() => {}} />
+            <details className="chat-sources"><summary><Paperclip className="size-4" aria-hidden="true" />选择本轮资料</summary><SourcePicker examples={exampleDocuments} onConfirm={() => {}} /></details>
           </section>
         </div>
       </div>
@@ -264,8 +270,8 @@ export function ChatPage({ preview }: { preview: boolean }) {
   }
 
   return (
-    <div className="work-grid">
-      <section className="work-pane space-y-3" aria-label="会话列表">
+    <div className="chat-layout">
+      <details className="chat-history"><summary><History className="size-4" aria-hidden="true" />历史会话</summary><section className="space-y-3" aria-label="会话列表">
         <div className="pane-heading">
           <h2 className="pane-title">会话</h2>
           <Button variant="outline" size="sm" disabled={view.running} onClick={() => {
@@ -282,14 +288,19 @@ export function ChatPage({ preview }: { preview: boolean }) {
           </p>
         )}
         <ChatSessionList sessions={view.sessions} activeId={view.sessionId} onOpen={(id) => void openSession(id)} />
-      </section>
-      <div className="space-y-4">
-        <section className="work-pane space-y-4" aria-label="对话消息">
-          <div className="pane-heading">
-            <h2 className="pane-title">{view.detail?.title ?? "对话"}</h2>
+      </section></details>
+      <div className="chat-stage">
+        <section className="chat-messages space-y-4" aria-label="对话消息">
+          <div className="chat-toolbar">
+            <h2 className="pane-title">{view.detail?.title ?? "新对话"}</h2>
+            <ChatModel />
+            <Button variant="ghost" size="sm" disabled={view.running} onClick={() => {
+              setNotice("");
+              chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));
+            }}><Plus aria-hidden="true" />新建会话</Button>
             {view.sessionId && (
               <Input key={view.sessionId} defaultValue={view.detail?.title ?? ""} aria-label="会话名称" maxLength={120}
-                className="h-8 max-w-48 font-normal" disabled={view.running}
+                className="h-8 max-w-40 font-normal" disabled={view.running}
                 onBlur={(event) => renameSession(event.target.value.trim())} />
             )}
           </div>
@@ -302,7 +313,22 @@ export function ChatPage({ preview }: { preview: boolean }) {
               </AlertDescription>
             </Alert>
           )}
-          <ChatMessageList turns={view.detail?.turns ?? []} onRetry={retryTurn} />
+          {!(view.detail?.turns?.length) && !view.running ? (
+            <div className="chat-welcome">
+              <img src="/logo.svg" alt="" width="64" height="64" />
+              <h2>今天，有什么想一起解决？</h2>
+              <p>从一个问题开始，或带上资料一起讨论。</p>
+              <div className="chat-starters">
+                {["帮我梳理今天的工作重点", "我可以怎样使用这个工作站？"].map((text) => (
+                  <Button key={text} variant="ghost" disabled={!view.sessionId} onClick={() => {
+                    chat.session.setDraft(text);
+                    document.getElementById("chat-question")?.focus();
+                  }}>{text}<ArrowRight aria-hidden="true" /></Button>
+                ))}
+              </div>
+
+            </div>
+          ) : <ChatMessageList turns={view.detail?.turns ?? []} onRetry={retryTurn} />}
           {view.output && <SafeMarkdown text={view.output} />}
           {view.running && (
             <div className="space-y-2">
@@ -313,18 +339,18 @@ export function ChatPage({ preview }: { preview: boolean }) {
             </div>
           )}
         </section>
-        <section className="work-pane space-y-4" aria-label="发送消息">
+        <section className="chat-composer space-y-3" aria-label="发送消息">
           <form className="space-y-3" onSubmit={(event) => {
             event.preventDefault();
             beginSend();
           }}>
             <label className="grid gap-2 font-medium">
-              问题
-              <Textarea
+              <span className="sr-only">问题</span>
+              <Textarea id="chat-question"
                 value={view.draft}
                 maxLength={4000}
                 disabled={!view.sessionId || view.running}
-                placeholder="输入问题，Enter 发送，Shift+Enter 换行"
+                placeholder={view.sessionId ? "输入问题，Enter 发送，Shift+Enter 换行" : "新建或选择一个会话后即可发送"}
                 onChange={(event) => chat.session.setDraft(event.target.value)}
                 onCompositionStart={() => { composing.current = true; }}
                 onCompositionEnd={() => { composing.current = false; }}
@@ -335,7 +361,6 @@ export function ChatPage({ preview }: { preview: boolean }) {
                 }}
               />
             </label>
-            {!view.sessionId && <p className="text-sm text-muted-foreground">新建或选择一个会话后即可发送。</p>}
             {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
             <p role="status" className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">
               会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮。
@@ -344,10 +369,10 @@ export function ChatPage({ preview }: { preview: boolean }) {
               <span className="work-tag" aria-label={`已确认 ${view.sources.length} 份片段，最多 4 份`}>
                 已确认片段 {view.sources.length} / 4
               </span>
-              <Button type="submit" disabled={!view.sessionId || view.running || !view.draft.trim()}>发送</Button>
+              <div className="flex items-center gap-3"><span className="text-xs text-muted-foreground">{Array.from(view.draft).length} / 4,000</span><Button type="submit" disabled={!view.sessionId || view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button></div>
             </div>
           </form>
-          <SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={confirmSources} />
+          <details className="chat-sources"><summary><Paperclip className="size-4" aria-hidden="true" />选择本轮资料 · 已确认 {view.sources.length} / 4</summary><SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={confirmSources} /></details>
         </section>
       </div>
       {confirm && (
