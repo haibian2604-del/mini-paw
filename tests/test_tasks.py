@@ -302,7 +302,7 @@ def test_startup_marks_interrupted(tmp_path):
         repo.create_task(db, task_id, f"req-{task_id}", "目标", "test-model")
     for task_id in ("running", "review"):
         repo.save_plan(db, task_id, [STEP])
-    assert repo.start_run(db, "running", ["note.md"]) == "started"
+    assert repo.start_run(db, "running", ["note.md"], "test-model") == "started"
     with TestClient(create_app(settings), base_url=ORIGIN):
         pass
     assert {task["id"]: (task["status"], task["error_code"]) for task in repo.list_tasks(db)} == {
@@ -325,10 +325,10 @@ async def plan_model(config, messages):
     yield PLAN_JSON
 
 
-async def planned(app, db, request_id):
+async def planned(app, db, request_id, **extra):
     """走一次 plan 流（模型固定返回 PLAN_JSON），返回 awaiting_confirmation 任务 ID。"""
     app.state.model_stream = plan_model
-    async with StreamConnection(app, PLAN_BODY | {"request_id": request_id}, PLAN_PATH) as stream:
+    async with StreamConnection(app, PLAN_BODY | {"request_id": request_id} | extra, PLAN_PATH) as stream:
         assert stream.status == 200
         task_id = (await drain(stream))["id"]
     assert repo.get_task(db, task_id)["status"] == "awaiting_confirmation"
@@ -565,10 +565,78 @@ def test_startup_interrupts_running_task(tmp_path):
     output = "保留的输出\n\n- 逐字"
     repo.create_task(db, "running", "req-1", "目标", "test-model")
     repo.save_plan(db, "running", [STEP, STEP | {"index": 2, "title": "第二步"}])
-    assert repo.start_run(db, "running", ["note.md"]) == "started"
+    assert repo.start_run(db, "running", ["note.md"], "test-model") == "started"
     repo.finish_step(db, repo.get_task(db, "running")["steps"][0]["id"], "completed", output=output)
     with TestClient(create_app(settings), base_url=ORIGIN):
         pass
     task = repo.get_task(db, "running")
     assert (task["status"], task["error_code"]) == ("failed", "interrupted")
     assert [(step["status"], step["output"]) for step in task["steps"]] == [("completed", output), ("pending", None)]
+
+
+def test_run_records_executing_model(tmp_path):
+    settings, db = prepare(tmp_path)
+
+    async def scenario():
+        seen = []
+        async def running(config, messages):
+            seen.append(config.model_id)
+            yield "输出"
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1")
+            assert repo.get_task(db, task_id)["model_id"] == "test-model"
+            app.state.settings = app.state.settings.model_copy(update={"model_id": "other-model"})  # 计划后默认模型被更换
+            app.state.model_stream = running
+            async with StreamConnection(app, RUN_BODY, run_path(task_id)) as run:
+                assert run.status == 200
+                await drain(run)
+            assert repo.get_task(db, task_id)["model_id"] == "other-model"
+        assert seen == ["other-model"] * 2
+    asyncio.run(scenario())
+
+
+def test_run_with_unknown_profile_is_422_and_task_untouched(tmp_path):
+    settings, db = prepare(tmp_path)
+
+    async def scenario():
+        async def forbidden(*args):
+            pytest.fail("Rejected request reached model")
+            yield ""
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1")
+            before = repo.get_task(db, task_id)
+            app.state.model_stream = forbidden
+            async with StreamConnection(app, RUN_BODY | {"model_profile_id": "missing"}, run_path(task_id)) as run:
+                assert run.status == 422
+                assert (await run.json())["error"]["code"] == "http_422"
+            assert repo.get_task(db, task_id) == before
+        assert not app.state.generation_busy
+    asyncio.run(scenario())
+
+
+def test_saved_profile_plans_and_executes_with_its_model(tmp_path):
+    settings, db = prepare(tmp_path)
+    profile = {"base_url": "https://alternate.example/v1", "model_id": "alternate", "api_key": "alternate-key"}
+    with TestClient(create_app(settings), base_url=ORIGIN) as client:
+        assert client.post("/api/settings/models", json=profile, headers={"Origin": ORIGIN}).status_code == 200
+        profile_id = client.get("/api/settings").json()["models"][0]["id"]
+
+    async def scenario():
+        seen = []
+        async def running(config, messages):
+            seen.append((config.model_id, config.model_base_url, config.model_api_key))
+            yield "输出"
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1", model_profile_id=profile_id)
+            assert repo.get_task(db, task_id)["model_id"] == "alternate"
+            app.state.model_stream = running
+            async with StreamConnection(app, RUN_BODY | {"model_profile_id": profile_id}, run_path(task_id)) as run:
+                assert run.status == 200
+                await drain(run)
+            task = repo.get_task(db, task_id)
+        assert (task["status"], task["model_id"]) == ("completed", "alternate")
+        assert seen == [("alternate", profile["base_url"], "alternate-key")] * 2
+    asyncio.run(scenario())

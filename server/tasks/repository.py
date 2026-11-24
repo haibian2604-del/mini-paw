@@ -78,11 +78,13 @@ def finish_task(
         )
 
 
-def start_run(db_path: Path, task_id: str, source_names: list[str]) -> Literal["started", "wrong_state", "missing"]:
+def start_run(db_path: Path, task_id: str, source_names: list[str], model_id: str) -> Literal["started", "wrong_state", "missing"]:
+    """仅 awaiting_confirmation 任务转为 running，并记录来源名与本次执行的模型（可能与计划时的不同）。"""
     with closing(connect(db_path)) as connection, connection:
         cursor = connection.execute(
-            "UPDATE tasks SET status='running',source_names_json=?,started_at=? WHERE id=? AND status='awaiting_confirmation'",
-            (json.dumps(source_names, ensure_ascii=False), now(), task_id),
+            "UPDATE tasks SET status='running',source_names_json=?,model_id=?,started_at=? "
+            "WHERE id=? AND status='awaiting_confirmation'",
+            (json.dumps(source_names, ensure_ascii=False), model_id, now(), task_id),
         )
         if cursor.rowcount:
             return "started"

@@ -57,6 +57,7 @@ async def plan(selection: PlanRequest, request: Request):
 
 class RunRequest(BaseModel):
     sources: list[ConfirmedSource] = Field(min_length=1, max_length=4)
+    model_profile_id: str | None = Field(default=None, min_length=1, max_length=64)
 
     @model_validator(mode="after")
     def unique_sources(self):
@@ -70,19 +71,19 @@ class RunRequest(BaseModel):
 @router.post("/{task_id}/run/stream")
 async def run(task_id: str, selection: RunRequest, request: Request):
     state = request.app.state
-    settings = state.settings
     task = get_task(state.db_path, task_id)
     if task is None:
         raise HTTPException(404, "找不到该任务")
     not_ready = {"error": {"code": "task_not_awaiting_confirmation", "message": "任务不在待执行状态，请刷新后重试。"}}
     if task["status"] != "awaiting_confirmation":
         return JSONResponse(not_ready, status_code=409)
+    settings = resolve_chat_model(request, selection.model_profile_id)
     if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
         return JSONResponse({"error": {"code": "model_not_configured", "message": "请配置模型地址、名称和密钥。"}}, status_code=503)
     if state.generation_busy:
         return JSONResponse({"error": {"code": "generation_busy", "message": "已有生成正在进行，请稍后重试。"}}, status_code=409)
     sources = [source.model_dump() for source in selection.sources]
-    if start_run(state.db_path, task_id, [source["name"] for source in sources]) != "started":
+    if start_run(state.db_path, task_id, [source["name"] for source in sources], settings.model_id) != "started":
         return JSONResponse(not_ready, status_code=409)
 
     # Check and assignment have no await between them in the single-process server.
