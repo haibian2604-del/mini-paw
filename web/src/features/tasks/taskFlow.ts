@@ -1,27 +1,35 @@
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
-import type { PlanRequest, RunRequest, Task, TaskStatus } from "./api";
+import type { PlanRequest, RunRequest, Task, TaskDetail, TaskStatus } from "./api";
 import type { readTaskEvents } from "./taskStream";
 
 export type TaskDeps = {
   planStream(body: PlanRequest, signal: AbortSignal): Promise<Response>;
   runStream(id: string, body: RunRequest, signal: AbortSignal): Promise<Response>;
   listTasks(): Promise<Task[]>;
-  getTask(id: string): Promise<Task>;
+  getTask(id: string): Promise<TaskDetail>;
   readEvents: typeof readTaskEvents;
+  wait?(ms: number): Promise<void>;
 };
 
 export type TaskPhase = "idle" | "planning" | "ready" | "running" | "done";
 
 export type TaskView = {
   tasks: Task[];
-  task?: Task;
+  task?: TaskDetail;
   phase: TaskPhase;
   planText: string;
   stepOutputs: Record<number, string>;
   activeStep?: number;
   error?: string;
   busy: boolean;
+  // 断开后重读仍看到 running/planning：服务端尚未写完取消，页面应提示刷新。
+  stale: boolean;
 };
+
+// ponytail: 断开时服务端在自己的 finally 里写 cancelled，读得太早会拿到 running；
+// 一次 300ms 重读足够覆盖本机单进程的写入延迟，再慢就交给「刷新」。
+const SETTLE_RETRY_MS = 300;
+const defaultWait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
 function phaseOf(status: TaskStatus): TaskPhase {
   if (status === "awaiting_confirmation") return "ready";
@@ -36,18 +44,19 @@ async function readStreamError(response: Response, fallback: string) {
 
 export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let tasks: Task[] = [];
-  let task: Task | undefined;
+  let task: TaskDetail | undefined;
   let phase: TaskPhase = "idle";
   let planText = "";
   let stepOutputs: Record<number, string> = {};
   let activeStep: number | undefined;
   let error: string | undefined;
+  let stale = false;
   let abort: AbortController | undefined;
   // 规划时所选的档案按任务 id 记住，执行时透传；从历史打开的任务不在表中，走默认模型。
   const plannedProfiles = new Map<string, string | undefined>();
 
   function view(): TaskView {
-    return { tasks, task, phase, planText, stepOutputs, activeStep, error, busy: abort !== undefined };
+    return { tasks, task, phase, planText, stepOutputs, activeStep, error, busy: abort !== undefined, stale };
   }
 
   function reset() {
@@ -55,6 +64,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     stepOutputs = {};
     activeStep = undefined;
     error = undefined;
+    stale = false;
   }
 
   async function refresh(id?: string) {
@@ -63,6 +73,20 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       phase = phaseOf(task.status);
     }
     tasks = await deps.listTasks();
+  }
+
+  // 中止后的重读：仍在进行态就等一下再读一次，仍不收敛则标记 stale 提示刷新。
+  async function rereadSettled(id: string) {
+    let current = await deps.getTask(id);
+    if (current.status === "planning" || current.status === "running") {
+      await (deps.wait ?? defaultWait)(SETTLE_RETRY_MS);
+      current = await deps.getTask(id);
+    }
+    task = current;
+    phase = phaseOf(current.status);
+    stale = current.status === "planning" || current.status === "running";
+    // 历史列表里同一条也同步，避免列表显示过期状态。
+    tasks = tasks.map((item) => (item.id === current.id ? current : item));
   }
 
   async function load() {
@@ -110,9 +134,11 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       planText = "";
       await refresh(id);
     } catch (err) {
-      if (!abort.signal.aborted) error = err instanceof Error ? err.message : "生成计划失败，请重试。";
+      const aborted = abort.signal.aborted;
+      if (!aborted) error = err instanceof Error ? err.message : "生成计划失败，请重试。";
       phase = "idle";
-      await refresh(id);
+      if (aborted && id !== undefined) await rereadSettled(id);
+      else await refresh(id);
     } finally {
       abort = undefined;
       notify();
@@ -151,8 +177,10 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       }
       await refresh(id);
     } catch (err) {
-      if (!abort.signal.aborted) error = err instanceof Error ? err.message : "任务执行失败，请重试。";
-      await refresh(id);
+      const aborted = abort.signal.aborted;
+      if (!aborted) error = err instanceof Error ? err.message : "任务执行失败，请重试。";
+      if (aborted) await rereadSettled(id);
+      else await refresh(id);
     } finally {
       abort = undefined;
       notify();
@@ -163,5 +191,13 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     abort?.abort();
   }
 
-  return { view, load, open, plan, run, stop };
+  // 强制重读：用于「刷新」按钮和断开后仍看到 running 的情形。
+  async function reload(id: string) {
+    stale = false;
+    task = await deps.getTask(id);
+    phase = phaseOf(task.status);
+    notify();
+  }
+
+  return { view, load, open, plan, run, stop, reload };
 }

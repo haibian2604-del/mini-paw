@@ -2,7 +2,7 @@ import type { ChatSession } from "@/features/chat/api";
 import type { DailyArchiveEntry, DailyReport } from "@/features/daily/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { Prompt } from "@/features/prompts/api";
-import type { Task } from "@/features/tasks/api";
+import type { TaskDetail } from "@/features/tasks/api";
 
 export const exampleDocuments = [
   { name: "产品设计访谈.pdf", format: "pdf", text: "首版以本机资料和可追溯简报为主。用户希望先核对片段，再发送给模型。" },
@@ -58,7 +58,7 @@ export const exampleChatSessions: ChatSession[] = [
   { id: "chat-sample-2", title: "面试复盘", created_at: "2026-11-22T11:00:00", updated_at: "2026-11-22T11:12:00" },
 ];
 
-export const exampleTasks: Task[] = [
+export const exampleTasks: TaskDetail[] = [
   {
     id: "task-sample-1", request_id: "task-request-1", goal: "整理本周工作站验收记录，产出一份可分享的总结。",
     status: "completed", error_code: null, model_id: "example-model", source_names: ["工作站需求笔记.md"],

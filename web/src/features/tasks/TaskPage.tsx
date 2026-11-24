@@ -105,6 +105,7 @@ type StageActions = {
   abandon: () => void;
   restart: () => void;
   newTask: () => void;
+  refresh: () => void;
 };
 
 const headings: Record<TaskView["phase"], string> = {
@@ -194,11 +195,15 @@ function Stage({ view, preview, modelSettings, actions }: {
       )}
       {phase === "running" && task && (
         <section className="work-pane space-y-4" aria-label="正在执行">
-          <p role="status" className="text-sm text-muted-foreground">{view.busy ? "正在执行…" : "任务正在执行"}</p>
+          <p role="status" className="text-sm text-muted-foreground">
+            {view.busy ? "正在执行…" : view.stale ? "任务状态尚未更新，请刷新后查看。" : "任务正在执行"}
+          </p>
           <p className="wrap-anywhere">{task.goal}</p>
           <TaskStepList steps={task.steps} activeStep={view.activeStep} outputs={view.stepOutputs} />
-          {view.busy && (
+          {view.busy ? (
             <Button type="button" variant="outline" onClick={actions?.stop}><Square aria-hidden="true" />停止执行</Button>
+          ) : (
+            <Button type="button" variant="outline" disabled={disabled} onClick={actions?.refresh}>刷新</Button>
           )}
         </section>
       )}
@@ -360,6 +365,10 @@ export function TaskPage({ preview }: { preview: boolean }) {
     abandon: () => void openTask(),
     restart,
     newTask: () => void openTask(),
+    refresh: () => {
+      const id = view?.task?.id;
+      if (id) track(flow.reload(id));
+    },
   } : undefined;
 
   const history = preview ? <TaskHistoryList tasks={exampleTasks} activeId={exampleReview.id} onOpen={() => {}} />
@@ -386,7 +395,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
       </details>
       <div className="mx-auto w-full max-w-4xl space-y-4 p-5 sm:p-6">
         {actions && view ? <Stage view={view} preview={false} modelSettings={modelSettings} actions={actions} />
-          : <Stage view={{ tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false }} preview />}
+          : <Stage view={{ tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false }} preview />}
         {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
       </div>
       {confirm && (

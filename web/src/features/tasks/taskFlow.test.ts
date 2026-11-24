@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
-import type { Task, TaskStep } from "./api";
+import type { Task, TaskDetail, TaskStep } from "./api";
 import { createTaskFlow, type TaskDeps } from "./taskFlow";
 import { readTaskEvents } from "./taskStream";
 
@@ -11,7 +11,7 @@ function step(index: number, overrides: Partial<TaskStep> = {}): TaskStep {
   };
 }
 
-function task(id: string, overrides: Partial<Task> = {}): Task {
+function task(id: string, overrides: Partial<TaskDetail> = {}): TaskDetail {
   return {
     id, request_id: `req-${id}`, goal: "整理验收记录", status: "awaiting_confirmation", error_code: null,
     model_id: "test-model", source_names: [], result: null,
@@ -35,7 +35,7 @@ function sse(frames: string): Response {
 const httpError = (status: number, code: string, message: string, extra = {}) =>
   new Response(JSON.stringify({ error: { code, message }, ...extra }), { status });
 
-function storeDeps(store: { tasks: Task[] }, streams: {
+function storeDeps(store: { tasks: TaskDetail[] }, streams: {
   plan?: (body: { request_id: string; goal: string; model_profile_id?: string }, signal: AbortSignal) => Promise<Response>;
   run?: (id: string, body: { sources: ConfirmedSource[]; model_profile_id?: string }, signal: AbortSignal) => Promise<Response>;
 } = {}): TaskDeps {
@@ -52,7 +52,7 @@ function storeDeps(store: { tasks: Task[] }, streams: {
   };
 }
 
-function planned(overrides: Partial<Task> = {}): Task {
+function planned(overrides: Partial<TaskDetail> = {}): TaskDetail {
   return task("t1", overrides);
 }
 
@@ -71,7 +71,7 @@ function timeline(view: () => { phase: string; activeStep?: number }) {
 }
 
 test("plan streams the plan text, then shows the saved steps for review", async () => {
-  const store = { tasks: [] as Task[] };
+  const store = { tasks: [] as TaskDetail[] };
   const deps = storeDeps(store, {
     plan: async (body) => {
       await Promise.resolve();
@@ -101,7 +101,7 @@ test("plan streams the plan text, then shows the saved steps for review", async 
 });
 
 test("invalid plan keeps the message, returns to idle and lists the failed task", async () => {
-  const store = { tasks: [] as Task[] };
+  const store = { tasks: [] as TaskDetail[] };
   const deps = storeDeps(store, {
     plan: async (body) => {
       store.tasks.push(task("t1", { request_id: body.request_id, status: "failed", error_code: "plan_invalid", steps: [] }));
@@ -146,7 +146,7 @@ test("plan rejected before a task exists shows the message and stays idle", asyn
 });
 
 test("run streams each step, passes the planning profile through and ends done", async () => {
-  const store = { tasks: [] as Task[] };
+  const store = { tasks: [] as TaskDetail[] };
   const runBodies: unknown[] = [];
   const deps = storeDeps(store, {
     plan: async (body) => {
@@ -202,7 +202,7 @@ test("a busy server rejection keeps the task ready and shows the message", async
 });
 
 test("step failure keeps completed outputs, returns to idle and leaves the task in history", async () => {
-  const store = { tasks: [] as Task[] };
+  const store = { tasks: [] as TaskDetail[] };
   const requestIds: string[] = [];
   const deps = storeDeps(store, {
     plan: async (body) => {
@@ -315,4 +315,60 @@ test("run on a task opened from history omits the profile; open() without id cle
   await flow.open();
   expect(flow.view()).toMatchObject({ phase: "idle", task: undefined, stepOutputs: {}, busy: false });
   expect(flow.view().activeStep).toBeUndefined();
+});
+
+test("stop rereads once when the server has not written the cancel yet", async () => {
+  const store = { tasks: [planned()] };
+  const deps = storeDeps(store, {
+    run: (_id, _body, signal) => Promise.resolve(streamUntilAbort(signal, () => {
+      // 断开瞬间服务端还没写完 cancelled：本次读到 running，下一次读取才收敛。
+      store.tasks[0] = task("t1", { status: "running", started_at: "2026-01-01T00:01:00Z" });
+    })),
+  });
+  const original = deps.getTask;
+  let seen = 0;
+  deps.getTask = async (id) => {
+    const found = await original(id);
+    if (found.status === "running" && ++seen > 1) {
+      store.tasks[0] = task("t1", {
+        status: "cancelled", steps: [step(1, { status: "completed", output: "输出1" }), step(2, { status: "failed" })],
+      });
+      return store.tasks[0];
+    }
+    return found;
+  };
+  const waits: number[] = [];
+  deps.wait = async (ms) => { waits.push(ms); };
+  const flow = createTaskFlow(deps, () => {});
+  await flow.open("t1");
+  const running = flow.run([SOURCE]);
+  await vi.waitFor(() => expect(flow.view().busy).toBe(true));
+  flow.stop();
+  await running;
+  expect(waits).toEqual([300]);
+  expect(flow.view()).toMatchObject({ phase: "idle", busy: false, stale: false });
+  expect(flow.view().task?.status).toBe("cancelled");
+});
+
+test("stop flags a stale view when the cancel never lands, and reload clears it", async () => {
+  const store = { tasks: [planned()] };
+  const deps = storeDeps(store, {
+    run: (_id, _body, signal) => Promise.resolve(streamUntilAbort(signal, () => {
+      store.tasks[0] = task("t1", { status: "running", started_at: "2026-01-01T00:01:00Z" });
+    })),
+  });
+  deps.wait = async () => {};
+  const flow = createTaskFlow(deps, () => {});
+  await flow.open("t1");
+  const running = flow.run([SOURCE]);
+  await vi.waitFor(() => expect(flow.view().busy).toBe(true));
+  flow.stop();
+  await running;
+  expect(flow.view()).toMatchObject({ phase: "running", busy: false, stale: true });
+  expect(flow.view().task?.status).toBe("running");
+
+  store.tasks[0] = task("t1", { status: "cancelled", steps: [step(1, { status: "failed" }), step(2, { status: "pending" })] });
+  await flow.reload("t1");
+  expect(flow.view()).toMatchObject({ phase: "idle", stale: false });
+  expect(flow.view().task?.status).toBe("cancelled");
 });

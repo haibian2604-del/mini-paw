@@ -23,8 +23,11 @@ export type Task = {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
-  steps: TaskStep[];
+  // 列表接口不带 steps；只有 getTask 返回带步骤的完整任务。
+  steps?: TaskStep[];
 };
+
+export type TaskDetail = Task & { steps: TaskStep[] };
 
 export type PlanRequest = { request_id: string; goal: string; model_profile_id?: string };
 export type RunRequest = { sources: ConfirmedSource[]; model_profile_id?: string };
@@ -46,12 +49,11 @@ function postStream(url: string, body: unknown, signal: AbortSignal): Promise<Re
 }
 
 export async function listTasks(): Promise<Task[]> {
-  // 列表项不带 steps（服务端省略），只用于历史展示；步骤请用 getTask。
   const page = await readJson<{ items: Task[] }>("/api/tasks");
   return page.items;
 }
 
-export function getTask(id: string): Promise<Task> {
+export function getTask(id: string): Promise<TaskDetail> {
   return readJson(`/api/tasks/${encodeURIComponent(id)}`);
 }
 
