@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Database, FolderOpen, KeyRound, RefreshCw, Save, ShieldCheck, Unplug, Zap } from "lucide-react";
+import { Check, ChevronDown, Database, FolderOpen, KeyRound, RefreshCw, Save, ShieldCheck, Unplug, Zap } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -131,13 +131,17 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
   }
 
   return (
-    <section className="work-pane min-w-0 space-y-5">
-      <div className="pane-heading">
-        <h2 className="pane-title flex items-center gap-2"><KeyRound className="size-5" aria-hidden="true" />云模型</h2>
-        <span className="work-tag">{preview ? "示例配置" : model.key_configured ? "密钥已配置" : "待配置密钥"}</span>
-      </div>
-      <p className="text-sm text-muted-foreground">简报与简历建议使用默认模型。其他已保存的 OpenAI 兼容模型可在 Chat 中选择。</p>
-      <div className="flex flex-wrap items-center gap-2">
+    <section className="work-pane min-w-0 space-y-5" aria-labelledby="model-settings-title">
+      <header className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="model-settings-title" className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+            <KeyRound className="size-5 text-primary" aria-hidden="true" />云模型
+          </h2>
+          <span className="work-tag">{preview ? "示例配置" : model.key_configured ? "密钥已配置" : "待配置密钥"}</span>
+        </div>
+        <p className="text-sm text-muted-foreground">简报和简历建议使用默认模型。Chat 可切换到其他已保存的模型。</p>
+      </header>
+      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/60 p-3">
         <ChoiceSelect aria-label="编辑的模型配置" className="w-full min-w-0 flex-1"
           value={profileId} onValueChange={selectProfile} disabled={preview || busy !== null}
           items={[
@@ -191,7 +195,7 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
             <Input id="settings-model-id" name="model_id" value={draft.model_id} onChange={(event) => edit("model_id", event.target.value)}
               required maxLength={200} placeholder="选择或手动填写模型标识" />
           </div>
-          <div className="flex flex-wrap gap-2 pt-1">
+          <div className="flex flex-wrap gap-2 border-t pt-4">
             <Button type="submit"><Save aria-hidden="true" />{busy === "save" ? "保存中…" : "保存配置"}</Button>
             <Button type="button" variant="outline" onClick={() => void run("test")}>
               {tested ? <Check aria-hidden="true" /> : <Zap aria-hidden="true" />}{busy === "test" ? "测试中…" : "测试连接"}
@@ -205,44 +209,50 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
   );
 }
 
-function SettingsContent({ data, preview }: { data: Settings; preview: boolean }) {
+function WorkspaceInfo({ workspace }: { workspace: Settings["workspace"] }) {
   return (
-    <div className="space-y-4">
-      {preview && <Alert><AlertDescription>当前为示例配置，保存与连接测试已停用。<a className="work-link ml-2" href="/#/settings">进入本机设置</a></AlertDescription></Alert>}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <ModelForm model={data.model} models={data.models} preview={preview} />
-        <section className="work-pane min-w-0 space-y-5">
-          <h2 className="pane-title flex items-center gap-2"><FolderOpen className="size-5" aria-hidden="true" />本地工作区</h2>
-          <dl className="space-y-4 text-sm">
-            <div className="space-y-1"><dt className="text-muted-foreground">材料目录 · 只读访问</dt><dd className="wrap-anywhere rounded-lg bg-muted p-3 font-mono text-xs">{data.workspace.source_dir}</dd></div>
-            <div className="space-y-1"><dt className="text-muted-foreground">应用数据目录</dt><dd className="wrap-anywhere rounded-lg bg-muted p-3 font-mono text-xs">{data.workspace.data_dir}</dd></div>
-            <div className="flex flex-wrap justify-between gap-2"><dt className="text-muted-foreground">本机时区</dt><dd>{Intl.DateTimeFormat().resolvedOptions().timeZone}</dd></div>
-          </dl>
-          <p className="text-xs text-muted-foreground">目录由服务启动配置指定，当前页面仅供查看。更换数据目录前，请先备份现有记录与简历快照。</p>
-          <a className={buttonVariants({ variant: "outline" })} href="#/documents"><FolderOpen aria-hidden="true" />管理文档资料</a>
-        </section>
-      </div>
-      <section className="work-pane space-y-5">
-        <h2 className="pane-title flex items-center gap-2"><ShieldCheck className="size-5" aria-hidden="true" />数据与权限</h2>
-        <div className="grid gap-6 text-sm sm:grid-cols-2">
-          <div className="space-y-2"><h3 className="flex items-center gap-2 font-medium"><Database className="size-4" aria-hidden="true" />数据留在本机</h3><p className="text-muted-foreground">原资料只读，简报历史、求职记录与简历快照保存在应用数据目录。已投递的简历快照不会随原件修改。</p></div>
-          <div className="space-y-2"><h3 className="flex items-center gap-2 font-medium"><ShieldCheck className="size-4" aria-hidden="true" />按次确认外发</h3><p className="text-muted-foreground">AI 生成只发送当次确认的片段。密钥由服务端保存，页面保存的配置文件仅当前系统用户可读写，但未加密；备份时请按敏感文件保管。</p></div>
-          <div className="space-y-2"><h3 className="font-medium">备份与恢复</h3><p className="text-muted-foreground">先停止服务，再复制整个应用数据目录，包含数据库、resumes 简历快照和模型配置文件。恢复时同时恢复数据库与快照，保留原目录供核对。</p></div>
-          <div className="space-y-2"><h3 className="font-medium">站内提醒</h3><p className="text-muted-foreground">提醒使用本机时区，页面在前台时每分钟刷新。关闭页面后不会弹出系统通知，重新打开即可查看到期未处理事项。</p></div>
+    <section className="work-pane min-w-0 space-y-3" aria-labelledby="workspace-settings-title">
+      <h2 id="workspace-settings-title" className="flex items-center gap-2 text-base font-semibold">
+        <FolderOpen className="size-4 text-muted-foreground" aria-hidden="true" />本地工作区
+      </h2>
+      <dl className="space-y-3 text-sm">
+        <div className="space-y-1">
+          <dt className="text-muted-foreground">材料目录 · 只读访问</dt>
+          <dd className="wrap-anywhere rounded-md bg-muted p-2 font-mono text-xs">{workspace.source_dir}</dd>
         </div>
-        <p className="border-t pt-4 text-xs text-muted-foreground">当前功能范围：v0.1 资料与简报 · v0.2 求职管理与站内提醒</p>
-      </section>
-    </div>
+        <div className="space-y-1">
+          <dt className="text-muted-foreground">应用数据目录</dt>
+          <dd className="wrap-anywhere rounded-md bg-muted p-2 font-mono text-xs">{workspace.data_dir}</dd>
+        </div>
+        <div className="flex flex-wrap justify-between gap-2">
+          <dt className="text-muted-foreground">本机时区</dt><dd>{Intl.DateTimeFormat().resolvedOptions().timeZone}</dd>
+        </div>
+      </dl>
+      <p className="text-xs text-muted-foreground">目录由服务启动配置指定。更换数据目录前，请先备份现有记录与简历快照。</p>
+      <a className={buttonVariants({ variant: "outline", size: "sm" })} href="#/documents">
+        <FolderOpen aria-hidden="true" />管理文档资料
+      </a>
+    </section>
   );
 }
 
-function RuntimeSettings() {
-  const query = useLoad<Settings>("/api/settings");
-  return <>
-    {query.error && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center justify-between gap-2"><span><Unplug className="mr-1 inline size-4" aria-hidden="true" />{query.error}</span><Button variant="outline" onClick={query.refresh}><RefreshCw aria-hidden="true" />重试</Button></AlertDescription></Alert>}
-    {!query.data && !query.error && <p role="status">正在读取设置…</p>}
-    {query.data && <SettingsContent data={query.data} preview={false} />}
-  </>;
+function DataAndPermissions() {
+  return (
+    <details className="work-pane group">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-sm [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2 text-base font-semibold">
+          <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />数据与权限
+        </span>
+        <ChevronDown className="size-4 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="mt-4 grid gap-5 border-t pt-4 text-sm sm:grid-cols-2">
+        <div className="space-y-1.5"><h3 className="flex items-center gap-2 font-medium"><Database className="size-4" aria-hidden="true" />数据留在本机</h3><p className="text-muted-foreground">原资料只读，简报历史、求职记录与简历快照保存在应用数据目录。已投递的简历快照不会随原件修改。</p></div>
+        <div className="space-y-1.5"><h3 className="font-medium">按次确认外发</h3><p className="text-muted-foreground">资料片段经当次确认后才发送，Chat 的历史消息也可能作为上下文发送。模型密钥由服务端保存，配置文件限当前系统用户读写，未加密。</p></div>
+        <div className="space-y-1.5"><h3 className="font-medium">备份与恢复</h3><p className="text-muted-foreground">先停止服务，再备份整个应用数据目录，并按敏感文件保管。恢复时同时恢复数据库和简历快照，保留原目录供核对。</p></div>
+        <div className="space-y-1.5"><h3 className="font-medium">站内提醒</h3><p className="text-muted-foreground">提醒使用本机时区，页面在前台时每分钟刷新。重新打开页面即可查看到期未处理事项。</p></div>
+      </div>
+    </details>
+  );
 }
 
 export function SettingsPage({ preview = false, showCareerNav = true, onCareerNavChange }: {
@@ -250,20 +260,32 @@ export function SettingsPage({ preview = false, showCareerNav = true, onCareerNa
   showCareerNav?: boolean;
   onCareerNavChange?: (visible: boolean) => void;
 }) {
+  const query = useLoad<Settings>(preview ? undefined : "/api/settings");
+  const data = preview ? example : query.data;
+
   return (
     <div className="space-y-4">
-      <section className="work-pane space-y-3" aria-labelledby="navigation-settings-title">
-        <h2 id="navigation-settings-title" className="pane-title">侧栏显示</h2>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <label id="career-nav-label" htmlFor="career-nav-switch" className="font-medium">显示求职入口</label>
-            <p id="career-nav-help" className="text-sm text-muted-foreground">控制侧栏中的「求职管理」和「简历版本」，偏好保存在当前浏览器。</p>
-          </div>
-          <Switch id="career-nav-switch" checked={showCareerNav} disabled={preview}
-            onCheckedChange={onCareerNavChange} aria-labelledby="career-nav-label" aria-describedby="career-nav-help" />
+      {preview && <Alert><AlertDescription>当前为示例配置，保存与连接测试已停用。<a className="work-link ml-2" href="/#/settings">进入本机设置</a></AlertDescription></Alert>}
+      {query.error && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center justify-between gap-2"><span><Unplug className="mr-1 inline size-4" aria-hidden="true" />{query.error}</span><Button variant="outline" onClick={query.refresh}><RefreshCw aria-hidden="true" />重试</Button></AlertDescription></Alert>}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
+        {data ? <ModelForm model={data.model} models={data.models} preview={preview} />
+          : <div className="work-pane"><p role="status">{query.error ? "云模型配置暂不可用。" : "正在读取设置…"}</p></div>}
+        <div className="min-w-0 space-y-4">
+          <section className="work-pane space-y-3" aria-labelledby="navigation-settings-title">
+            <h2 id="navigation-settings-title" className="text-base font-semibold">侧栏显示</h2>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <label id="career-nav-label" htmlFor="career-nav-switch" className="text-sm font-medium">显示求职入口</label>
+                <p id="career-nav-help" className="mt-1 text-xs text-muted-foreground">在当前浏览器显示求职管理和简历版本。</p>
+              </div>
+              <Switch id="career-nav-switch" className="mt-1" checked={showCareerNav} disabled={preview}
+                onCheckedChange={onCareerNavChange} aria-labelledby="career-nav-label" aria-describedby="career-nav-help" />
+            </div>
+          </section>
+          {data && <WorkspaceInfo workspace={data.workspace} />}
         </div>
-      </section>
-      {preview ? <SettingsContent data={example} preview /> : <RuntimeSettings />}
+      </div>
+      {data && <DataAndPermissions />}
     </div>
   );
 }
