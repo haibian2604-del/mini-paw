@@ -14,8 +14,10 @@ _STATUS = {"daily_not_found": 404, "daily_invalid": 502, "daily_unavailable": 50
 
 def _check_date(value: str) -> str:
     try:
-        datetime.date.fromisoformat(value)
+        parsed = datetime.date.fromisoformat(value)
     except ValueError:
+        raise HTTPException(422, "日期格式应为 YYYY-MM-DD") from None
+    if parsed.isoformat() != value:  # 拒绝 3.11+ fromisoformat 也接受的紧凑形式（20261124、2026-W47-1）
         raise HTTPException(422, "日期格式应为 YYYY-MM-DD") from None
     return value
 

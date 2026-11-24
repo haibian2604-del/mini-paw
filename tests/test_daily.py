@@ -106,7 +106,8 @@ def test_invalid_dates_are_rejected_locally(settings):
     app = create_app(settings)
     with TestClient(app, base_url=ORIGIN) as client:
         app.state.daily_client = DailyClient(transport=httpx.MockTransport(handler))
-        for path in ("/api/ai-daily/issues/2026-13-40", "/api/ai-daily/issues/not-a-date"):
+        for path in ("/api/ai-daily/issues/2026-13-40", "/api/ai-daily/issues/not-a-date",
+                     "/api/ai-daily/issues/20261124", "/api/ai-daily/issues/2026-W47-1"):
             response = client.get(path, headers={"Origin": ORIGIN})
             assert response.status_code == 422
             assert response.json()["error"]["message"] == "日期格式应为 YYYY-MM-DD"
