@@ -178,7 +178,8 @@ function Stage({ view, preview, modelSettings, actions }: {
           <div className="work-pane space-y-3">
             <p className="wrap-anywhere">{task.goal}</p>
             <TaskStepList steps={task.steps} />
-            <p className="text-sm text-muted-foreground">执行模型 · {task.model_id}</p>
+            {/* 此处 task.model_id 仍是规划时记录的模型；执行会用 start_run 覆写为实际模型。 */}
+            <p className="text-sm text-muted-foreground">计划模型 · {task.model_id}</p>
           </div>
           <SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={(confirmed) => actions?.setSources(confirmed)} />
           <div className="flex flex-wrap items-center gap-2">
