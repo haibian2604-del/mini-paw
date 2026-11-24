@@ -234,6 +234,8 @@ test("step failure keeps completed outputs, returns to idle and leaves the task 
   const failed = flow.view();
   expect(failed.error).toBe("模型调用失败");
   expect(failed.phase).toBe("idle");
+  // 失败后重新读取会清掉活动步骤，否则失败步骤会一直标着「执行中」。
+  expect(failed.activeStep).toBeUndefined();
   expect(failed.busy).toBe(false);
   expect(failed.stepOutputs).toEqual({ 1: "输出1", 2: "部分" });
   expect(failed.task?.status).toBe("failed");

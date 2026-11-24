@@ -127,7 +127,7 @@ POST /api/tasks/ee9c69bd-…/run/stream → HTTP 409 {"error":{"code":"generatio
 
 - `pnpm --dir web exec vitest run` → 17 个文件 75 个用例通过（Task 新增 18 个：`taskStream.test.ts` 3、`taskFlow.test.ts` 11、`TaskPage.test.tsx` 4）。
 - `pnpm --dir web build`（`tsc --noEmit && vite build`）→ 退出码 0，产物 `web/dist/assets/index-D74E9Uf4.js` 即服务当前对外提供的版本。
-- `uv run pytest -q` → 188 passed（后端未改动）。
+- `uv run pytest -q` → 189 passed（含迁移 006 与执行档案回退）。
 
 ## 待人工执行清单（浏览器项）
 
