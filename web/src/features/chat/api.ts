@@ -39,7 +39,11 @@ export async function listSessions(): Promise<ChatSession[]> {
 }
 
 export function createSession(): Promise<ChatSession> {
-  return readJson("/api/chat/sessions", { method: "POST" });
+  return readJson("/api/chat/sessions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({}),
+  });
 }
 
 export function getSession(id: string): Promise<ChatSession> {
