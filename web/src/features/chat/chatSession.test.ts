@@ -92,7 +92,8 @@ test("send streams deltas then clears draft, sources and output", async () => {
   const deps = storeDeps(store, async (_body, _signal) => {
     throw new Error("unused");
   });
-  deps.openStream = (_sessionId, body, _signal) => {
+  deps.openStream = async (_sessionId, body, _signal) => {
+    await Promise.resolve();
     sentRequest = body;
     store.sessions[0].turns!.push(turn({
       id: "t9", request_id: body.request_id, user_text: body.text,
@@ -111,7 +112,9 @@ test("send streams deltas then clears draft, sources and output", async () => {
   await chat.open("s1");
   chat.setDraft("问题");
   chat.setSources([SOURCE]);
-  await chat.send();
+  const sending = chat.send();
+  expect(chat.view().pendingText).toBe("问题");
+  await sending;
   expect(sentRequest?.text).toBe("问题");
   expect(sentRequest?.sources).toEqual([SOURCE]);
   expect(sentRequest?.request_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -120,6 +123,7 @@ test("send streams deltas then clears draft, sources and output", async () => {
   expect(state.draft).toBe("");
   expect(state.sources).toEqual([]);
   expect(state.output).toBe("");
+  expect(state.pendingText).toBeUndefined();
   expect(state.detail?.turns?.[0]?.assistant_text).toBe("你好");
 });
 

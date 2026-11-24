@@ -46,16 +46,21 @@ function ChatModel() {
   return <a className="text-xs text-muted-foreground" href="#/settings" title="查看模型设置">{error ? "查看模型设置" : data?.model.model_id || "模型设置"}</a>;
 }
 
-export function ChatMessageList({ turns, onRetry }: {
+function UserMessage({ text }: { text: string }) {
+  return <p className="ml-auto w-fit max-w-[min(85%,40rem)] rounded-lg bg-accent px-3 py-2 whitespace-pre-wrap wrap-anywhere">{text}</p>;
+}
+
+export function ChatMessageList({ turns, pendingText, onRetry }: {
   turns: ChatTurn[];
+  pendingText?: string;
   onRetry?: (turn: ChatTurn) => void;
 }) {
-  if (!turns.length) return <p className="text-muted-foreground">还没有消息，发送第一条问题。</p>;
+  if (!turns.length && pendingText === undefined) return <p className="text-muted-foreground">还没有消息，发送第一条问题。</p>;
   return (
     <ol className="w-full space-y-5">
       {turns.map((turn) => (
         <li key={turn.id} className="space-y-2">
-          <p className="ml-auto w-fit max-w-[min(85%,40rem)] rounded-lg bg-accent px-3 py-2 whitespace-pre-wrap wrap-anywhere">{turn.user_text}</p>
+          <UserMessage text={turn.user_text} />
           <div className="chat-reply space-y-1">
             <span className="work-tag">{statusLabels[turn.status]}</span>
             {turn.status === "completed" && turn.assistant_text && <SafeMarkdown text={turn.assistant_text} />}
@@ -66,6 +71,7 @@ export function ChatMessageList({ turns, onRetry }: {
           </div>
         </li>
       ))}
+      {pendingText !== undefined && <li><UserMessage text={pendingText} /></li>}
     </ol>
   );
 }
@@ -123,6 +129,11 @@ export function ChatPage({ preview }: { preview: boolean }) {
   const composing = useRef(false);
   const disarm = useRef(false);
   const running = view?.running ?? false;
+  const pendingText = view?.pendingText;
+  const messageEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (pendingText !== undefined) messageEnd.current?.scrollIntoView({ block: "nearest" });
+  }, [pendingText]);
 
   const booted = useRef(false);
   useEffect(() => {
@@ -327,7 +338,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
               </div>
 
             </div>
-          ) : <ChatMessageList turns={view.detail?.turns ?? []} onRetry={retryTurn} />}
+          ) : <ChatMessageList turns={view.detail?.turns ?? []} pendingText={view.pendingText} onRetry={retryTurn} />}
           {view.output && <div className="chat-reply"><SafeMarkdown text={view.output} /></div>}
           {view.running && (
             <div className="space-y-2">
@@ -337,6 +348,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
               </Button>
             </div>
           )}
+          <div ref={messageEnd} />
         </section>
         <section className="chat-composer space-y-1.5" aria-label="发送消息">
           <form id="chat-send-form" onSubmit={(event) => {
@@ -346,7 +358,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
             <label className="block">
               <span className="sr-only">问题</span>
               <Textarea id="chat-question" rows={1}
-                value={view.draft}
+                value={view.running ? "" : view.draft}
                 maxLength={4000}
                 disabled={view.running}
                 placeholder="输入问题，Enter 发送，Shift+Enter 换行"
@@ -367,7 +379,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
               <SourcePicker onConfirm={confirmSources} />
             </details>
             <div className="ml-auto flex shrink-0 items-center gap-2">
-              <span className="text-xs text-muted-foreground">{Array.from(view.draft).length} / 4,000</span>
+              <span className="text-xs text-muted-foreground">{Array.from(view.running ? "" : view.draft).length} / 4,000</span>
               <Button type="submit" form="chat-send-form" size="sm" disabled={view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button>
             </div>
           </div>

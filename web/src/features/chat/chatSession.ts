@@ -17,6 +17,7 @@ export type ChatView = {
   draft: string;
   sources: ChatSource[];
   running: boolean;
+  pendingText?: string;
   output: string;
   statusMessage: string;
   error?: string;
@@ -29,6 +30,7 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
   let draft = "";
   let sources: ChatSource[] = [];
   let running = false;
+  let pending: { id: string; text: string } | undefined;
   let output = "";
   let statusMessage = "";
   let error: string | undefined;
@@ -42,6 +44,7 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
       draft,
       sources,
       running,
+      pendingText: pending && !detail?.turns?.some((turn) => turn.request_id === pending?.id) ? pending.text : undefined,
       output,
       statusMessage,
       error,
@@ -97,6 +100,7 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
     const text = draft;
     const request = { request_id: crypto.randomUUID(), text, sources };
     running = true;
+    pending = { id: request.request_id, text };
     output = "";
     error = undefined;
     statusMessage = "";
@@ -117,10 +121,8 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
         const payload = await response.json().catch(() => null);
         const message = payload?.error?.message ?? "发送失败，请重试。";
         if (response.status === 409 && payload?.error?.code === "request_exists") {
-          running = false;
           await open(sid);
           statusMessage = message;
-          notify();
           return;
         }
         throw new Error(message);
@@ -132,30 +134,27 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
           continue;
         }
         if (event.type === "error") {
-          running = false;
           error = event.message;
           detail = await deps.getSession(sid);
-          notify();
           return;
         }
       }
-      running = false;
       draft = "";
       sources = [];
       output = "";
       detail = await deps.getSession(sid);
-      notify();
     } catch (err) {
-      running = false;
       if (abort.signal.aborted) {
         draft = text;
         if (sid) detail = await deps.getSession(sid);
       } else {
         error = err instanceof Error ? err.message : "发送失败，请重试。";
       }
-      notify();
     } finally {
       abort = undefined;
+      running = false;
+      pending = undefined;
+      notify();
     }
   }
 
