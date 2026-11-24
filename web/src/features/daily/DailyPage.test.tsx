@@ -31,7 +31,10 @@ test("DailyIssueView renders lead, highlights, sections, flashes and http(s)-onl
   expect(html).toContain("机器之心");
   expect(html).toContain("快讯");
   expect(html).toContain("07:56");
-  expect(html).not.toContain("2026-11-22T23:56:00.000Z");
+  expect(html).toContain('dateTime="2026-11-22T23:56:00.000Z">07:56</time>');
+  expect(html).toContain("2 个栏目");
+  expect(html).toContain("4 条报道");
+  expect(html).toContain("3 条快讯");
   const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
   expect(hrefs.length).toBeGreaterThan(0);
   expect(hrefs.every((href) => /^https?:\/\//.test(href))).toBe(true);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { exampleDailyArchive, exampleDailyReport } from "@/features/workspace/examples";
@@ -25,62 +25,111 @@ function formatFlashTime(value: string): string {
 }
 
 export function DailyIssueView({ report, isLatest }: { report: DailyReport; isLatest: boolean }) {
-  const empty = !report.lead && report.sections.length === 0;
+  const [active, setActive] = useState<number | null>(null);
+  const sections = report.sections.filter(({ items }) => items.length > 0);
+  const highlights = report.highlights ?? [];
+  const total = sections.reduce((count, section) => count + section.items.length, 0);
+  const largestSection = Math.max(1, ...sections.map(({ items }) => items.length));
+
   return (
-    <article className="work-pane space-y-6">
-      {!isLatest && <p className="work-tag">最近一期 · {report.date}</p>}
-      <header className="space-y-2">
-        <p className="text-xs text-muted-foreground">{report.date} · 生成于 {report.generatedAt}</p>
+    <article className="min-w-0 space-y-5">
+      <header className="work-pane space-y-4 border-t-2 border-t-primary">
+        <p className="text-sm text-muted-foreground">
+          {isLatest ? <time dateTime={report.date}>{report.date}</time> : `最近一期 · ${report.date}`}
+        </p>
         {report.lead && (
-          <div className="space-y-2">
-            <h2 className="pane-title wrap-anywhere">{report.lead.title}</h2>
-            <p className="text-sm text-muted-foreground wrap-anywhere">{report.lead.leadParagraph}</p>
+          <div className="max-w-4xl space-y-3">
+            <h2 className="text-2xl font-semibold tracking-tight wrap-anywhere sm:text-3xl">{report.lead.title}</h2>
+            <p className="text-sm leading-relaxed text-muted-foreground wrap-anywhere">{report.lead.leadParagraph}</p>
           </div>
         )}
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums text-muted-foreground">
+          <span>{sections.length} 个栏目</span><span>{total} 条报道</span><span>{report.flashes.length} 条快讯</span>
+        </p>
       </header>
-      {report.highlights && report.highlights.length > 0 && (
-        <section className="space-y-2" aria-label="今日看点">
+      {highlights.length > 0 && (
+        <section className="work-pane space-y-3" aria-label="今日看点">
           <h3 className="pane-title">今日看点</h3>
-          <ul className="space-y-3">
-            {report.highlights.map((highlight, index) => (
-              <li key={index} className="space-y-1">
-                <p className="font-medium wrap-anywhere">{highlight.title}</p>
+          <ul className="grid gap-3 lg:grid-cols-3">
+            {highlights.map((highlight, index) => (
+              <li key={index} className="min-w-0 space-y-2 rounded-lg bg-accent/45 p-4">
+                <h4 className="font-semibold wrap-anywhere">{highlight.title}</h4>
                 {highlight.summary && <p className="text-sm text-muted-foreground wrap-anywhere">{highlight.summary}</p>}
+                {highlight.source && <p className="text-xs text-muted-foreground wrap-anywhere">{highlight.source.name}</p>}
                 <ItemLinks links={highlight.links} />
               </li>
             ))}
           </ul>
         </section>
       )}
-      {empty && <p className="text-muted-foreground">本期无条目。</p>}
-      {report.sections.map((section) => (
-        <section key={section.label} className="space-y-2" aria-label={section.label}>
-          <h3 className="pane-title">{section.label}</h3>
-          <ul className="divide-y">
-            {section.items.map((item, index) => (
-              <li key={item.id ?? index} className="space-y-1 py-3">
-                <p className="font-medium wrap-anywhere">{item.title}</p>
-                <p className="text-sm text-muted-foreground wrap-anywhere">{item.summary}</p>
-                <p className="text-xs text-muted-foreground">{item.source.name}</p>
-                <ItemLinks links={item.links} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      {report.flashes.length > 0 && (
-        <section className="space-y-2" aria-label="快讯">
-          <h3 className="pane-title">快讯</h3>
-          <ul className="space-y-3">
-            {report.flashes.map((flash, index) => (
-              <li key={index} className="space-y-1">
-                <p className="wrap-anywhere"><span className="work-tag">{formatFlashTime(flash.publishedAt)}</span> {flash.title} · {flash.source.name}</p>
-                <ItemLinks links={flash.links} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
+        <div className="min-w-0 space-y-4">
+          {total > 0 ? (
+            <section className="work-pane space-y-3" aria-label="栏目筛选">
+              <h3 className="pane-title">按栏目阅读</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant={active === null ? "default" : "outline"} aria-pressed={active === null}
+                  onClick={() => setActive(null)}>全部 · {total}</Button>
+                {sections.map((section, index) => (
+                  <Button key={index} size="sm" variant={active === index ? "default" : "outline"}
+                    className="h-auto min-h-7 max-w-full whitespace-normal wrap-anywhere"
+                    aria-pressed={active === index} onClick={() => setActive(index)}>
+                    {section.label} · {section.items.length}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          ) : <p className="work-pane text-muted-foreground">本期无条目。</p>}
+          {sections.map((section, sectionIndex) => (active === null || active === sectionIndex) && (
+            <section key={sectionIndex} className="work-pane min-w-0" aria-label={section.label}>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b pb-3">
+                <h3 className="pane-title wrap-anywhere">{section.label}</h3>
+                <span className="text-xs tabular-nums text-muted-foreground">{section.items.length} 条报道</span>
+              </div>
+              <ul className="divide-y">
+                {section.items.map((item, index) => (
+                  <li key={item.id ?? index} className="space-y-2 py-4 last:pb-0">
+                    <h4 className="font-semibold wrap-anywhere">{item.title}</h4>
+                    <p className="text-sm text-muted-foreground wrap-anywhere">{item.summary}</p>
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span className="wrap-anywhere">{item.source.name}</span><ItemLinks links={item.links} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+        <aside className="min-w-0 space-y-4" aria-label="日报数据与快讯">
+          {total > 0 && (
+            <section className="work-pane space-y-3" aria-label="报道分布">
+              <h3 className="pane-title">报道分布</h3>
+              <ul className="space-y-3">
+                {sections.map((section, index) => (
+                  <li key={index} className="space-y-1.5">
+                    <div className="flex justify-between gap-3 text-sm"><span className="wrap-anywhere">{section.label}</span><span className="tabular-nums">{section.items.length}</span></div>
+                    <div className="h-1.5 rounded-full bg-muted" aria-hidden="true"><div className="h-full rounded-full bg-primary/70" style={{ width: `${section.items.length / largestSection * 100}%` }} /></div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {report.flashes.length > 0 && (
+            <section className="work-pane space-y-3" aria-label="快讯">
+              <h3 className="pane-title">快讯</h3>
+              <ul className="divide-y">
+                {report.flashes.map((flash, index) => (
+                  <li key={index} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
+                    <p className="text-xs text-muted-foreground wrap-anywhere"><time dateTime={flash.publishedAt}>{formatFlashTime(flash.publishedAt)}</time> · {flash.source.name}</p>
+                    <p className="text-sm font-medium wrap-anywhere">{flash.title}</p>
+                    <ItemLinks links={flash.links} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </aside>
+      </div>
       <footer className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-4 text-sm text-muted-foreground">
         {report.attribution && <span>{report.attribution.name}</span>}
         <a className="work-link" href={report.links.aihot} target="_blank" rel="noreferrer">在 AIHOT 日报查看本期</a>
@@ -172,7 +221,7 @@ export function DailyPage({ preview }: { preview: boolean }) {
       ) : (
         <>
           {view.report
-            ? <DailyIssueView report={view.report} isLatest={view.report.date === view.today} />
+            ? <DailyIssueView key={view.report.date} report={view.report} isLatest={view.report.date === view.today} />
             : <p role="status" className="work-pane">{view.loading ? "正在读取今日日报…" : "暂无日报。"}</p>}
           {view.report && <ArchiveSection view={view} daily={daily} />}
         </>
