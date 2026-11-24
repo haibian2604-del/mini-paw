@@ -276,3 +276,35 @@ def test_unsupported_model_discovery_returns_safe_error(config, monkeypatch):
         assert response.status_code == 404
         assert KEY not in response.text
         assert "手动填写" in response.json()["error"]["message"]
+
+
+def test_import_selected_models_is_atomic_and_skips_existing(config, monkeypatch):
+    import server.settings as module
+
+    path = "/api/settings/model/import"
+    selection = {"base_url": BASE, "model_ids": ["original", "beta", "gamma", "beta"]}
+    with client_for(config) as client:
+        response = client.post(path, headers=ORIGIN, json=selection)
+        assert response.status_code == 200
+        assert [item["model_id"] for item in response.json()["items"]] == ["beta", "gamma"]
+        assert KEY not in response.text
+        assert client.post(path, headers=ORIGIN, json=selection).json()["items"] == []
+        assert client.post(path + "?profile_id=new", headers=ORIGIN, json=selection).status_code == 422
+
+        monkeypatch.setattr(module, "MAX_CHAT_MODELS", 3)
+        too_many = {"base_url": BASE, "model_ids": ["delta", "epsilon"]}
+        assert client.post(path, headers=ORIGIN, json=too_many).status_code == 422
+
+        def write_failure(*args):
+            raise OSError("simulated write failure")
+
+        monkeypatch.setattr(module, "write_settings", write_failure)
+        assert client.post(path, headers=ORIGIN, json={
+            **too_many, "model_ids": ["delta"],
+        }).status_code == 503
+        assert [item["model_id"] for item in client.get("/api/settings").json()["models"]] == ["beta", "gamma"]
+
+    with client_for(config) as client:
+        settings = client.get("/api/settings").json()
+        assert settings["model"]["model_id"] == "original"
+        assert [item["model_id"] for item in settings["models"]] == ["beta", "gamma"]

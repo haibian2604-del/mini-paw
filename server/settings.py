@@ -167,21 +167,25 @@ def public_model(model: ModelInput, profile_id: str) -> dict:
 def save_chat_model(data: ModelInput, request: Request, profile_id: str | None):
     state = request.app.state
     if profile_id is None:
-        if len(state.chat_models) >= MAX_CHAT_MODELS:
-            raise HTTPException(422, f"最多可额外保存 {MAX_CHAT_MODELS} 个聊天模型。")
         profile_id = uuid4().hex
         current = state.settings.model_copy(update={"model_api_key": None})
     else:
         current = resolve_chat_model(request, profile_id)
     candidate = data.resolve(current)
     models = {**state.chat_models, profile_id: data.model_copy(update={"api_key": candidate.model_api_key})}
+    persist_chat_models(state, models)
+    return public_model(models[profile_id], profile_id)
+
+
+def persist_chat_models(state, models: dict[str, ModelInput]):
+    if len(models) > MAX_CHAT_MODELS:
+        raise HTTPException(422, f"最多可额外保存 {MAX_CHAT_MODELS} 个聊天模型。")
     try:
         write_settings(chat_models_path(state.settings),
                        {key: model.model_dump() for key, model in models.items()}, CHAT_MODELS_LIMIT)
     except OSError:
         raise HTTPException(503, "配置保存失败，请检查应用数据目录的写入权限后重试。") from None
     state.chat_models = models
-    return public_model(models[profile_id], profile_id)
 
 
 @router.post("/models")
@@ -233,6 +237,30 @@ def editing_model(request: Request, profile_id: str | None) -> Settings:
     if profile_id == "new":
         return request.app.state.settings.model_copy(update={"model_api_key": None})
     return resolve_chat_model(request, profile_id)
+
+
+class ModelImport(ModelEndpoint):
+    model_ids: list[str] = Field(min_length=1, max_length=MAX_CHAT_MODELS)
+
+
+@router.post("/model/import")
+async def import_models(data: ModelImport, request: Request, profile_id: str | None = None):
+    state = request.app.state
+    endpoint = data.resolve_endpoint(editing_model(request, profile_id))
+    existing = {model.model_id for model in state.chat_models.values() if model.base_url == data.base_url}
+    if state.settings.model_base_url and state.settings.model_base_url.rstrip("/") == data.base_url:
+        existing.add(state.settings.model_id)
+    additions = {}
+    for value in data.model_ids:
+        model = ModelInput(base_url=data.base_url, model_id=value, api_key=endpoint.model_api_key)
+        if not model.model_id:
+            raise HTTPException(422, "模型名称不能为空。")
+        if model.model_id not in existing:
+            additions[uuid4().hex] = model
+            existing.add(model.model_id)
+    if additions:
+        persist_chat_models(state, {**state.chat_models, **additions})
+    return {"items": [public_model(model, key) for key, model in additions.items()]}
 
 
 @router.post("/model/list")

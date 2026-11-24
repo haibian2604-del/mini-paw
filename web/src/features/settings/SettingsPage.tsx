@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Database, FolderOpen, KeyRound, RefreshCw, Save, ShieldCheck, Unplug, Zap } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -30,7 +31,8 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
   const model = profileId === "default" ? defaultModel : models.find(({ id }) => id === profileId) ?? emptyModel;
   const [draft, setDraft] = useState(() => modelDraft(initial));
   const [availableModels, setAvailableModels] = useState<string[]>([]);
-  const [busy, setBusy] = useState<"save" | "test" | "list" | null>(null);
+  const [selectedModels, setSelectedModels] = useState<string[]>([]);
+  const [busy, setBusy] = useState<"save" | "test" | "list" | "import" | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
   const [tested, setTested] = useState(false);
   const controller = useRef<AbortController | null>(null);
@@ -39,7 +41,10 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
 
   function edit(field: keyof typeof draft, value: string) {
     setDraft((previous) => ({ ...previous, [field]: value }));
-    if (field !== "model_id") setAvailableModels([]);
+    if (field !== "model_id") {
+      setAvailableModels([]);
+      setSelectedModels([]);
+    }
     setNotice(undefined);
     setTested(false);
   }
@@ -47,14 +52,15 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
   function selectProfile(id: string) {
     setProfileId(id);
     setAvailableModels([]);
+    setSelectedModels([]);
     setDraft(modelDraft(id === "default" ? defaultModel : models.find((model) => model.id === id) ?? emptyModel));
     setNotice(undefined);
     setTested(false);
   }
 
-  async function run(action: "save" | "test" | "list") {
+  async function run(action: "save" | "test" | "list" | "import") {
     if (preview || busy || !form.current) return;
-    if (action === "list") {
+    if (action === "list" || action === "import") {
       const base = form.current.elements.namedItem("base_url") as HTMLInputElement;
       const key = form.current.elements.namedItem("api_key") as HTMLInputElement;
       if (!base.reportValidity() || !key.reportValidity()) return;
@@ -68,12 +74,26 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
       if (action === "list") {
         const { base_url, api_key } = draft;
         setAvailableModels([]);
+        setSelectedModels([]);
         const result = await api<{ items: string[] }>(`/api/settings/model/list${query}`, "POST", { base_url, api_key }, request.signal);
         if (request.signal.aborted) return;
         setAvailableModels(result.items);
         setNotice({
           ok: result.items.length > 0,
-          text: result.items.length > 0 ? `已获取 ${result.items.length} 个模型，请在列表中选择。` : "服务未返回模型，请手动填写模型名称。",
+          text: result.items.length > 0 ? `已获取 ${result.items.length} 个模型，可勾选后批量添加。` : "服务未返回模型，请手动填写模型名称。",
+        });
+      } else if (action === "import") {
+        const { base_url, api_key } = draft;
+        const result = await api<{ items: SavedChatModel[] }>(`/api/settings/model/import${query}`,
+          "POST", { base_url, api_key, model_ids: selectedModels }, request.signal);
+        if (request.signal.aborted) return;
+        setModels((previous) => [...previous, ...result.items]);
+        setSelectedModels([]);
+        const skipped = selectedModels.length - result.items.length;
+        setNotice({
+          ok: true,
+          text: result.items.length ? `已添加 ${result.items.length} 个模型，可在 Chat 中选择。${skipped ? ` 已跳过 ${skipped} 个已有模型。` : ""}`
+            : "所选模型均已保存。",
         });
       } else if (action === "test") {
         setTested(false);
@@ -146,13 +166,27 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
               </Button>
             </div>
             {availableModels.length > 0 && (
-              <ChoiceSelect aria-label="从列表选择模型"
-                value={availableModels.includes(draft.model_id) ? draft.model_id : ""}
-                onValueChange={(value) => edit("model_id", value)} disabled={busy !== null}
-                items={[
-                  { value: "", label: "从服务商返回的列表选择", disabled: true },
-                  ...availableModels.map((id) => ({ value: id, label: id })),
-                ]} />
+              <div className="min-w-0 space-y-2 rounded-lg border p-3">
+                <div role="group" aria-label="可选模型" className="max-h-48 overflow-y-auto">
+                  {availableModels.map((id) => (
+                    <label key={id} className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted">
+                      <Checkbox className="mt-0.5" aria-label={id} checked={selectedModels.includes(id)}
+                        disabled={busy !== null} onCheckedChange={(checked) => {
+                          setSelectedModels((previous) => checked ? [...previous, id] : previous.filter((item) => item !== id));
+                        }} />
+                      <span className="min-w-0 wrap-anywhere">{id}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted-foreground">已选 {selectedModels.length} 个</span>
+                  <Button type="button" size="sm" variant="outline" disabled={selectedModels.length === 0}
+                    onClick={() => void run("import")}>{busy === "import" ? "添加中…" : "添加所选模型"}</Button>
+                  {selectedModels.length === 1 && (
+                    <Button type="button" size="sm" variant="ghost" onClick={() => edit("model_id", selectedModels[0])}>填入模型名称</Button>
+                  )}
+                </div>
+              </div>
             )}
             <Input id="settings-model-id" name="model_id" value={draft.model_id} onChange={(event) => edit("model_id", event.target.value)}
               required maxLength={200} placeholder="选择或手动填写模型标识" />
