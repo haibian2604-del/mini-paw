@@ -126,9 +126,10 @@ git commit -m "feat: rename chat entry to assistant and add task tab"
     - `get_task_by_request(db_path, request_id) -> dict | None`
     - `list_tasks(db_path) -> list[dict]`（不含 steps 正文，按 `created_at DESC, id DESC`）
     - `save_plan(db_path, task_id, steps: list[dict]) -> dict | None`（单事务：写 `task_steps` + 状态置 `awaiting_confirmation`；仅当当前为 `planning`）
-    - `finish_task(db_path, task_id, status: Literal["completed","failed","cancelled"], *, result: str | None = None, error_code: str | None = None) -> None`（仅更新 `planning`/`awaiting_confirmation`/`running` 行）
+    - `finish_task(db_path, task_id, status: Literal["completed","failed","cancelled"], *, result: str | None = None, error_code: str | None = None) -> None`（仅更新 `planning`/`running` 行。**已修正**：不含 `awaiting_confirmation`——`GenerationResponse` 的 `finally` 在正常流结束时也会调用 `on_cancel`，若含该状态会把每个成功计划的任务误标为 `cancelled`，与 briefs/chat 的 `status='running'` 守卫惯例一致）
     - `start_run(db_path, task_id, source_names: list[str]) -> Literal["started", "wrong_state", "missing"]`（单事务：`awaiting_confirmation` → `running`，记录 `source_names_json` 与 `started_at`）
-    - `finish_step(db_path, step_id, status: Literal["completed","failed"], *, output: str | None = None) -> None`
+    - `finish_step(db_path, step_id, status: Literal["completed","failed"], *, output: str | None = None) -> None`（仅更新 `status='pending'` 行；已完成步骤不可被迟到的取消覆盖）
+    - 步骤行字段：`get_task()["steps"]` 每项含 `id, step_index, title, description, status, output, finished_at`（数据库列名为 `step_index`；`parse_plan` 输出用 `index`，仅 `save_plan` 内部做一次映射）。
     - `interrupt_running(db_path) -> None`（`planning`/`running` → `failed`/`interrupted`）
   - 服务：`parse_plan(text: str) -> list[dict]`（每项 `{"index": int, "title": str, "description": str}`，`index` 从 1 起；不合法抛 `PlanInvalid`）；`async def plan_stream(task_id, db_path, settings, goal, model_stream) -> AsyncIterator[str]`。
   - 路由：`POST /api/tasks/plan/stream`（负载 `request_id: str(1..100)`、`goal: str(1..4000 非空白)`、`model_profile_id: str | None`）；`GET /api/tasks` → `{"items": […]}`；`GET /api/tasks/{id}` → 任务详情（未知 404 `找不到该任务`）。
@@ -248,7 +249,9 @@ Expected: Task 2 用例仍绿，本步新用例红（run 路由不存在）。
 
 - [ ] **Step 3: 实现执行流与 run 路由**
 
-`run_stream` 每步调用 `model_deltas(settings, build_step_messages(...), model_stream)`，累积该步全文后 `finish_step(completed, output)` 再发 `step_completed`；`previous_outputs` 取库中已完成步骤。断开时由 `on_cancel` 将任务标 `cancelled`，并把当前 `running` 中未完成的步骤标 `failed`（在 `finish_task` 内一并处理：`status='pending'` 的步骤保持 `pending`）。保持 Task 2 全部用例语义不变。
+`run_stream` 用闭包变量记录当前步骤行 id（`current_step: dict | None`），供 `on_cancel` 使用。`GenerationResponse(..., on_cancel=...)` 在 `server/tasks/routes.py` 中构造，因此 `run_stream` 需把该状态暴露给路由：采用 `run_stream` 返回 `(iterator, cancel)` 的形式——`def start_run_stream(task_id, db_path, settings, sources, model_stream) -> tuple[AsyncIterator[str], Callable[[], None]]`，路由把第二个值传给 `on_cancel`。`cancel()` 做三件事（顺序无关，各自幂等）：`finish_task(cancelled)`、若 `current_step` 非空则 `finish_step(current_step.id, failed)`、不触模型（流的 `aclose` 由 `GenerationResponse` 负责）。
+
+`run_stream` 每步调用 `model_deltas(settings, build_step_messages(...), model_stream)`，累积该步全文后 `finish_step(completed, output)` 再发 `step_completed`；`previous_outputs` 取库中已完成步骤（读 `step["step_index"]`）。断开时由 `on_cancel` 将任务标 `cancelled`，并把当前进行中的步骤经 `finish_step(failed)` 标记（`finish_step` 只作用于 `pending` 行，所以「进行中」= 库中仍为 `pending` 的那一步）；其余未开始的步骤保持 `pending`。保持 Task 2 全部用例语义不变。
 
 - [ ] **Step 4: 运行确认绿灯与全量回归**
 
