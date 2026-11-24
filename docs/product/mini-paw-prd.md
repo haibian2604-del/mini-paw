@@ -108,6 +108,6 @@ mini-paw 是个人 Mac 上运行的本地 Web 工作站，面向单人使用。�
 
 在个人本机工作站阅读 AIHOT 提供的最新和近期往期日报，显示出刊日期、内容来源和原文链接。建议通过匿名 REST API 获取结构化数据，使用短期缓存和条件请求。计划独立评审与验收，可先于账号集成和聚合消息流交付。 [AI 日报开发计划](../superpowers/plans/2026-11-24-aihot-daily.md)
 
-## AI 助手 · Chat 与 Task（待评审）
+## 已确认的增量功能 · AI 助手
 
-建议将现有 AI 对话入口改名为「AI 助手」，页面内选择 Chat 或 Task。Chat 延续现有聊天能力，Task 围绕用户目标生成、审阅和执行多步任务，并保存状态及结果。首版范围与验收见 [Chat 与 Task 开发计划](../superpowers/plans/2026-11-24-ai-assistant-chat-task.md)。
+侧栏入口改名为「AI 助手」，点击默认打开 Chat，可在页面内切换到 Task。Chat 延续现有聊天能力。Task 首版围绕用户确认的资料整理结论与行动清单，用户审阅计划后启动执行。Task 在页面打开期间运行，并保存进度与结果，停止或中断后可回查。首版范围与验收见 [Chat 与 Task 开发计划](../superpowers/plans/2026-11-24-ai-assistant-chat-task.md)。
