@@ -1,11 +1,11 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from server.briefs.routes import ConfirmedSource
 from server.briefs.service import GenerationResponse
 from server.chat.repository import (
-    create_session, create_turn, finish_turn, get_session, get_turn_by_request, list_sessions, rename_session,
+    create_session, create_turn, delete_session, finish_turn, get_session, get_turn_by_request, list_sessions, rename_session,
 )
 from server.chat.service import generate
 
@@ -60,6 +60,16 @@ def rename(id: str, payload: SessionPatch, request: Request):
     if session is None:
         raise HTTPException(404, "找不到该会话")
     return session
+
+
+@router.delete("/sessions/{id}", status_code=204)
+async def remove_session(id: str, request: Request):
+    result = delete_session(request.app.state.db_path, id)
+    if result == "missing":
+        raise HTTPException(404, "找不到该会话")
+    if result == "running":
+        raise HTTPException(409, "会话正在生成，请停止后再删除")
+    return Response(status_code=204)
 
 
 class ChatRequest(BaseModel):

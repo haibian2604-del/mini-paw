@@ -95,3 +95,25 @@ def test_session_routes_validation(tmp_path):
         renamed = client.patch(f"/api/chat/sessions/{session['id']}", json={"title": "改名"}, headers={"Origin": ORIGIN})
         assert renamed.json()["title"] == "改名"
         assert renamed.json()["turns"] == []
+
+
+def test_delete_session_removes_its_turns_only_and_rejects_active_generation(tmp_path):
+    app = create_app(make_settings(tmp_path))
+    headers = {"Origin": ORIGIN}
+    with TestClient(app, base_url=ORIGIN) as client:
+        db = app.state.db_path
+        target = repo.create_session(db)["id"]
+        other = repo.create_session(db)["id"]
+        turn = repo.create_turn(db, target, "request", "问题", "test", [])
+        other_turn = repo.create_turn(db, other, "request", "独立会话", "test", [])
+        url = f"/api/chat/sessions/{target}"
+        assert client.delete(url, headers=headers).status_code == 409
+        assert repo.get_turn(db, turn["id"]) is not None
+        repo.finish_turn(db, turn["id"], "completed", assistant_text="回复")
+        assert client.delete(url).status_code == 403
+        assert client.delete(url, headers=headers).status_code == 204
+        assert client.get(url).status_code == 404
+        assert client.delete(url, headers=headers).status_code == 404
+        assert repo.get_turn(db, turn["id"]) is None
+        assert repo.get_turn(db, other_turn["id"]) is not None
+        assert [item["id"] for item in client.get("/api/chat/sessions").json()["items"]] == [other]

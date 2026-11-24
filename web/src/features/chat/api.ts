@@ -50,6 +50,10 @@ export function getSession(id: string): Promise<ChatSession> {
   return readJson(`/api/chat/sessions/${encodeURIComponent(id)}`);
 }
 
+export async function deleteSession(id: string): Promise<void> {
+  await readJson(`/api/chat/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 export function renameSession(id: string, title: string): Promise<ChatSession> {
   return readJson(`/api/chat/sessions/${encodeURIComponent(id)}`, {
     method: "PATCH",

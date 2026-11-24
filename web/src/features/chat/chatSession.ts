@@ -5,6 +5,7 @@ export type ChatDeps = {
   listSessions(): Promise<ChatSession[]>;
   createSession(): Promise<ChatSession>;
   getSession(id: string): Promise<ChatSession>;
+  deleteSession(id: string): Promise<void>;
   renameSession(id: string, title: string): Promise<ChatSession>;
   openStream(sessionId: string, body: ChatStreamRequest, signal: AbortSignal): Promise<Response>;
   takeHandoffDraft(): string;
@@ -51,14 +52,14 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
     };
   }
 
-  async function open(id: string) {
+  async function open(id?: string) {
     sessionId = id;
     draft = "";
     sources = [];
     output = "";
     statusMessage = "";
     error = undefined;
-    detail = await deps.getSession(id);
+    detail = id === undefined ? undefined : await deps.getSession(id);
     notify();
   }
 
@@ -75,6 +76,13 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
     if (!handoff) return;
     draft = handoff;
     notify();
+  }
+
+  async function remove(id: string) {
+    await deps.deleteSession(id);
+    sessions = sessions.filter((session) => session.id !== id);
+    if (sessionId === id) await open();
+    else notify();
   }
 
   async function rename(title: string) {
@@ -163,5 +171,5 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
     abort.abort();
   }
 
-  return { view, load, open, create, rename, setDraft, setSources, send, stop };
+  return { view, load, open, create, remove, rename, setDraft, setSources, send, stop };
 }

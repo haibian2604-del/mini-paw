@@ -62,6 +62,19 @@ def rename_session(db_path: Path, session_id: str, title: str) -> dict | None:
     return get_session(db_path, session_id)
 
 
+def delete_session(db_path: Path, session_id: str) -> Literal["deleted", "missing", "running"]:
+    with closing(connect(db_path)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        running = connection.execute(
+            "SELECT 1 FROM chat_turns WHERE session_id=? AND status='running' LIMIT 1", (session_id,)
+        ).fetchone()
+        if running:
+            return "running"
+        connection.execute("DELETE FROM chat_turns WHERE session_id=?", (session_id,))
+        cursor = connection.execute("DELETE FROM chat_sessions WHERE id=?", (session_id,))
+        return "deleted" if cursor.rowcount else "missing"
+
+
 def create_turn(
     db_path: Path, session_id: str, request_id: str, user_text: str,
     model_id: str, source_names: list[str],

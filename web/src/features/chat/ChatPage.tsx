@@ -1,4 +1,4 @@
-import { ArrowUp, ArrowRight, History, Paperclip, Plus, Square } from "lucide-react";
+import { ArrowUp, ArrowRight, History, Paperclip, Plus, Square, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -76,25 +76,33 @@ export function ChatMessageList({ turns, pendingText, onRetry }: {
   );
 }
 
-export function ChatSessionList({ sessions, activeId, onOpen }: {
+export function ChatSessionList({ sessions, activeId, onOpen, onDelete, deleteDisabled }: {
   sessions: ChatSession[];
   activeId?: string;
   onOpen: (id: string) => void;
+  onDelete?: (session: ChatSession) => void;
+  deleteDisabled?: boolean;
 }) {
   if (!sessions.length) return <p className="text-muted-foreground">暂无会话。</p>;
   return (
     <ul className="divide-y">
-      {sessions.map(({ id, title, updated_at }) => (
-        <li key={id}>
+      {sessions.map((session) => (
+        <li key={session.id} className="flex items-center gap-1">
           <button type="button"
-            className={`w-full rounded px-2 py-2 text-left wrap-anywhere hover:bg-accent ${id === activeId ? "bg-accent font-medium" : ""}`}
-            aria-current={id === activeId ? "true" : undefined}
-            onClick={() => onOpen(id)}>
-            <span className="block">{title}</span>
-            <time className="text-xs text-muted-foreground" dateTime={updated_at}>
-              {new Date(updated_at).toLocaleDateString("zh-CN")}
+            className={`min-w-0 flex-1 rounded px-2 py-2 text-left wrap-anywhere hover:bg-accent ${session.id === activeId ? "bg-accent font-medium" : ""}`}
+            aria-current={session.id === activeId ? "true" : undefined}
+            onClick={() => onOpen(session.id)}>
+            <span className="block">{session.title}</span>
+            <time className="text-xs text-muted-foreground" dateTime={session.updated_at}>
+              {new Date(session.updated_at).toLocaleDateString("zh-CN")}
             </time>
           </button>
+          {onDelete && (
+            <Button type="button" variant="ghost" size="icon-sm" disabled={deleteDisabled}
+              aria-label={`删除会话：${session.title}`} onClick={() => onDelete(session)}>
+              <Trash2 aria-hidden="true" />
+            </Button>
+          )}
         </li>
       ))}
     </ul>
@@ -113,6 +121,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
       createSession: api.createSession,
       getSession: api.getSession,
       renameSession: api.renameSession,
+      deleteSession: api.deleteSession,
       openStream: api.openStream,
       takeHandoffDraft: () => handoff,
     };
@@ -122,6 +131,9 @@ export function ChatPage({ preview }: { preview: boolean }) {
   }, [preview]);
   const view = chat?.session.view();
   const [notice, setNotice] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<ChatSession | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [confirm, setConfirm] = useState<StopConfirm | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -234,6 +246,21 @@ export function ChatPage({ preview }: { preview: boolean }) {
     beginSend();
   }
 
+  async function confirmDelete() {
+    if (!chat || !deleteTarget || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await chat.session.remove(deleteTarget.id);
+      setDeleteTarget(null);
+      setNotice("会话已删除。");
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : "删除会话失败，请重试。");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   function confirmSources(sources: ChatSource[]) {
     if (!chat || !view) return;
     const had = view.sources.length;
@@ -297,7 +324,11 @@ export function ChatPage({ preview }: { preview: boolean }) {
             }}>重试</Button>
           </p>
         )}
-        <ChatSessionList sessions={view.sessions} activeId={view.sessionId} onOpen={(id) => void openSession(id)} />
+        <ChatSessionList sessions={view.sessions} activeId={view.sessionId} onOpen={(id) => void openSession(id)}
+          deleteDisabled={view.running} onDelete={(session) => {
+            setDeleteError("");
+            setDeleteTarget(session);
+          }} />
       </section></details>
       <div className="chat-stage">
         <section className="chat-messages space-y-4" aria-label="对话消息">
@@ -389,6 +420,26 @@ export function ChatPage({ preview }: { preview: boolean }) {
           </p>
         </section>
       </div>
+      {deleteTarget && (
+        <Dialog open onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null); }}>
+          <DialogContent showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>删除会话？</DialogTitle>
+              <DialogDescription className="wrap-anywhere">
+                「{deleteTarget.title}」及其全部消息将从本机历史记录中删除，无法撤销。
+                {deleteTarget.id === view.sessionId && view.draft && " 当前草稿也会清空。"}
+              </DialogDescription>
+            </DialogHeader>
+            {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
+            <DialogFooter>
+              <Button variant="outline" disabled={deleting} onClick={() => setDeleteTarget(null)}>取消</Button>
+              <Button variant="destructive" disabled={deleting} onClick={() => void confirmDelete()}>
+                {deleting ? "正在删除…" : "删除会话"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       {confirm && (
         <Dialog open onOpenChange={(open) => { if (!open) setConfirm(null); }}>
           <DialogContent showCloseButton={false}>

@@ -55,6 +55,7 @@ function storeDeps(
       if (!found) throw new Error("找不到该会话");
       return found;
     },
+    deleteSession: async () => { throw new Error("unexpected deleteSession"); },
     renameSession: async () => { throw new Error("unexpected renameSession"); },
     openStream: (_sessionId, body, signal) => stream(body, signal),
     takeHandoffDraft: () => "",
@@ -73,6 +74,7 @@ test("load and open expose sessions and detail turns", async () => {
       if (id !== "s1") throw new Error("找不到该会话");
       return detail;
     },
+    deleteSession: async () => { throw new Error("unexpected deleteSession"); },
     renameSession: async () => { throw new Error("unexpected renameSession"); },
     openStream: async () => { throw new Error("unexpected openStream"); },
     takeHandoffDraft: () => "",
@@ -368,4 +370,23 @@ test("failed first-session creation keeps the draft and allows retry", async () 
   expect(chat.view().draft).toBe("保留草稿");
   expect(chat.view().running).toBe(false);
   expect(chat.view().error).toBeTruthy();
+});
+
+test("deleting a session only clears the composer when that session is active", async () => {
+  const store = { sessions: [session("active"), session("other")] };
+  const deps = storeDeps(store, async () => { throw new Error("unexpected stream"); });
+  deps.deleteSession = async (id) => {
+    store.sessions = store.sessions.filter((item) => item.id !== id);
+  };
+  const chat = createChatSession(deps, () => {});
+  await chat.load();
+  await chat.open("active");
+  chat.setDraft("草稿");
+  await chat.remove("other");
+  expect(chat.view()).toMatchObject({ sessionId: "active", draft: "草稿", sessions: [session("active")] });
+  await chat.remove("active");
+  expect(chat.view().sessionId).toBeUndefined();
+  expect(chat.view().detail).toBeUndefined();
+  expect(chat.view().draft).toBe("");
+  expect(chat.view().sessions).toEqual([]);
 });
