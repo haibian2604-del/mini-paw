@@ -17,7 +17,7 @@ test("preview renders example prompts with disabled actions and never fetches", 
     const html = renderToStaticMarkup(<PromptPage preview />);
     expect(html).toContain("周报整理");
     expect(html).toContain("新建模板");
-    expect(html).toContain("带入对话");
+    expect(html).toContain("发送到 AI 助手");
     expect(html).toContain("编辑");
     expect(html).toContain("删除");
     expect(html).toContain('aria-haspopup="dialog"');

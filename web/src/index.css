@@ -331,3 +331,12 @@
 @keyframes news-drawer-in { from { translate: 100% 0; } to { translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .news-drawer[data-open] { animation: none; } }
 .news-drawer[data-slot="dialog-content"] { translate: none; }
+.prompt-surface { background: #FAF9F6; --border: #E8E4DC; --primary: #9A4626; }
+.prompt-surface > .work-main { padding: 24px; }
+.prompt-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.prompt-filter { border: 1px solid #E8E4DC; border-radius: 1rem; background: #F4F1EA; padding: 14px; }
+.prompt-card { min-width: 0; padding: 18px; border: 1px solid #E8E4DC; border-radius: 1rem; background: #fff; box-shadow: 0 2px 6px #40352406; }
+.prompt-selected { border-color: #c08066; box-shadow: 0 0 0 1px #9A46261c; }
+.prompt-panel { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+@media (max-width: 1023px) { .prompt-panel { position: static; max-height: none; } }
+@media (max-width: 767px) { .prompt-surface > .work-main { padding: 16px; } .prompt-card { padding: 14px; } }

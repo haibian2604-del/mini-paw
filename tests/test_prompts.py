@@ -105,3 +105,26 @@ def test_template_edit_and_delete_leave_sent_messages_intact(tmp_path):
     detail = chat_repo.get_session(db, session["id"])
     assert detail["turns"][0]["user_text"] == "请帮我总结本周的工作进展。"
     assert detail["turns"][0]["status"] == "completed"
+
+
+def test_example_import_and_pins_are_persistent_and_search_content(tmp_path):
+    from server.config import Settings
+    from server.app import create_app
+    from fastapi.testclient import TestClient
+
+    source = tmp_path / "source"
+    source.mkdir()
+    settings = Settings(source_dir=source, data_dir=tmp_path / "data")
+    headers = {"Origin": "http://127.0.0.1:8000"}
+    with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as client:
+        assert client.post("/api/prompts/import-examples", headers=headers).json()["added"] == 3
+        assert client.post("/api/prompts/import-examples", headers=headers).json()["added"] == 0
+        items = client.get("/api/prompts").json()["items"]
+        target = items[-1]
+        assert client.patch(f"/api/prompts/{target['id']}", headers=headers, json={"pinned": True}).json()["pinned"] is True
+        assert client.get("/api/prompts").json()["items"][0]["id"] == target["id"]
+        assert len(client.get("/api/prompts", params={"q": "仓库地址"}).json()["items"]) == 1
+    with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as client:
+        assert client.get("/api/prompts").json()["items"][0]["id"] == target["id"]
+        assert client.delete(f"/api/prompts/{target['id']}", headers=headers).status_code == 200
+        assert client.post("/api/prompts/import-examples", headers=headers).json()["added"] == 1

@@ -19,11 +19,12 @@ test("normalizeTags strips, drops empties, dedupes in order and caps at 10", () 
 test("filterPrompts matches name or tag case-insensitively; empty q returns all", () => {
   const list = [
     prompt(),
-    prompt({ id: "p2", name: "数据库复查", tags: ["sql", "数据库"] }),
-    prompt({ id: "p3", name: "面试复盘", tags: ["求职"] }),
+    prompt({ id: "p2", content: "检查数据库正文", name: "数据库复查", tags: ["sql", "数据库"] }),
+    prompt({ id: "p3", content: "记录复盘", name: "面试复盘", tags: ["求职"] }),
   ];
   expect(filterPrompts(list, "  ")).toEqual(list);
   expect(filterPrompts(list, "周报")).toEqual([list[0]]);
+  expect(filterPrompts(list, "检查数据库正文")).toEqual([list[1]]);
   expect(filterPrompts(list, "SQL")).toEqual([list[1]]);
   expect(filterPrompts(list, "求职")).toEqual([list[2]]);
   expect(filterPrompts(list, "不存在的关键词")).toEqual([]);

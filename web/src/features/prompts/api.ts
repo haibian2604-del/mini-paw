@@ -7,6 +7,7 @@ export type Prompt = {
   tags: string[];
   created_at: string;
   updated_at: string;
+  pinned?: boolean;
 };
 
 export type PromptInput = { name: string; content: string; tags: string[] };
@@ -24,8 +25,8 @@ export function normalizeTags(tags: string[]): string[] {
 export function filterPrompts(prompts: Prompt[], q: string): Prompt[] {
   const needle = q.trim().toLowerCase();
   if (!needle) return prompts;
-  return prompts.filter(({ name, tags }) =>
-    name.toLowerCase().includes(needle) || tags.some((tag) => tag.toLowerCase().includes(needle)),
+  return prompts.filter(({ name, content, tags }) =>
+    name.toLowerCase().includes(needle) || content.toLowerCase().includes(needle) || tags.some((tag) => tag.toLowerCase().includes(needle)),
   );
 }
 
@@ -61,7 +62,7 @@ export function createPrompt(input: PromptInput, signal?: AbortSignal): Promise<
   return readJson("/api/prompts", jsonInit("POST", input, signal));
 }
 
-export function updatePrompt(id: string, input: Partial<PromptInput>, signal?: AbortSignal): Promise<Prompt> {
+export function updatePrompt(id: string, input: Partial<PromptInput & { pinned: boolean }>, signal?: AbortSignal): Promise<Prompt> {
   return readJson(`/api/prompts/${encodeURIComponent(id)}`, jsonInit("PATCH", input, signal));
 }
 
