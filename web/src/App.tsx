@@ -12,6 +12,7 @@ import { Reminders } from "@/features/reminders/Reminders";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
 import { exampleDocuments, type Brief } from "@/features/workspace/examples";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
+import { AssistantTabs, assistantBase, isAssistantPath } from "@/features/workspace/assistantTabs";
 import { getPage, navigation } from "@/features/workspace/navigation";
 
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
@@ -104,6 +105,7 @@ export default function App() {
   const preview = new URLSearchParams(location.search).get("preview") === "1";
   const path = useSyncExternalStore(subscribeRoute, currentRoute);
   const current = getPage(path);
+  const assistant = assistantBase(path);
   const [showCareerNav, setShowCareerNav] = useState(() => {
     try {
       return localStorage.getItem(CAREER_NAV_KEY) !== "false";
@@ -132,8 +134,9 @@ export default function App() {
     }
   }, [path]);
 
+  // /chat 与 /task 共用「AI 助手」标题（取 /chat 条目的名称）
   const title = path === "/briefs/new" ? "新建简报" : brief?.title ??
-    (path.startsWith("/briefs/") ? "简报详情" : current?.name ?? "找不到页面");
+    ((path.startsWith("/briefs/") ? "简报详情" : assistant ? getPage("/chat")?.name : current?.name) ?? "找不到页面");
 
   return (
     <div className="work-shell">
@@ -141,7 +144,8 @@ export default function App() {
         <a href="#/" className="work-brand"><img src="/logo.svg" width="34" height="34" alt="" />mini-paw</a>
         <nav aria-label="工作台导航">
           {navigation.map(({ name, pages }) => {
-            const links = showCareerNav ? pages : pages.filter(({ path }) => path !== "/jobs" && path !== "/jobs/resumes");
+            // /task 由页签进入，侧栏只显示 /chat（AI 助手）
+            const links = pages.filter(({ path }) => path !== "/task" && (showCareerNav || (path !== "/jobs" && path !== "/jobs/resumes")));
             if (!links.length) return null;
             return (
               <div className="work-group" role="group" aria-label={name} key={name}>
@@ -149,7 +153,7 @@ export default function App() {
                 {links.map((page) => (
                   <a className="work-nav-link"
                     key={page.path} href={`#${page.path}`}
-                    aria-current={current?.path === page.path ? "page" : undefined}>
+                    aria-current={(isAssistantPath(path) && isAssistantPath(page.path)) || current?.path === page.path ? "page" : undefined}>
                     <page.icon className="size-4 shrink-0" aria-hidden="true" />
                     <span>{page.name}</span>
                   </a>
@@ -162,16 +166,17 @@ export default function App() {
       </aside>
       <div className="work-surface">
         <header className="work-bar">
-          <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
+          <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{assistant ? title : current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
         </header>
-        <main className={`work-main ${path === "/chat" ? "work-main-chat" : ""}`} id="main">
+        <main className={`work-main ${assistant ? "work-main-chat" : ""}`} id="main">
           <div className="work-intro">
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
               {path === "/documents" && <p>选择要用于简报的本机文件。</p>}
               {path === "/chat" && <p>结合会话上下文、确认的资料与工作流讨论问题。</p>}
+              {path === "/task" && <p>输入目标，审阅助手给出的步骤，确认材料后开始执行。</p>}
               {path === "/assets/prompts" && <p>保存常用指令，按名称和标签查找并复用。</p>}
               {path === "/briefs/new" && <p>填写主题，核对本轮已确认的片段。</p>}
               {path === "/briefs" && <p>查看已生成的简报和来源。</p>}
@@ -189,6 +194,8 @@ export default function App() {
             {path === "/briefs/new" && <a className="work-link inline-flex items-center gap-1" href="#/documents"><ArrowLeft className="size-4" aria-hidden="true" />返回资料</a>}
             {brief && <a className="work-link inline-flex items-center gap-1" href="#/briefs"><ArrowLeft className="size-4" aria-hidden="true" />返回历史</a>}
           </div>
+          {/* 助手页签放在 .work-intro 之外：work-main-chat 下 .work-intro 为视觉隐藏块 */}
+          {assistant && <AssistantTabs active={assistant} />}
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
           {path === "/" && <>
             {!preview && <ServiceStatus />}
@@ -209,6 +216,7 @@ export default function App() {
             </>
           )}
           {path === "/chat" && <ChatPage preview={preview} />}
+          {path === "/task" && <p role="status">Task 页面加载中…</p>}
           {path === "/daily" && <DailyPage preview={preview} />}
           {path === "/assets/prompts" && <PromptPage preview={preview} />}
           {preview && (path === "/connections/activity" || path === "/jobs" || path.startsWith("/jobs/")) && (

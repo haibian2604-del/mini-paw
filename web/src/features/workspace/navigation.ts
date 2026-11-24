@@ -1,6 +1,6 @@
 import {
   Activity, Bookmark, BriefcaseBusiness, FileText, Files, LayoutDashboard,
-  MessageSquare, Newspaper, Plug, Settings, SquareTerminal, UserRound, Workflow,
+  ListChecks, MessageSquare, Newspaper, Plug, Settings, SquareTerminal, UserRound, Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -11,7 +11,8 @@ type NavGroup = { name: string; pages: {
 export const navigation: NavGroup[] = [
   { name: "工作区", pages: [
     { path: "/", icon: LayoutDashboard, name: "工作台", ready: true },
-    { path: "/chat", icon: MessageSquare, ready: true, description: "结合会话上下文、确认的资料与选定工作流讨论问题。", name: "AI 对话" },
+    { path: "/chat", icon: MessageSquare, ready: true, description: "与助手对话，或交给它按目标执行任务。", name: "AI 助手" },
+    { path: "/task", icon: ListChecks, name: "Task", ready: true, description: "输入目标，审阅步骤后执行并查看进展。" },
     { path: "/briefs", icon: FileText, name: "简报与总结", ready: true },
     { path: "/daily", icon: Newspaper, name: "AI 日报", ready: true, description: "阅读 AIHOT 每日 AI 日报与近期往期。" },
     { path: "/documents", icon: Files, name: "文档资料", ready: true },
