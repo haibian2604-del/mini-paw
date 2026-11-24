@@ -11,6 +11,7 @@ import { DocumentCatalog } from "@/features/documents/DocumentCatalog";
 import { Reminders } from "@/features/reminders/Reminders";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
 import { exampleDocuments, type Brief } from "@/features/workspace/examples";
+import { TaskPage } from "@/features/tasks/TaskPage";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { AssistantTabs, assistantBase, isAssistantPath } from "@/features/workspace/assistantTabs";
 import { getPage, navigation } from "@/features/workspace/navigation";
@@ -216,7 +217,7 @@ export default function App() {
             </>
           )}
           {path === "/chat" && <ChatPage preview={preview} />}
-          {path === "/task" && <p role="status">Task 页面加载中…</p>}
+          {path === "/task" && <TaskPage preview={preview} />}
           {path === "/daily" && <DailyPage preview={preview} />}
           {path === "/assets/prompts" && <PromptPage preview={preview} />}
           {preview && (path === "/connections/activity" || path === "/jobs" || path.startsWith("/jobs/")) && (

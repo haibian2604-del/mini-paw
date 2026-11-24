@@ -1,0 +1,412 @@
+import { History, Play, Plus, Square } from "lucide-react";
+import Markdown from "react-markdown";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { ChoiceSelect } from "@/components/ui/choice-select";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { useLoad } from "@/features/careers/api";
+import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
+import type { ModelSettings } from "@/features/settings/SettingsPage";
+import { exampleDocuments, exampleTasks } from "@/features/workspace/examples";
+import * as api from "./api";
+import type { Task, TaskStep } from "./api";
+import { createTaskFlow, type TaskDeps, type TaskView } from "./taskFlow";
+import { readTaskEvents } from "./taskStream";
+
+const statusLabels: Record<Task["status"], string> = {
+  planning: "规划中", awaiting_confirmation: "待确认", running: "执行中", completed: "已完成", failed: "失败", cancelled: "已停止",
+};
+const stepLabels: Record<TaskStep["status"], string> = { pending: "待执行", completed: "已完成", failed: "失败" };
+// 历史任务只有 error_code；实时失败的文案由流里的 message 给出。
+const errorLabels: Record<string, string> = {
+  plan_invalid: "模型返回的计划格式不正确。", model_failed: "模型生成失败，请检查模型配置。", model_timeout: "模型响应超时。",
+  empty_output: "模型未返回正文。", output_too_large: "生成内容超过长度限制。", interrupted: "服务重启，任务被中断。",
+};
+const DISCLOSURE = "计划阶段只发送任务目标；资料片段仅在你确认后随执行发送";
+
+function SafeMarkdown({ text }: { text: string }) {
+  return (
+    <div className="brief-markdown">
+      <Markdown skipHtml components={{
+        img: ({ alt }) => <span>{alt ? `[图片：${alt}]` : "[图片]"}</span>,
+        a: ({ children, href }) => href
+          ? <a href={href} target="_blank" rel="noreferrer">{children}</a>
+          : <span>{children}</span>,
+      }}>{text}</Markdown>
+    </div>
+  );
+}
+
+export function TaskStepList({ steps, activeStep, outputs = {} }: {
+  steps: TaskStep[];
+  activeStep?: number;
+  outputs?: Record<number, string>;
+}) {
+  if (!steps.length) return <p className="text-muted-foreground">计划还没有步骤。</p>;
+  return (
+    <ol className="space-y-3" aria-label="任务步骤">
+      {steps.map((step) => {
+        const output = outputs[step.step_index] ?? step.output;
+        return (
+          <li key={step.id} className="space-y-1 rounded-lg border p-3" aria-current={step.step_index === activeStep ? "step" : undefined}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="work-tag">{stepLabels[step.status]}</span>
+              <h3 className="font-medium wrap-anywhere">{step.step_index}. {step.title}</h3>
+            </div>
+            <p className="text-sm text-muted-foreground">{step.description}</p>
+            {output && <SafeMarkdown text={output} />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function TaskHistoryList({ tasks, activeId, onOpen }: {
+  tasks: Task[];
+  activeId?: string;
+  onOpen: (id: string) => void;
+}) {
+  if (!tasks.length) return <p className="text-muted-foreground">暂无任务。</p>;
+  return (
+    <ul className="divide-y">
+      {tasks.map((task) => (
+        <li key={task.id}>
+          <button type="button"
+            className={`block w-full rounded px-2 py-2 text-left wrap-anywhere hover:bg-accent ${task.id === activeId ? "bg-accent font-medium" : ""}`}
+            aria-current={task.id === activeId ? "true" : undefined}
+            onClick={() => onOpen(task.id)}>
+            <span className="block">{task.goal}</span>
+            <span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
+              <span className="work-tag">{statusLabels[task.status]}</span>
+              <time dateTime={task.created_at}>{new Date(task.created_at).toLocaleDateString("zh-CN")}</time>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type StageActions = {
+  goal: string;
+  setGoal: (goal: string) => void;
+  sources: ConfirmedSource[];
+  setSources: (sources: ConfirmedSource[]) => void;
+  modelProfileId: string;
+  setModelProfileId: (id: string) => void;
+  plan: () => void;
+  run: () => void;
+  stop: () => void;
+  abandon: () => void;
+  restart: () => void;
+  newTask: () => void;
+};
+
+const headings: Record<TaskView["phase"], string> = {
+  idle: "新建任务", planning: "正在生成计划", ready: "审阅步骤", running: "正在执行", done: "任务结果",
+};
+
+function Stage({ view, preview, modelSettings, actions }: {
+  view: TaskView;
+  preview: boolean;
+  modelSettings?: ModelSettings;
+  actions?: StageActions;
+}) {
+  const { task, phase } = view;
+  const disabled = !actions;
+  const modelItems = modelSettings ? [
+    { value: "default", label: modelSettings.model.model_id ? `默认 · ${modelSettings.model.model_id}` : "默认模型（未配置）" },
+    ...(modelSettings.models ?? []).map(({ id, model_id, base_url }) => ({
+      value: id, label: `${model_id} · ${new URL(base_url).host}`,
+    })),
+  ] : [];
+  return (
+    <>
+      <div className="chat-toolbar">
+        <h2 className="pane-title">{task && phase === "idle" ? "未完成的任务" : headings[phase]}</h2>
+        {task && !view.busy && (
+          <Button variant="outline" size="sm" disabled={disabled} onClick={actions?.newTask}>
+            <Plus aria-hidden="true" />新建任务
+          </Button>
+        )}
+      </div>
+      {view.error && (
+        <Alert variant="destructive"><AlertDescription>{view.error}</AlertDescription></Alert>
+      )}
+      {phase === "idle" && !task && (
+        <section className="work-pane space-y-3" aria-label="新建任务">
+          <form id="task-plan-form" onSubmit={(event) => { event.preventDefault(); actions?.plan(); }}>
+            <label className="block">
+              <span className="sr-only">任务目标</span>
+              <Textarea id="task-goal" rows={4} maxLength={4000} disabled={disabled}
+                value={actions?.goal ?? ""} placeholder="描述要完成的任务…"
+                onChange={(event) => actions?.setGoal(event.target.value)} />
+            </label>
+          </form>
+          <div className="flex flex-wrap items-center gap-2">
+            {modelSettings ? (
+              <ChoiceSelect className="w-60" aria-label="规划模型" value={actions?.modelProfileId} disabled={disabled}
+                onValueChange={actions?.setModelProfileId} items={modelItems} />
+            ) : <a className="work-link text-xs" href="#/settings">模型设置</a>}
+            <Button type="submit" form="task-plan-form" size="sm" disabled={disabled || !actions?.goal.trim()}>
+              <Play aria-hidden="true" />生成计划
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">{DISCLOSURE}。</p>
+        </section>
+      )}
+      {phase === "planning" && (
+        <section className="work-pane space-y-3" aria-label="正在生成计划">
+          <p role="status" className="text-sm text-muted-foreground">正在生成计划…</p>
+          <p className="wrap-anywhere">{actions?.goal}</p>
+          {view.planText && (
+            <pre className="overflow-auto rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap wrap-anywhere">{view.planText}</pre>
+          )}
+          {view.busy && (
+            <Button type="button" variant="outline" onClick={actions?.stop}><Square aria-hidden="true" />停止</Button>
+          )}
+        </section>
+      )}
+      {phase === "ready" && task && (
+        <section className="space-y-4" aria-label="审阅步骤">
+          <div className="work-pane space-y-3">
+            <p className="wrap-anywhere">{task.goal}</p>
+            <TaskStepList steps={task.steps} />
+            <p className="text-sm text-muted-foreground">执行模型 · {task.model_id}</p>
+          </div>
+          <SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={(confirmed) => actions?.setSources(confirmed)} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" disabled={disabled || !actions?.sources.length} onClick={actions?.run}>
+              <Play aria-hidden="true" />开始执行
+            </Button>
+            <Button type="button" variant="outline" disabled={disabled} onClick={actions?.abandon}>放弃</Button>
+            <span role="status" className="text-sm text-muted-foreground">
+              {actions?.sources.length ? `已确认 ${actions.sources.length} 份片段，点击「开始执行」后发送。` : "请先选择并确认资料片段。"}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">{DISCLOSURE}。</p>
+        </section>
+      )}
+      {phase === "running" && task && (
+        <section className="work-pane space-y-4" aria-label="正在执行">
+          <p role="status" className="text-sm text-muted-foreground">{view.busy ? "正在执行…" : "任务正在执行"}</p>
+          <p className="wrap-anywhere">{task.goal}</p>
+          <TaskStepList steps={task.steps} activeStep={view.activeStep} outputs={view.stepOutputs} />
+          {view.busy && (
+            <Button type="button" variant="outline" onClick={actions?.stop}><Square aria-hidden="true" />停止执行</Button>
+          )}
+        </section>
+      )}
+      {phase === "done" && task && (
+        <section className="space-y-4" aria-label="任务结果">
+          <div className="work-pane space-y-3">
+            <p className="wrap-anywhere">{task.goal}</p>
+            <TaskStepList steps={task.steps} outputs={view.stepOutputs} />
+          </div>
+          <div className="work-pane space-y-2">
+            <h3 className="pane-title">结果</h3>
+            {task.result ? <SafeMarkdown text={task.result} />
+              : <p className="text-muted-foreground">任务已完成，模型没有返回结果文本。</p>}
+          </div>
+        </section>
+      )}
+      {phase === "idle" && task && (
+        <section className="work-pane space-y-4" aria-label="未完成的任务">
+          <p className="wrap-anywhere">{task.goal}</p>
+          <p role="status" className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="work-tag">{statusLabels[task.status]}</span>
+            {task.error_code && (
+              <span className="text-muted-foreground">{errorLabels[task.error_code] ?? `错误代码：${task.error_code}`}</span>
+            )}
+          </p>
+          <TaskStepList steps={task.steps} activeStep={view.activeStep} outputs={view.stepOutputs} />
+          <Button type="button" variant="outline" disabled={disabled} onClick={actions?.restart}>重新发起</Button>
+        </section>
+      )}
+    </>
+  );
+}
+
+type StopConfirm = { kind: "open"; id?: string } | { kind: "leave"; hash: string };
+
+const exampleReview = exampleTasks.find(({ status }) => status === "awaiting_confirmation")!;
+
+export function TaskPage({ preview }: { preview: boolean }) {
+  const { data: modelSettings } = useLoad<ModelSettings>(preview ? undefined : "/api/settings");
+  const [, force] = useReducer((count: number) => count + 1, 0);
+  const flow = useMemo(() => preview ? null : createTaskFlow({
+    planStream: api.planStream,
+    runStream: api.runStream,
+    listTasks: api.listTasks,
+    getTask: api.getTask,
+    readEvents: readTaskEvents,
+  } satisfies TaskDeps, force), [preview]);
+  const view = flow?.view();
+  const [goal, setGoal] = useState("");
+  const [sources, setSources] = useState<ConfirmedSource[]>([]);
+  const [modelProfileId, setModelProfileId] = useState("default");
+  const [notice, setNotice] = useState("");
+  const [confirm, setConfirm] = useState<StopConfirm | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const flowPromise = useRef<Promise<void> | undefined>(undefined);
+  const disarm = useRef(false);
+  const busy = view?.busy ?? false;
+  const loadTasks = () => flow?.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
+
+  const booted = useRef(false);
+  useEffect(() => {
+    if (!flow || booted.current) return;
+    booted.current = true;
+    void loadTasks()?.finally(() => setLoaded(true));
+    return () => flow.stop();
+  }, [flow]);
+
+  useEffect(() => {
+    if (!busy) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busy]);
+
+  useEffect(() => {
+    if (!busy) return;
+    disarm.current = false;
+    const anchor = window.location.hash || "#/task";
+    const onHashChange = () => {
+      if (disarm.current) { disarm.current = false; return; }
+      const target = window.location.hash;
+      if (!target || target === anchor) return;
+      window.location.hash = anchor;
+      setConfirm({ kind: "leave", hash: target });
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [busy]);
+
+  function track(promise: Promise<void>) {
+    const tracked = promise
+      .catch(() => setNotice("无法读取任务状态，请刷新后重试。"))
+      .finally(() => { if (flowPromise.current === tracked) flowPromise.current = undefined; });
+    flowPromise.current = tracked;
+  }
+
+  function beginPlan() {
+    if (!flow || !view || view.busy || !goal.trim()) return;
+    setNotice("");
+    track(flow.plan(goal, modelProfileId === "default" ? undefined : modelProfileId).then(() => {
+      if (flow.view().phase !== "idle") setGoal("");
+    }));
+  }
+
+  function beginRun() {
+    if (!flow || !view || view.busy || !sources.length) return;
+    setNotice("");
+    track(flow.run(sources));
+  }
+
+  // ponytail: settle() waits for the aborted stream's task re-read so a follow-up
+  // open() wins the race; a controller-level settle hook would be cleaner if more
+  // call sites appear.
+  async function settle() {
+    if (!flow) return;
+    flow.stop();
+    await flowPromise.current;
+  }
+
+  async function openTask(id?: string) {
+    if (!flow || !view || id === view.task?.id) return;
+    if (view.busy) {
+      setConfirm({ kind: "open", id });
+      return;
+    }
+    setNotice("");
+    setSources([]);
+    try {
+      await flow.open(id);
+    } catch {
+      setNotice("无法打开任务，请重试。");
+    }
+  }
+
+  async function confirmStop() {
+    if (!flow || !confirm) return;
+    const decision = confirm;
+    setConfirm(null);
+    await settle();
+    if (decision.kind === "open") await openTask(decision.id);
+    else {
+      disarm.current = true;
+      window.location.hash = decision.hash;
+    }
+  }
+
+  function restart() {
+    if (!view?.task) return;
+    setGoal(view.task.goal);
+    void openTask();
+  }
+
+  const actions: StageActions | undefined = flow && view ? {
+    goal, setGoal, sources, setSources, modelProfileId, setModelProfileId,
+    plan: beginPlan,
+    run: beginRun,
+    stop: () => flow.stop(),
+    abandon: () => void openTask(),
+    restart,
+    newTask: () => void openTask(),
+  } : undefined;
+
+  const history = preview ? <TaskHistoryList tasks={exampleTasks} activeId={exampleReview.id} onOpen={() => {}} />
+    : !view ? null
+    : !loaded && !loadFailed ? <p role="status">正在读取任务…</p>
+    : loadFailed ? (
+      <p role="alert">无法读取任务列表。
+        <Button variant="outline" size="sm" onClick={() => { setLoadFailed(false); void loadTasks(); }}>重试</Button>
+      </p>
+    ) : <TaskHistoryList tasks={view.tasks} activeId={view.task?.id} onOpen={(id) => void openTask(id)} />;
+
+  return (
+    <div className="relative min-h-[calc(100dvh_-_96px)] rounded-2xl border bg-background">
+      <details className="chat-history"><summary><History className="size-4" aria-hidden="true" />历史任务</summary>
+        <section className="space-y-3" aria-label="任务列表">
+          <div className="pane-heading">
+            <h2 className="pane-title">任务</h2>
+            <Button variant="outline" size="sm" disabled={!actions || busy} onClick={() => void openTask()}>
+              <Plus aria-hidden="true" />新建任务
+            </Button>
+          </div>
+          {history}
+        </section>
+      </details>
+      <div className="mx-auto w-full max-w-4xl space-y-4 p-5 sm:p-6">
+        {actions && view ? <Stage view={view} preview={false} modelSettings={modelSettings} actions={actions} />
+          : <Stage view={{ tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false }} preview />}
+        {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
+      </div>
+      {confirm && (
+        <Dialog open onOpenChange={(open) => { if (!open) setConfirm(null); }}>
+          <DialogContent showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>停止当前任务？</DialogTitle>
+              <DialogDescription>
+                {view?.phase === "planning" ? "计划生成将停止，需要重新发起。" : "执行将停止，已完成的步骤会保留，可重新发起。"}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirm(null)}>继续</Button>
+              <Button onClick={() => void confirmStop()}>
+                {confirm.kind === "open" ? "停止并切换" : "停止并离开"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
