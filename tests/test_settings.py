@@ -224,3 +224,55 @@ def test_chat_model_keys_are_isolated_for_add_edit_and_probe(config, monkeypatch
         assert client.post(f"/api/settings/model/test?profile_id={profile_id}", headers=ORIGIN, json=fields()).status_code == 200
         assert client.post("/api/settings/model/test", headers=ORIGIN, json=fields()).status_code == 200
     assert seen == ["alternate-secret", KEY]
+
+
+def test_model_discovery_uses_base_url_and_scoped_key_without_model_name(config, monkeypatch):
+    import httpx
+    import openai
+    import server.settings as module
+
+    def provider(request):
+        assert request.method == "GET"
+        assert str(request.url) == f"{BASE}/models"
+        assert request.headers["Authorization"] == f"Bearer {KEY}"
+        return httpx.Response(200, json={"data": [
+            {"id": name, "created": 0, "object": "model", "owned_by": "test"}
+            for name in ["beta", "alpha", "beta"]
+        ]})
+
+    factory = openai.AsyncOpenAI
+
+    def client(**kwargs):
+        kwargs["http_client"] = httpx.AsyncClient(transport=httpx.MockTransport(provider), follow_redirects=False)
+        return factory(**kwargs)
+
+    monkeypatch.setattr(module, "AsyncOpenAI", client)
+    with client_for(config) as client:
+        endpoint = "/api/settings/model/list"
+        response = client.post(endpoint, headers=ORIGIN, json={"base_url": BASE})
+        assert response.status_code == 200
+        assert response.json() == {"items": ["alpha", "beta"]}
+        assert response.headers["cache-control"] == "no-store"
+        assert client.post(endpoint, headers=ORIGIN, json={"base_url": "https://other.example/v1"}).status_code == 422
+        assert client.post(endpoint + "?profile_id=new", headers=ORIGIN, json={"base_url": BASE}).status_code == 422
+        assert not (config.data_dir / "model-settings.json").exists()
+
+
+def test_unsupported_model_discovery_returns_safe_error(config, monkeypatch):
+    import httpx
+    import openai
+    import server.settings as module
+
+    factory = openai.AsyncOpenAI
+
+    def client(**kwargs):
+        transport = httpx.MockTransport(lambda request: httpx.Response(404, json={"error": {"message": KEY}}))
+        kwargs["http_client"] = httpx.AsyncClient(transport=transport)
+        return factory(**kwargs)
+
+    monkeypatch.setattr(module, "AsyncOpenAI", client)
+    with client_for(config) as client:
+        response = client.post("/api/settings/model/list", headers=ORIGIN, json={"base_url": BASE})
+        assert response.status_code == 404
+        assert KEY not in response.text
+        assert "手动填写" in response.json()["error"]["message"]

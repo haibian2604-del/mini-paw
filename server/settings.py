@@ -28,10 +28,9 @@ def origin(url: str):
     return parsed.scheme.lower(), parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)
 
 
-class ModelInput(BaseModel):
+class ModelEndpoint(BaseModel):
     model_config = ConfigDict(extra="forbid")
     base_url: str = Field(min_length=1, max_length=2000)
-    model_id: str = Field(min_length=1, max_length=200)
     api_key: str = Field(default="", max_length=4096, repr=False)
 
     @field_validator("base_url")
@@ -56,7 +55,7 @@ class ModelInput(BaseModel):
             raise ValueError("HTTPS required")
         return value.rstrip("/")
 
-    @field_validator("model_id", "api_key")
+    @field_validator("api_key")
     @classmethod
     def valid_text(cls, value: str):
         value = value.strip()
@@ -64,15 +63,29 @@ class ModelInput(BaseModel):
             raise ValueError("Invalid control character")
         return value
 
-    def resolve(self, current: Settings) -> Settings:
-        if not self.model_id or not (self.api_key or current.model_api_key):
-            raise HTTPException(422, "请填写模型名称和 API Key。")
+    def resolve_endpoint(self, current: Settings) -> Settings:
+        if not (self.api_key or current.model_api_key):
+            raise HTTPException(422, "请填写此服务的 API Key。")
         if not self.api_key and (not current.model_base_url or origin(self.base_url) != origin(current.model_base_url)):
             raise HTTPException(422, "更换模型服务地址后，请重新输入该服务的 API Key。")
         return current.model_copy(update={
-            "model_base_url": self.base_url, "model_id": self.model_id,
+            "model_base_url": self.base_url,
             "model_api_key": self.api_key or current.model_api_key,
         })
+
+
+class ModelInput(ModelEndpoint):
+    model_id: str = Field(min_length=1, max_length=200)
+
+    @field_validator("model_id")
+    @classmethod
+    def valid_model_id(cls, value: str):
+        return cls.valid_text(value)
+
+    def resolve(self, current: Settings) -> Settings:
+        if not self.model_id:
+            raise HTTPException(422, "请填写模型名称。")
+        return self.resolve_endpoint(current).model_copy(update={"model_id": self.model_id})
 
 
 def settings_path(settings: Settings) -> Path:
@@ -208,12 +221,47 @@ async def update_model(data: ModelInput, request: Request):
     return public_settings(candidate)
 
 
-async def probe_model(settings: Settings):
-    async with AsyncOpenAI(
+def model_client(settings: Settings) -> AsyncOpenAI:
+    return AsyncOpenAI(
         base_url=settings.model_base_url, api_key=settings.model_api_key,
-        max_retries=0, timeout=15,
-        http_client=DefaultAsyncHttpxClient(follow_redirects=False, timeout=15),
-    ) as client:
+        max_retries=0, timeout=PROBE_TIMEOUT,
+        http_client=DefaultAsyncHttpxClient(follow_redirects=False, timeout=PROBE_TIMEOUT),
+    )
+
+
+def editing_model(request: Request, profile_id: str | None) -> Settings:
+    if profile_id == "new":
+        return request.app.state.settings.model_copy(update={"model_api_key": None})
+    return resolve_chat_model(request, profile_id)
+
+
+@router.post("/model/list")
+async def discover_models(data: ModelEndpoint, request: Request, profile_id: str | None = None):
+    candidate = data.resolve_endpoint(editing_model(request, profile_id))
+    try:
+        async with asyncio.timeout(PROBE_TIMEOUT), model_client(candidate) as client:
+            page = await client.models.list()
+            if not isinstance(page.data, list):
+                raise ValueError("Invalid models response")
+            ids = {model.id for model in page.data
+                   if isinstance(model.id, str) and 0 < len(model.id) <= 200}
+    except (APITimeoutError, TimeoutError):
+        raise HTTPException(504, "获取模型列表超时，请重试。") from None
+    except APIStatusError as failure:
+        if failure.status_code in (401, 403):
+            raise HTTPException(401, "获取模型列表认证失败，请检查 API Key 和访问权限。") from None
+        if failure.status_code == 404 or failure.status_code == 405:
+            raise HTTPException(404, "此地址未提供模型列表，请手动填写模型名称。") from None
+        if failure.status_code == 429:
+            raise HTTPException(429, "模型服务限流，请稍后重试。") from None
+        raise HTTPException(502, "获取模型列表失败，请检查 API 地址或手动填写模型名称。") from None
+    except (APIError, ValueError, TypeError, AttributeError):
+        raise HTTPException(502, "无法读取模型列表，请检查 API 地址或手动填写模型名称。") from None
+    return {"items": sorted(ids, key=str.casefold)}
+
+
+async def probe_model(settings: Settings):
+    async with model_client(settings) as client:
         result = await client.chat.completions.create(
             model=settings.model_id, max_tokens=32,
             messages=[{"role": "user", "content": "Reply with OK."}],
@@ -224,11 +272,7 @@ async def probe_model(settings: Settings):
 
 @router.post("/model/test")
 async def test_model(data: ModelInput, request: Request, profile_id: str | None = None):
-    if profile_id == "new":
-        current = request.app.state.settings.model_copy(update={"model_api_key": None})
-    else:
-        current = resolve_chat_model(request, profile_id)
-    candidate = data.resolve(current)
+    candidate = data.resolve(editing_model(request, profile_id))
     try:
         async with asyncio.timeout(PROBE_TIMEOUT):
             await probe_model(candidate)

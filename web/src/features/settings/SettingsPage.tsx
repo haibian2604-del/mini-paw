@@ -29,7 +29,8 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
   const [profileId, setProfileId] = useState("default");
   const model = profileId === "default" ? defaultModel : models.find(({ id }) => id === profileId) ?? emptyModel;
   const [draft, setDraft] = useState(() => modelDraft(initial));
-  const [busy, setBusy] = useState<"save" | "test" | null>(null);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [busy, setBusy] = useState<"save" | "test" | "list" | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
   const [tested, setTested] = useState(false);
   const controller = useRef<AbortController | null>(null);
@@ -38,27 +39,44 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
 
   function edit(field: keyof typeof draft, value: string) {
     setDraft((previous) => ({ ...previous, [field]: value }));
+    if (field !== "model_id") setAvailableModels([]);
     setNotice(undefined);
     setTested(false);
   }
 
   function selectProfile(id: string) {
     setProfileId(id);
+    setAvailableModels([]);
     setDraft(modelDraft(id === "default" ? defaultModel : models.find((model) => model.id === id) ?? emptyModel));
     setNotice(undefined);
     setTested(false);
   }
 
-  async function run(action: "save" | "test") {
-    if (preview || busy || !form.current?.reportValidity()) return;
+  async function run(action: "save" | "test" | "list") {
+    if (preview || busy || !form.current) return;
+    if (action === "list") {
+      const base = form.current.elements.namedItem("base_url") as HTMLInputElement;
+      const key = form.current.elements.namedItem("api_key") as HTMLInputElement;
+      if (!base.reportValidity() || !key.reportValidity()) return;
+    } else if (!form.current.reportValidity()) return;
     const request = new AbortController();
     controller.current = request;
     setBusy(action);
     setNotice(undefined);
     try {
-      if (action === "test") {
+      const query = profileId === "default" ? "" : `?profile_id=${encodeURIComponent(profileId)}`;
+      if (action === "list") {
+        const { base_url, api_key } = draft;
+        setAvailableModels([]);
+        const result = await api<{ items: string[] }>(`/api/settings/model/list${query}`, "POST", { base_url, api_key }, request.signal);
+        if (request.signal.aborted) return;
+        setAvailableModels(result.items);
+        setNotice({
+          ok: result.items.length > 0,
+          text: result.items.length > 0 ? `已获取 ${result.items.length} 个模型，请在列表中选择。` : "服务未返回模型，请手动填写模型名称。",
+        });
+      } else if (action === "test") {
         setTested(false);
-        const query = profileId === "default" ? "" : `?profile_id=${encodeURIComponent(profileId)}`;
         const result = await api<{ message: string }>(`/api/settings/model/test${query}`, "POST", draft, request.signal);
         if (request.signal.aborted) return;
         setTested(true);
@@ -116,13 +134,29 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
             <Input type="url" name="base_url" value={draft.base_url} onChange={(event) => edit("base_url", event.target.value)} required maxLength={2000} placeholder="https://api.example.com/v1" aria-describedby="model-url-help" />
           </label>
           <p id="model-url-help" className="text-xs text-muted-foreground">填写基础地址，无需附加 /chat/completions。云服务使用 HTTPS，本机回环地址支持 HTTP。</p>
-          <label className="grid gap-1.5 text-sm font-medium">模型名称
-            <Input name="model_id" value={draft.model_id} onChange={(event) => edit("model_id", event.target.value)} required maxLength={200} placeholder="服务商提供的模型标识" />
-          </label>
           <label className="grid gap-1.5 text-sm font-medium">API Key
             <Input type="password" name="api_key" value={draft.api_key} onChange={(event) => edit("api_key", event.target.value)} required={!model.key_configured} maxLength={4096} autoComplete="off" spellCheck={false} placeholder={model.key_configured ? "留空保留已配置的密钥" : "输入此服务的 API Key"} aria-describedby="model-key-help" />
           </label>
           <p id="model-key-help" className="text-xs text-muted-foreground">已保存的密钥不会回显。更换服务域名、协议或端口时，请重新输入对应密钥。</p>
+          <div className="grid min-w-0 gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="settings-model-id" className="text-sm font-medium">模型名称</label>
+              <Button type="button" size="sm" variant="outline" onClick={() => void run("list")}>
+                <RefreshCw aria-hidden="true" />{busy === "list" ? "获取中…" : "获取模型列表"}
+              </Button>
+            </div>
+            {availableModels.length > 0 && (
+              <ChoiceSelect aria-label="从列表选择模型"
+                value={availableModels.includes(draft.model_id) ? draft.model_id : ""}
+                onValueChange={(value) => edit("model_id", value)} disabled={busy !== null}
+                items={[
+                  { value: "", label: "从服务商返回的列表选择", disabled: true },
+                  ...availableModels.map((id) => ({ value: id, label: id })),
+                ]} />
+            )}
+            <Input id="settings-model-id" name="model_id" value={draft.model_id} onChange={(event) => edit("model_id", event.target.value)}
+              required maxLength={200} placeholder="选择或手动填写模型标识" />
+          </div>
           <div className="flex flex-wrap gap-2 pt-1">
             <Button type="submit"><Save aria-hidden="true" />{busy === "save" ? "保存中…" : "保存配置"}</Button>
             <Button type="button" variant="outline" onClick={() => void run("test")}>
