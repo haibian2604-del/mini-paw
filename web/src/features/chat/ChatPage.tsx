@@ -52,11 +52,11 @@ export function ChatMessageList({ turns, onRetry }: {
 }) {
   if (!turns.length) return <p className="text-muted-foreground">还没有消息，发送第一条问题。</p>;
   return (
-    <ol className="space-y-5">
+    <ol className="w-full space-y-5">
       {turns.map((turn) => (
         <li key={turn.id} className="space-y-2">
-          <p className="ml-auto w-fit max-w-[85%] rounded-lg bg-accent px-3 py-2 whitespace-pre-wrap wrap-anywhere">{turn.user_text}</p>
-          <div className="space-y-1">
+          <p className="ml-auto w-fit max-w-[min(85%,40rem)] rounded-lg bg-accent px-3 py-2 whitespace-pre-wrap wrap-anywhere">{turn.user_text}</p>
+          <div className="chat-reply space-y-1">
             <span className="work-tag">{statusLabels[turn.status]}</span>
             {turn.status === "completed" && turn.assistant_text && <SafeMarkdown text={turn.assistant_text} />}
             {turn.status === "failed" && (
@@ -328,7 +328,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
 
             </div>
           ) : <ChatMessageList turns={view.detail?.turns ?? []} onRetry={retryTurn} />}
-          {view.output && <SafeMarkdown text={view.output} />}
+          {view.output && <div className="chat-reply"><SafeMarkdown text={view.output} /></div>}
           {view.running && (
             <div className="space-y-2">
               <p role="status" className="text-sm text-muted-foreground">正在生成…</p>

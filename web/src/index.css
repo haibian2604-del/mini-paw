@@ -236,7 +236,7 @@
 .chat-messages { flex: 1; min-width: 0; padding: 20px 32px 32px; }
 .chat-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding-right: 110px; }
 .chat-toolbar h2 { margin-right: auto; }
-.chat-messages > ol, .chat-messages > .brief-markdown { max-width: 860px; margin-inline: auto; }
+.chat-reply { width: 100%; max-width: 48rem; overflow-wrap: anywhere; }
 .chat-welcome { min-height: 42dvh; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 40px 12px; gap: 18px; }
 .chat-welcome img { border-radius: 20px; }
 .chat-welcome h2 { font-size: clamp(20px, 2vw, 28px); font-weight: 600; letter-spacing: -.03em; }
