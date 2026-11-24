@@ -1,7 +1,11 @@
-"""AIHOT 日报上游客户端：请求、校验、清洗。"""
+"""AIHOT 日报上游客户端：请求、校验、清洗、缓存与按需同步。"""
 
+import asyncio
+import datetime
 import time
+from collections import namedtuple
 from collections.abc import Callable
+from email.utils import parsedate_to_datetime
 from typing import Literal
 from urllib.parse import urlparse
 
@@ -10,6 +14,8 @@ import httpx
 UPSTREAM_BASE = "https://aihot.news"
 TIMEOUT = 10.0
 MAX_BODY = 1_048_576
+CACHE_CAPACITY = 32
+DEFAULT_COOLDOWN = 60
 
 Code = Literal["daily_unavailable", "daily_invalid", "daily_not_found", "daily_rate_limited"]
 
@@ -84,37 +90,135 @@ def _validate_archive(payload: dict) -> dict:
     return _sanitize(payload)
 
 
+_Entry = namedtuple("_Entry", "etag payload fetched_at fresh_until")
+
+
+def _cache_control(header: str) -> tuple[bool, float]:
+    """解析为 (no_store, max_age)；max-age 优先于 s-maxage，均缺省 0。
+
+    must-revalidate 无需单独解析：本实现过期条目一律重检，绝不回陈旧正文。
+    """
+    no_store = False
+    max_age = None
+    s_maxage = None
+    for part in header.lower().split(","):
+        name, _, value = part.strip().partition("=")
+        if name == "no-store":
+            no_store = True
+        elif name == "max-age" and value.strip().isdigit():
+            max_age = int(value)
+        elif name == "s-maxage" and value.strip().isdigit():
+            s_maxage = int(value)
+    return no_store, float(max_age if max_age is not None else (s_maxage or 0))
+
+
+def _retry_deadline(value: str, now: float) -> float:
+    """Retry-After：秒数或 GMT HTTP 日期，无效值按 DEFAULT_COOLDOWN。"""
+    if value.isdigit():
+        return now + int(value)
+    try:
+        return parsedate_to_datetime(value).timestamp()
+    except (TypeError, ValueError):
+        return now + DEFAULT_COOLDOWN
+
+
+def _next_publish(date: str) -> float:
+    """该期次日出刊时刻：上海 08:05 = UTC 00:05（固定偏移 +8，无夏令时）。"""
+    try:
+        day = datetime.date.fromisoformat(date) + datetime.timedelta(days=1)
+    except ValueError:
+        return 0.0  # 记账日期损坏：视为已到点，让 latest 走上游自愈
+    return datetime.datetime(day.year, day.month, day.day, 0, 5,
+                             tzinfo=datetime.timezone.utc).timestamp()
+
+
 class DailyClient:
     def __init__(self, transport: httpx.AsyncBaseTransport | None = None,
                  clock: Callable[[], float] = time.time):
         self._transport = transport
         self._clock = clock
+        self._cache: dict[str, _Entry] = {}
+        self._cooldown: dict[str, float] = {}
+        self._inflight: dict[str, asyncio.Task] = {}
+        self._last_issue_date: str | None = None
 
     async def latest(self) -> dict:
-        return _validate_daily(await self._fetch(f"{UPSTREAM_BASE}/api/v1/dailies/latest"))
+        if self._last_issue_date is not None and self._clock() < _next_publish(self._last_issue_date):
+            return await self.issue(self._last_issue_date)  # 未到下期出刊：复查已知这一期
+        payload = _validate_daily(await self._resource(f"{UPSTREAM_BASE}/api/v1/dailies/latest"))
+        self._remember(payload)
+        return payload
 
     async def archive(self) -> dict:
-        return _validate_archive(await self._fetch(f"{UPSTREAM_BASE}/api/v1/dailies", {"limit": 30}))
+        return _validate_archive(await self._resource(f"{UPSTREAM_BASE}/api/v1/dailies", {"limit": 30}))
 
     async def issue(self, date: str) -> dict:
-        return _validate_daily(await self._fetch(f"{UPSTREAM_BASE}/api/v1/dailies/{date}"))
+        payload = _validate_daily(await self._resource(f"{UPSTREAM_BASE}/api/v1/dailies/{date}"))
+        self._remember(payload)
+        return payload
 
-    async def _fetch(self, url: str, params: dict[str, object] | None = None) -> dict:
+    def _remember(self, payload: dict) -> None:
+        date = payload.get("report", {}).get("date")
+        if isinstance(date, str):
+            self._last_issue_date = max(self._last_issue_date or "", date)  # ISO 日期可按字典序取 max
+
+    def _store(self, key: str, entry: _Entry) -> None:
+        self._cache[key] = entry
+        while len(self._cache) > CACHE_CAPACITY:
+            del self._cache[min(self._cache, key=lambda k: self._cache[k].fetched_at)]
+
+    async def _resource(self, url: str, params: dict[str, object] | None = None) -> dict:
+        key = str(httpx.URL(url, params=params))
+        now = self._clock()
+        remaining = self._cooldown.get(key, 0.0) - now
+        if remaining > 0:
+            raise DailyUnavailable("daily_rate_limited", "上游限流", max(1, int(remaining)))
+        entry = self._cache.get(key)
+        if entry is not None and now < entry.fresh_until:
+            return entry.payload
+        task = self._inflight.get(key)
+        if task is None:
+            task = asyncio.create_task(self._revalidate(key, url, params, entry))
+            self._inflight[key] = task
+            try:
+                return await task
+            finally:
+                self._inflight.pop(key, None)
+        return await task
+
+    async def _revalidate(self, key: str, url: str, params: dict[str, object] | None,
+                          entry: _Entry | None) -> dict:
+        headers = {"Accept": "application/json", "Accept-Encoding": "gzip"}
+        if entry is not None and entry.etag:
+            headers["If-None-Match"] = entry.etag
         try:
             async with httpx.AsyncClient(timeout=TIMEOUT, follow_redirects=False,
                                          transport=self._transport) as client:
-                response = await client.get(url, params=params, headers={
-                    "Accept": "application/json",
-                    "Accept-Encoding": "gzip",
-                })
+                response = await client.get(url, params=params, headers=headers)
         except httpx.HTTPError as exc:
             raise DailyUnavailable("daily_unavailable", f"上游连接失败: {exc}") from exc
+        if response.status_code == 304:
+            if entry is None:
+                raise DailyUnavailable("daily_invalid", "上游 304 无对应缓存")
+            now = self._clock()
+            _, max_age = _cache_control(response.headers.get("Cache-Control", ""))
+            self._store(key, _Entry(entry.etag, entry.payload, now, now + max_age))
+            return entry.payload
+        payload = self._process(key, response)
+        no_store, max_age = _cache_control(response.headers.get("Cache-Control", ""))
+        if not no_store:
+            now = self._clock()
+            self._store(key, _Entry(response.headers.get("ETag") or None, payload, now, now + max_age))
+        return payload
+
+    def _process(self, key: str, response: httpx.Response) -> dict:
         if response.status_code == 404:
             raise DailyUnavailable("daily_not_found", "上游没有该日报")
         if response.status_code in (429, 503):
-            retry_after = response.headers.get("Retry-After", "")
-            retry = int(retry_after) if retry_after.isdigit() else None
-            raise DailyUnavailable("daily_rate_limited", "上游限流", retry)
+            now = self._clock()
+            deadline = _retry_deadline(response.headers.get("Retry-After", ""), now)
+            self._cooldown[key] = deadline
+            raise DailyUnavailable("daily_rate_limited", "上游限流", max(1, int(deadline - now)))
         if response.status_code != 200:
             raise DailyUnavailable("daily_invalid", f"上游状态码异常: {response.status_code}")
         if len(response.content) > MAX_BODY:
