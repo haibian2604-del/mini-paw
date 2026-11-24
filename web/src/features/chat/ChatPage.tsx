@@ -253,16 +253,15 @@ export function ChatPage({ preview }: { preview: boolean }) {
             </p>
             <ChatMessageList turns={exampleTurns} />
           </section>
-          <section className="chat-composer space-y-3" aria-label="发送消息">
-            <label className="grid gap-2 font-medium">
-              问题
-              <Textarea disabled placeholder="预览页面中不可发送" />
-            </label>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="work-tag">已确认片段 0 / 4</span>
-              <Button disabled>发送</Button>
+          <section className="chat-composer space-y-1.5" aria-label="发送消息">
+            <Textarea aria-label="问题" rows={1} disabled placeholder="预览页面中不可发送" />
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+              <details className="chat-sources min-w-0 flex-1">
+                <summary><Paperclip className="size-4 shrink-0" aria-hidden="true" />选择本轮资料</summary>
+                <SourcePicker examples={exampleDocuments} onConfirm={() => {}} />
+              </details>
+              <Button size="sm" disabled>发送</Button>
             </div>
-            <details className="chat-sources"><summary><Paperclip className="size-4" aria-hidden="true" />选择本轮资料</summary><SourcePicker examples={exampleDocuments} onConfirm={() => {}} /></details>
           </section>
         </div>
       </div>
@@ -339,14 +338,14 @@ export function ChatPage({ preview }: { preview: boolean }) {
             </div>
           )}
         </section>
-        <section className="chat-composer space-y-3" aria-label="发送消息">
-          <form className="space-y-3" onSubmit={(event) => {
+        <section className="chat-composer space-y-1.5" aria-label="发送消息">
+          <form id="chat-send-form" onSubmit={(event) => {
             event.preventDefault();
             beginSend();
           }}>
-            <label className="grid gap-2 font-medium">
+            <label className="block">
               <span className="sr-only">问题</span>
-              <Textarea id="chat-question"
+              <Textarea id="chat-question" rows={1}
                 value={view.draft}
                 maxLength={4000}
                 disabled={view.running}
@@ -361,18 +360,21 @@ export function ChatPage({ preview }: { preview: boolean }) {
                 }}
               />
             </label>
-            {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-            <p role="status" className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">
-              会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮。
-            </p>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="work-tag" aria-label={`已确认 ${view.sources.length} 份片段，最多 4 份`}>
-                已确认片段 {view.sources.length} / 4
-              </span>
-              <div className="flex items-center gap-3"><span className="text-xs text-muted-foreground">{Array.from(view.draft).length} / 4,000</span><Button type="submit" disabled={view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button></div>
-            </div>
           </form>
-          <details className="chat-sources"><summary><Paperclip className="size-4" aria-hidden="true" />选择本轮资料 · 已确认 {view.sources.length} / 4</summary><SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={confirmSources} /></details>
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+            <details className="chat-sources min-w-0 flex-1">
+              <summary><Paperclip className="size-4 shrink-0" aria-hidden="true" />选择本轮资料 · {view.sources.length}/4 已确认</summary>
+              <SourcePicker onConfirm={confirmSources} />
+            </details>
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <span className="text-xs text-muted-foreground">{Array.from(view.draft).length} / 4,000</span>
+              <Button type="submit" form="chat-send-form" size="sm" disabled={view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button>
+            </div>
+          </div>
+          {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
+          <p className="text-xs text-muted-foreground">
+            会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮。
+          </p>
         </section>
       </div>
       {confirm && (
