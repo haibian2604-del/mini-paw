@@ -84,8 +84,8 @@ def _validate_daily(payload: dict) -> dict:
         _require(flash, ("title", "source", "links", "publishedAt"))
         if not isinstance(flash["source"], dict) or "name" not in flash["source"]:
             raise DailyUnavailable("daily_invalid", "上游日报快讯缺少 source.name")
-        if not isinstance(flash["links"], dict):
-            raise DailyUnavailable("daily_invalid", "上游日报快讯缺少 links")
+        if not isinstance(flash["links"], dict) or "original" not in flash["links"]:
+            raise DailyUnavailable("daily_invalid", "上游日报快讯缺少 links.original")
     return _sanitize(payload)
 
 

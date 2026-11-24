@@ -141,7 +141,7 @@ def test_empty_day_report_is_valid(settings):
 
 
 @pytest.mark.parametrize("case", [
-    "schema_version", "no_report", "no_links", "flash_no_published_at", "bad_json", "too_large", "redirect", "server_error",
+    "schema_version", "no_report", "no_links", "flash_no_published_at", "flash_no_original", "bad_json", "too_large", "redirect", "server_error",
 ])
 def test_contract_violations_map_502(settings, case):
     calls = []
@@ -160,6 +160,9 @@ def test_contract_violations_map_502(settings, case):
             return httpx.Response(200, json=payload)
         if case == "flash_no_published_at":
             del payload["report"]["flashes"][0]["publishedAt"]
+            return httpx.Response(200, json=payload)
+        if case == "flash_no_original":
+            payload["report"]["flashes"][0]["links"] = {}
             return httpx.Response(200, json=payload)
         if case == "bad_json":
             return httpx.Response(200, content=b"<html>not json</html>",
