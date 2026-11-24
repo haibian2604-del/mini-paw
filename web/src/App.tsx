@@ -97,10 +97,27 @@ function Home({ briefs, preview }: { briefs: Brief[]; preview: boolean }) {
   );
 }
 
+const CAREER_NAV_KEY = "mini-paw:show-career-navigation";
+
 export default function App() {
   const preview = new URLSearchParams(location.search).get("preview") === "1";
   const path = useSyncExternalStore(subscribeRoute, currentRoute);
   const current = getPage(path);
+  const [showCareerNav, setShowCareerNav] = useState(() => {
+    try {
+      return localStorage.getItem(CAREER_NAV_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  });
+
+  function changeCareerNav(visible: boolean) {
+    setShowCareerNav(visible);
+    try {
+      localStorage.setItem(CAREER_NAV_KEY, String(visible));
+    } catch { /* Storage may be unavailable in this browser. */ }
+  }
+
   const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
   const history = useBriefHistory(path, preview);
   const { briefs, brief } = history;
@@ -123,7 +140,8 @@ export default function App() {
         <a href="#/" className="work-brand"><img src="/logo.svg" width="34" height="34" alt="" />mini-paw</a>
         <nav aria-label="工作台导航">
           {navigation.map(({ name, pages }) => {
-            const links = pages;
+            const links = showCareerNav ? pages : pages.filter(({ path }) => path !== "/jobs" && path !== "/jobs/resumes");
+            if (!links.length) return null;
             return (
               <div className="work-group" role="group" aria-label={name} key={name}>
                 <div className="work-label">{name}</div>
@@ -213,7 +231,7 @@ export default function App() {
               <a className="work-link" href="#/briefs">返回历史</a>
             </div>
           )}
-          {path === "/settings" && <SettingsPage preview={preview} />}
+          {path === "/settings" && <SettingsPage preview={preview} showCareerNav={showCareerNav} onCareerNavChange={changeCareerNav} />}
           {current && !current.ready && <div className="work-pane">
             <h2 className="pane-title mb-3">{current.name}</h2>
             <p className="text-muted-foreground">{current.description}</p>

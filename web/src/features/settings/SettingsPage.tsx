@@ -3,6 +3,7 @@ import { Check, Database, FolderOpen, KeyRound, RefreshCw, Save, ShieldCheck, Un
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { api, useLoad } from "@/features/careers/api";
 
 type Settings = {
@@ -136,6 +137,25 @@ function RuntimeSettings() {
   </>;
 }
 
-export function SettingsPage({ preview = false }: { preview?: boolean }) {
-  return preview ? <SettingsContent data={example} preview /> : <RuntimeSettings />;
+export function SettingsPage({ preview = false, showCareerNav = true, onCareerNavChange }: {
+  preview?: boolean;
+  showCareerNav?: boolean;
+  onCareerNavChange?: (visible: boolean) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <section className="work-pane space-y-3" aria-labelledby="navigation-settings-title">
+        <h2 id="navigation-settings-title" className="pane-title">侧栏显示</h2>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <label id="career-nav-label" htmlFor="career-nav-switch" className="font-medium">显示求职入口</label>
+            <p id="career-nav-help" className="text-sm text-muted-foreground">控制侧栏中的「求职管理」和「简历版本」，偏好保存在当前浏览器。</p>
+          </div>
+          <Switch id="career-nav-switch" checked={showCareerNav} disabled={preview}
+            onCheckedChange={onCareerNavChange} aria-labelledby="career-nav-label" aria-describedby="career-nav-help" />
+        </div>
+      </section>
+      {preview ? <SettingsContent data={example} preview /> : <RuntimeSettings />}
+    </div>
+  );
 }
