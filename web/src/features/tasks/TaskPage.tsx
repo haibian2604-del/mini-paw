@@ -1,6 +1,6 @@
 import { History, Play, Plus, Square } from "lucide-react";
 import Markdown from "react-markdown";
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ChoiceSelect } from "@/components/ui/choice-select";
@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLoad } from "@/features/careers/api";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { ModelSettings } from "@/features/settings/SettingsPage";
+import { AssistantHeader } from "@/features/workspace/assistantTabs";
 import { exampleDocuments, exampleTasks } from "@/features/workspace/examples";
 import * as api from "./api";
 import type { Task, TaskStep } from "./api";
@@ -108,7 +109,6 @@ type StageActions = {
   stop: () => void;
   abandon: () => void;
   restart: () => void;
-  newTask: () => void;
   refresh: () => void;
 };
 
@@ -116,12 +116,11 @@ const headings: Record<TaskView["phase"], string> = {
   idle: "新建任务", planning: "正在生成计划", ready: "审阅步骤", running: "正在执行", done: "任务结果",
 };
 
-function Stage({ view, preview, modelSettings, actions, history }: {
+function Stage({ view, preview, modelSettings, actions }: {
   view: TaskView;
   preview: boolean;
   modelSettings?: ModelSettings;
   actions?: StageActions;
-  history: ReactNode;
 }) {
   const { task, phase } = view;
   const disabled = !actions;
@@ -133,18 +132,6 @@ function Stage({ view, preview, modelSettings, actions, history }: {
   ] : [];
   return (
     <>
-      <div className="chat-toolbar">
-        <h2 className="pane-title">{task && phase === "idle" ? "未完成的任务" : headings[phase]}</h2>
-        {task && !view.busy && (
-          <Button variant="outline" size="sm" disabled={disabled} onClick={actions?.newTask}>
-            <Plus aria-hidden="true" />新建任务
-          </Button>
-        )}
-        <details className="chat-history">
-          <summary><History className="size-4" aria-hidden="true" />历史任务</summary>
-          <section className="space-y-3" aria-label="任务列表">{history}</section>
-        </details>
-      </div>
       {view.error && (
         <Alert variant="destructive"><AlertDescription>{view.error}</AlertDescription></Alert>
       )}
@@ -377,7 +364,6 @@ export function TaskPage({ preview }: { preview: boolean }) {
     stop: () => flow.stop(),
     abandon: () => void openTask(),
     restart,
-    newTask: () => void openTask(),
     refresh: () => {
       const id = view?.task?.id;
       if (id) track(flow.reload(id));
@@ -393,11 +379,28 @@ export function TaskPage({ preview }: { preview: boolean }) {
       </p>
     ) : <TaskHistoryList tasks={view.tasks} activeId={view.task?.id} onOpen={(id) => void openTask(id)} />;
 
+  const displayed: TaskView = view ?? {
+    tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false,
+  };
+  const title = displayed.task && displayed.phase === "idle" ? "未完成的任务" : headings[displayed.phase];
+
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-4">
-      {actions && view ? <Stage view={view} preview={false} modelSettings={modelSettings} actions={actions} history={history} />
-        : <Stage view={{ tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false }} preview history={history} />}
-      {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
+    <>
+      <AssistantHeader active="/task" title={title} preview={preview}>
+        {displayed.task && !displayed.busy && (
+          <Button variant="outline" size="sm" disabled={!actions} onClick={() => void openTask()}>
+            <Plus aria-hidden="true" />新建任务
+          </Button>
+        )}
+        <details className="chat-history">
+          <summary><History className="size-4" aria-hidden="true" />历史任务</summary>
+          <section className="space-y-3" aria-label="任务列表">{history}</section>
+        </details>
+      </AssistantHeader>
+      <div className="mx-auto w-full max-w-4xl space-y-4 px-3 py-5 sm:px-6">
+        <Stage view={displayed} preview={preview} modelSettings={modelSettings} actions={actions} />
+        {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
+      </div>
       {confirm && (
         <Dialog open onOpenChange={(open) => { if (!open) setConfirm(null); }}>
           <DialogContent showCloseButton={false}>
@@ -416,6 +419,6 @@ export function TaskPage({ preview }: { preview: boolean }) {
           </DialogContent>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }

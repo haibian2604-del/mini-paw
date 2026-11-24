@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLoad } from "@/features/careers/api";
 import { CHAT_HANDOFF_KEY } from "@/features/prompts/api";
 import { SourcePicker } from "@/features/documents/SourcePicker";
+import { AssistantHeader } from "@/features/workspace/assistantTabs";
 import { exampleChatSessions, exampleDocuments } from "@/features/workspace/examples";
 import * as api from "./api";
 import type { ChatSession, ChatSource, ChatTurn } from "./api";
@@ -305,13 +306,12 @@ export function ChatPage({ preview }: { preview: boolean }) {
     return (
       <div className="chat-layout">
         <div className="chat-stage">
-          <div className="chat-toolbar">
-            <h2 className="pane-title">{exampleChatSessions[0]?.title ?? "新对话"}</h2>
+          <AssistantHeader active="/chat" title={exampleChatSessions[0]?.title ?? "新对话"} preview>
             <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建会话</Button>
             <details className="chat-history"><summary><History className="size-4" aria-hidden="true" />历史会话</summary><section className="space-y-3" aria-label="会话列表">
               <ChatSessionList sessions={exampleChatSessions} activeId={exampleChatSessions[0]?.id} onOpen={() => {}} />
             </section></details>
-          </div>
+          </AssistantHeader>
           <section className="chat-messages space-y-4" aria-label="对话消息">
             <p role="status" className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">
               会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮。
@@ -333,8 +333,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
   return (
     <div className="chat-layout">
       <div className="chat-stage">
-        <div className="chat-toolbar">
-          <h2 className="pane-title">{view.detail?.title ?? "新对话"}</h2>
+        <AssistantHeader active="/chat" title={view.detail?.title ?? "新对话"} preview={false}>
           {modelSettings ? (
             <ChoiceSelect className="w-48" aria-label="聊天模型" value={modelProfileId}
               onValueChange={setModelProfileId} disabled={view.running}
@@ -369,7 +368,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
                 setDeleteTarget(session);
               }} />
           </section></details>
-        </div>
+        </AssistantHeader>
         <section className="chat-messages space-y-4" aria-label="对话消息">
           {view.statusMessage && <p role="status" className="text-sm text-muted-foreground">{view.statusMessage}</p>}
           {view.error && (

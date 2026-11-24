@@ -13,7 +13,7 @@ import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourceP
 import { exampleDocuments, type Brief } from "@/features/workspace/examples";
 import { TaskPage } from "@/features/tasks/TaskPage";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
-import { AssistantTabs, assistantBase, isAssistantPath } from "@/features/workspace/assistantTabs";
+import { assistantBase, isAssistantPath } from "@/features/workspace/assistantTabs";
 import { getPage, navigation } from "@/features/workspace/navigation";
 
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
@@ -166,11 +166,10 @@ export default function App() {
         <p className="work-local">本地工作区</p>
       </aside>
       <div className={path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
-        <header className="work-bar">
-          <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{assistant ? title : current?.name ?? title}</strong></span>
-          {assistant && <AssistantTabs active={assistant} />}
+        {!assistant && <header className="work-bar">
+          <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
-        </header>
+        </header>}
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
           <div className="work-intro">
             <div className="min-w-0">
