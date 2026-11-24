@@ -102,11 +102,12 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
     notify();
   }
 
-  async function send() {
+  async function send(modelProfileId?: string) {
     if (running || !draft.trim()) return;
     let sid = sessionId;
     const text = draft;
-    const request = { request_id: crypto.randomUUID(), text, sources };
+    const request: ChatStreamRequest = { request_id: crypto.randomUUID(), text, sources };
+    if (modelProfileId) request.model_profile_id = modelProfileId;
     running = true;
     pending = { id: request.request_id, text };
     output = "";

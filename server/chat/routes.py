@@ -8,6 +8,7 @@ from server.chat.repository import (
     create_session, create_turn, delete_session, finish_turn, get_session, get_turn_by_request, list_sessions, rename_session,
 )
 from server.chat.service import generate
+from server.settings import resolve_chat_model
 
 router = APIRouter(prefix="/api/chat")
 
@@ -75,6 +76,7 @@ async def remove_session(id: str, request: Request):
 class ChatRequest(BaseModel):
     request_id: str = Field(min_length=1, max_length=100)
     text: str = Field(min_length=1, max_length=4000)
+    model_profile_id: str | None = Field(default=None, min_length=1, max_length=64)
     sources: list[ConfirmedSource] = Field(default=[], max_length=4)
 
     @field_validator("text")
@@ -96,7 +98,7 @@ class ChatRequest(BaseModel):
 @router.post("/sessions/{id}/stream")
 async def stream(id: str, selection: ChatRequest, request: Request):
     state = request.app.state
-    settings = state.settings
+    settings = resolve_chat_model(request, selection.model_profile_id)
     session = get_session(state.db_path, id)
     if session is None:
         raise HTTPException(404, "找不到该会话")

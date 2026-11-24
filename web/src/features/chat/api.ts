@@ -22,7 +22,7 @@ export type ChatSession = {
 
 export type ChatSource = { source_id: string; name: string; text: string };
 
-export type ChatStreamRequest = { request_id: string; text: string; sources: ChatSource[] };
+export type ChatStreamRequest = { request_id: string; text: string; sources: ChatSource[]; model_profile_id?: string };
 
 export const CHAT_DRAFT_KEY = "mini-paw:chat-draft";
 

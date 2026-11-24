@@ -2,22 +2,33 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Database, FolderOpen, KeyRound, RefreshCw, Save, ShieldCheck, Unplug, Zap } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { api, useLoad } from "@/features/careers/api";
 
-type Settings = {
-  model: { base_url: string; model_id: string; key_configured: boolean };
-  workspace: { source_dir: string; data_dir: string };
-};
+type ModelConfig = { base_url: string; model_id: string; key_configured: boolean };
+export type SavedChatModel = ModelConfig & { id: string };
+export type ModelSettings = { model: ModelConfig; models: SavedChatModel[] };
+type Settings = ModelSettings & { workspace: { source_dir: string; data_dir: string } };
+
+const emptyModel = { base_url: "", model_id: "", key_configured: false };
 const example: Settings = {
   model: { base_url: "https://api.example.com/v1", model_id: "示例模型", key_configured: false },
+  models: [],
   workspace: { source_dir: "示例材料目录", data_dir: "示例应用数据目录" },
 };
 
-function ModelForm({ model: initial, preview }: { model: Settings["model"]; preview: boolean }) {
-  const [model, setModel] = useState(initial);
-  const [draft, setDraft] = useState({ base_url: initial.base_url, model_id: initial.model_id, api_key: "" });
+function modelDraft(model: ModelConfig) {
+  return { base_url: model.base_url, model_id: model.model_id, api_key: "" };
+}
+
+function ModelForm({ model: initial, models: initialModels, preview }: ModelSettings & { preview: boolean }) {
+  const [defaultModel, setDefaultModel] = useState(initial);
+  const [models, setModels] = useState(initialModels ?? []);
+  const [profileId, setProfileId] = useState("default");
+  const model = profileId === "default" ? defaultModel : models.find(({ id }) => id === profileId) ?? emptyModel;
+  const [draft, setDraft] = useState(() => modelDraft(initial));
   const [busy, setBusy] = useState<"save" | "test" | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
   const [tested, setTested] = useState(false);
@@ -31,6 +42,13 @@ function ModelForm({ model: initial, preview }: { model: Settings["model"]; prev
     setTested(false);
   }
 
+  function selectProfile(id: string) {
+    setProfileId(id);
+    setDraft(modelDraft(id === "default" ? defaultModel : models.find((model) => model.id === id) ?? emptyModel));
+    setNotice(undefined);
+    setTested(false);
+  }
+
   async function run(action: "save" | "test") {
     if (preview || busy || !form.current?.reportValidity()) return;
     const request = new AbortController();
@@ -40,16 +58,27 @@ function ModelForm({ model: initial, preview }: { model: Settings["model"]; prev
     try {
       if (action === "test") {
         setTested(false);
-        const result = await api<{ message: string }>("/api/settings/model/test", "POST", draft, request.signal);
+        const query = profileId === "default" ? "" : `?profile_id=${encodeURIComponent(profileId)}`;
+        const result = await api<{ message: string }>(`/api/settings/model/test${query}`, "POST", draft, request.signal);
         if (request.signal.aborted) return;
         setTested(true);
         setNotice({ ok: true, text: result.message });
       } else {
-        const result = await api<Settings>("/api/settings/model", "PUT", draft, request.signal);
-        if (request.signal.aborted) return;
-        setModel(result.model);
-        setDraft({ base_url: result.model.base_url, model_id: result.model.model_id, api_key: "" });
-        setNotice({ ok: true, text: "配置已保存，后续生成将使用此配置；正在进行的生成保持原配置。" });
+        if (profileId === "default") {
+          const result = await api<Settings>("/api/settings/model", "PUT", draft, request.signal);
+          if (request.signal.aborted) return;
+          setDefaultModel(result.model);
+          setDraft(modelDraft(result.model));
+        } else {
+          const creating = profileId === "new";
+          const url = creating ? "/api/settings/models" : `/api/settings/models/${encodeURIComponent(profileId)}`;
+          const saved = await api<SavedChatModel>(url, creating ? "POST" : "PUT", draft, request.signal);
+          if (request.signal.aborted) return;
+          setModels((previous) => creating ? [...previous, saved] : previous.map((item) => item.id === saved.id ? saved : item));
+          setProfileId(saved.id);
+          setDraft(modelDraft(saved));
+        }
+        setNotice({ ok: true, text: "配置已保存，可在 Chat 顶部选择模型。" });
       }
     } catch (error) {
       if (!request.signal.aborted) setNotice({ ok: false, text: error instanceof Error ? error.message : "操作失败，请重试。" });
@@ -69,7 +98,18 @@ function ModelForm({ model: initial, preview }: { model: Settings["model"]; prev
         <h2 className="pane-title flex items-center gap-2"><KeyRound className="size-5" aria-hidden="true" />云模型</h2>
         <span className="work-tag">{preview ? "示例配置" : model.key_configured ? "密钥已配置" : "待配置密钥"}</span>
       </div>
-      <p className="text-sm text-muted-foreground">简报与简历建议共用一个 OpenAI 兼容模型。保存后会在本机保留，服务重启后仍然生效。</p>
+      <p className="text-sm text-muted-foreground">简报与简历建议使用默认模型。其他已保存的 OpenAI 兼容模型可在 Chat 中选择。</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <ChoiceSelect aria-label="编辑的模型配置" className="w-full min-w-0 flex-1"
+          value={profileId} onValueChange={selectProfile} disabled={preview || busy !== null}
+          items={[
+            { value: "default", label: defaultModel.model_id ? `默认 · ${defaultModel.model_id}` : "默认模型" },
+            ...models.map(({ id, model_id, base_url }) => ({ value: id, label: `${model_id} · ${new URL(base_url).host}` })),
+            ...(profileId === "new" ? [{ value: "new", label: "新增模型" }] : []),
+          ]} />
+        <Button type="button" variant="outline" disabled={preview || busy !== null || profileId === "new"}
+          onClick={() => selectProfile("new")}>新增模型</Button>
+      </div>
       <form ref={form} onSubmit={save}>
         <fieldset className="min-w-0 space-y-4" disabled={preview || busy !== null}>
           <label className="grid min-w-0 gap-1.5 text-sm font-medium">API 基础地址
@@ -102,7 +142,7 @@ function SettingsContent({ data, preview }: { data: Settings; preview: boolean }
     <div className="space-y-4">
       {preview && <Alert><AlertDescription>当前为示例配置，保存与连接测试已停用。<a className="work-link ml-2" href="/#/settings">进入本机设置</a></AlertDescription></Alert>}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <ModelForm model={data.model} preview={preview} />
+        <ModelForm model={data.model} models={data.models} preview={preview} />
         <section className="work-pane min-w-0 space-y-5">
           <h2 className="pane-title flex items-center gap-2"><FolderOpen className="size-5" aria-hidden="true" />本地工作区</h2>
           <dl className="space-y-4 text-sm">

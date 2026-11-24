@@ -31,11 +31,12 @@ export async function api<T>(url: string, method = "GET", body?: unknown, signal
   return data;
 }
 
-export function useLoad<T>(url: string) {
-  const [state, setState] = useState<{ url: string; data?: T; error?: string }>({ url });
+export function useLoad<T>(url: string | undefined) {
+  const [state, setState] = useState<{ url?: string; data?: T; error?: string }>({ url });
   const [attempt, setAttempt] = useState(0);
   const refresh = useCallback(() => setAttempt((value) => value + 1), []);
   useEffect(() => {
+    if (!url) return;
     const controller = new AbortController();
     setState((previous) => ({ url, data: previous.url === url ? previous.data : undefined }));
     void api<T>(url, "GET", undefined, controller.signal).then(

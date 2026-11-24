@@ -5,19 +5,22 @@ import os
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 import httpx
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient, APIConnectionError, APIError, APIStatusError, APITimeoutError
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 from server.config import Settings
 
 router = APIRouter(prefix="/api/settings")
 PROBE_TIMEOUT = 15
 CONFIG_LIMIT = 16384
+CHAT_MODELS_LIMIT = 256 * 1024
+MAX_CHAT_MODELS = 16
 
 
 def origin(url: str):
@@ -64,7 +67,7 @@ class ModelInput(BaseModel):
     def resolve(self, current: Settings) -> Settings:
         if not self.model_id or not (self.api_key or current.model_api_key):
             raise HTTPException(422, "请填写模型名称和 API Key。")
-        if not self.api_key and current.model_base_url and origin(self.base_url) != origin(current.model_base_url):
+        if not self.api_key and (not current.model_base_url or origin(self.base_url) != origin(current.model_base_url)):
             raise HTTPException(422, "更换模型服务地址后，请重新输入该服务的 API Key。")
         return current.model_copy(update={
             "model_base_url": self.base_url, "model_id": self.model_id,
@@ -93,18 +96,89 @@ def load_settings(settings: Settings) -> Settings:
 
 def save_settings(settings: Settings):
     payload = {"base_url": settings.model_base_url, "model_id": settings.model_id, "api_key": settings.model_api_key}
+    write_settings(settings_path(settings), payload, CONFIG_LIMIT)
+
+
+def write_settings(path: Path, payload: dict, limit: int):
     serialized = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    if len(serialized) > CONFIG_LIMIT:
+    if len(serialized) > limit:
         raise HTTPException(422, "配置内容过长，请缩短地址、模型名称或密钥。")
-    descriptor, filename = tempfile.mkstemp(prefix=".model-settings-", dir=settings.data_dir)
+    descriptor, filename = tempfile.mkstemp(prefix=".model-settings-", dir=path.parent)
     try:
         with os.fdopen(descriptor, "wb") as output:
             output.write(serialized)
             output.flush()
             os.fsync(output.fileno())
-        os.replace(filename, settings_path(settings))
+        os.replace(filename, path)
     finally:
         Path(filename).unlink(missing_ok=True)
+
+
+def chat_models_path(settings: Settings) -> Path:
+    return settings.data_dir / "chat-models.json"
+
+
+def load_chat_models(settings: Settings) -> dict[str, ModelInput]:
+    path = chat_models_path(settings)
+    if not path.exists() and not path.is_symlink():
+        return {}
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > CHAT_MODELS_LIMIT:
+            raise ValueError("Invalid chat models file")
+        models = TypeAdapter(dict[str, ModelInput]).validate_json(path.read_bytes())
+        if len(models) > MAX_CHAT_MODELS or any(
+            not key or key in ("default", "new") or len(key) > 64 or not model.api_key or not model.model_id
+            for key, model in models.items()
+        ):
+            raise ValueError("Invalid chat models")
+        return models
+    except (OSError, ValueError):
+        raise ValueError("无法读取已保存的聊天模型配置，请检查本机配置文件。") from None
+
+
+def resolve_chat_model(request: Request, profile_id: str | None) -> Settings:
+    state = request.app.state
+    if profile_id is None:
+        return state.settings
+    model = state.chat_models.get(profile_id)
+    if model is None:
+        raise HTTPException(422, "所选聊天模型不可用，请重新选择。")
+    return model.resolve(state.settings)
+
+
+def public_model(model: ModelInput, profile_id: str) -> dict:
+    return {"id": profile_id, "base_url": model.base_url, "model_id": model.model_id,
+            "key_configured": bool(model.api_key)}
+
+
+def save_chat_model(data: ModelInput, request: Request, profile_id: str | None):
+    state = request.app.state
+    if profile_id is None:
+        if len(state.chat_models) >= MAX_CHAT_MODELS:
+            raise HTTPException(422, f"最多可额外保存 {MAX_CHAT_MODELS} 个聊天模型。")
+        profile_id = uuid4().hex
+        current = state.settings.model_copy(update={"model_api_key": None})
+    else:
+        current = resolve_chat_model(request, profile_id)
+    candidate = data.resolve(current)
+    models = {**state.chat_models, profile_id: data.model_copy(update={"api_key": candidate.model_api_key})}
+    try:
+        write_settings(chat_models_path(state.settings),
+                       {key: model.model_dump() for key, model in models.items()}, CHAT_MODELS_LIMIT)
+    except OSError:
+        raise HTTPException(503, "配置保存失败，请检查应用数据目录的写入权限后重试。") from None
+    state.chat_models = models
+    return public_model(models[profile_id], profile_id)
+
+
+@router.post("/models")
+async def add_chat_model(data: ModelInput, request: Request):
+    return save_chat_model(data, request, None)
+
+
+@router.put("/models/{profile_id}")
+async def edit_chat_model(profile_id: str, data: ModelInput, request: Request):
+    return save_chat_model(data, request, profile_id)
 
 
 def public_settings(settings: Settings):
@@ -117,7 +191,9 @@ def public_settings(settings: Settings):
 
 @router.get("")
 async def get_settings(request: Request):
-    return public_settings(request.app.state.settings)
+    state = request.app.state
+    return {**public_settings(state.settings),
+            "models": [public_model(model, key) for key, model in state.chat_models.items()]}
 
 
 @router.put("/model")
@@ -147,8 +223,12 @@ async def probe_model(settings: Settings):
 
 
 @router.post("/model/test")
-async def test_model(data: ModelInput, request: Request):
-    candidate = data.resolve(request.app.state.settings)
+async def test_model(data: ModelInput, request: Request, profile_id: str | None = None):
+    if profile_id == "new":
+        current = request.app.state.settings.model_copy(update={"model_api_key": None})
+    else:
+        current = resolve_chat_model(request, profile_id)
+    candidate = data.resolve(current)
     try:
         async with asyncio.timeout(PROBE_TIMEOUT):
             await probe_model(candidate)

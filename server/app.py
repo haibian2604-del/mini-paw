@@ -24,7 +24,7 @@ from server.careers.suggestions import router as suggestions_router
 from server.careers.resumes import router as resumes_router
 from server.documents.catalog import router as catalog_router
 from server.config import Settings
-from server.settings import load_settings, router as settings_router
+from server.settings import load_chat_models, load_settings, router as settings_router
 from server.documents.files import SourceError
 from server.documents.routes import router as sources_router
 from server.prompts.routes import router as prompts_router
@@ -94,6 +94,7 @@ def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.settings = load_settings(settings.prepare_directories())
+        app.state.chat_models = load_chat_models(app.state.settings)
         app.state.db_path = app.state.settings.data_dir / "mini-paw.sqlite3"
         migrate(app.state.db_path)
         interrupt_running(app.state.db_path)

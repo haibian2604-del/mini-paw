@@ -201,3 +201,26 @@ def test_probe_has_total_deadline(config, monkeypatch):
         response = client.post("/api/settings/model/test", headers=ORIGIN, json=fields())
         assert response.status_code == 504
         assert response.json()["error"]["code"] == "model_timeout"
+
+
+def test_chat_model_keys_are_isolated_for_add_edit_and_probe(config, monkeypatch):
+    import server.settings as module
+
+    seen = []
+
+    async def capture(candidate):
+        seen.append(candidate.model_api_key)
+
+    monkeypatch.setattr(module, "probe_model", capture)
+    with client_for(config) as client:
+        assert client.post("/api/settings/models", headers=ORIGIN, json=fields()).status_code == 422
+        saved = client.post("/api/settings/models", headers=ORIGIN, json=fields(api_key="alternate-secret"))
+        assert saved.status_code == 200
+        assert "alternate-secret" not in saved.text
+        profile_id = saved.json()["id"]
+        assert stat.S_IMODE((config.data_dir / "chat-models.json").stat().st_mode) == 0o600
+        assert client.put(f"/api/settings/models/{profile_id}", headers=ORIGIN, json=fields()).status_code == 200
+        assert client.post("/api/settings/model/test?profile_id=new", headers=ORIGIN, json=fields()).status_code == 422
+        assert client.post(f"/api/settings/model/test?profile_id={profile_id}", headers=ORIGIN, json=fields()).status_code == 200
+        assert client.post("/api/settings/model/test", headers=ORIGIN, json=fields()).status_code == 200
+    assert seen == ["alternate-secret", KEY]

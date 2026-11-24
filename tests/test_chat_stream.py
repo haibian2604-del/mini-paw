@@ -318,3 +318,38 @@ def test_missing_model_config_does_not_create_turn(tmp_path):
         assert response.json()["error"]["code"] == "model_not_configured"
         with closing(connect(db)) as connection:
             assert connection.execute("SELECT count(*) FROM chat_turns").fetchone()[0] == 0
+
+
+def test_saved_model_selection_survives_restart_and_routes_only_selected_turn(tmp_path):
+    settings, db, session_id, path = prepare(tmp_path)
+    headers = {"Origin": ORIGIN}
+    profile = {"base_url": "https://alternate.example/v1", "model_id": "alternate", "api_key": "alternate-key"}
+    with TestClient(create_app(settings), base_url=ORIGIN) as client:
+        assert client.post("/api/settings/models", json=profile, headers=headers).status_code == 200
+        saved = client.get("/api/settings").json()
+        assert saved["model"]["model_id"] == "test-model"
+        profile_id = saved["models"][0]["id"]
+        assert "alternate-key" not in json.dumps(saved)
+        assert client.put(f"/api/settings/models/{profile_id}", headers=headers, json={
+            **profile, "base_url": "https://other.example/v1", "api_key": "",
+        }).status_code == 422
+
+    app = create_app(settings)
+    seen = []
+
+    async def fake_stream(config, messages):
+        seen.append((config.model_id, config.model_base_url, config.model_api_key))
+        yield "答复"
+
+    with TestClient(app, base_url=ORIGIN) as client:
+        app.state.model_stream = fake_stream
+        invalid = client.post(path, headers=headers, json={**payload("missing"), "model_profile_id": "missing"})
+        assert invalid.status_code == 422
+        assert not seen and not repo.get_session(db, session_id)["turns"]
+        chosen = client.post(path, headers=headers, json={**payload("alternate"), "model_profile_id": profile_id})
+        assert chosen.status_code == 200 and "event: completed" in chosen.text
+        default = client.post(path, headers=headers, json=payload("default"))
+        assert default.status_code == 200 and "event: completed" in default.text
+    assert seen == [("alternate", profile["base_url"], "alternate-key"),
+                    ("test-model", settings.model_base_url, settings.model_api_key)]
+    assert repo.get_turn_by_request(db, session_id, "alternate")["model_id"] == "alternate"

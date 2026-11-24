@@ -11,9 +11,10 @@ type ChoiceSelectProps = {
   disabled?: boolean;
   required?: boolean;
   className?: string;
+  "aria-label"?: string;
 };
 
-export function ChoiceSelect({ items, value, defaultValue = "", onValueChange, className, ...props }: ChoiceSelectProps) {
+export function ChoiceSelect({ items, value, defaultValue = "", onValueChange, className, "aria-label": ariaLabel, ...props }: ChoiceSelectProps) {
   const [selected, setSelected] = useState(defaultValue);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -30,7 +31,7 @@ export function ChoiceSelect({ items, value, defaultValue = "", onValueChange, c
   return (
     <Select<string> {...props} inputRef={input} items={items} value={value ?? selected}
       onValueChange={(next) => { setSelected(next ?? ""); onValueChange?.(next ?? ""); }}>
-      <SelectTrigger className={cn("w-full min-w-0 max-w-full", className)}>
+      <SelectTrigger aria-label={ariaLabel} className={cn("w-full min-w-0 max-w-full", className)}>
         <SelectValue className="min-w-0 truncate" />
       </SelectTrigger>
       <SelectContent align="start" alignItemWithTrigger={false} className="max-w-[calc(100vw-2rem)] p-1">

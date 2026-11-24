@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
+import { ChoiceSelect } from "@/components/ui/choice-select";
+import type { ModelSettings } from "@/features/settings/SettingsPage";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useLoad } from "@/features/careers/api";
@@ -39,11 +41,6 @@ function SafeMarkdown({ text }: { text: string }) {
       }}>{text}</Markdown>
     </div>
   );
-}
-
-function ChatModel() {
-  const { data, error } = useLoad<{ model: { model_id: string } }>("/api/settings");
-  return <a className="text-xs text-muted-foreground" href="#/settings" title="查看模型设置">{error ? "查看模型设置" : data?.model.model_id || "模型设置"}</a>;
 }
 
 function UserMessage({ text }: { text: string }) {
@@ -140,6 +137,8 @@ function ChatSourceDialog({ sources = [], preview = false, disabled, onConfirm }
 type StopConfirm = { kind: "open"; id: string } | { kind: "leave"; hash: string };
 
 export function ChatPage({ preview }: { preview: boolean }) {
+  const { data: modelSettings } = useLoad<ModelSettings>(preview ? undefined : "/api/settings");
+  const [modelProfileId, setModelProfileId] = useState("default");
   const [, force] = useReducer((count: number) => count + 1, 0);
   const chat = useMemo(() => {
     if (preview) return null;
@@ -220,7 +219,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
 
   function beginSend() {
     if (!chat || !view || view.running) return;
-    const sending = chat.session.send();
+    const sending = chat.session.send(modelProfileId === "default" ? undefined : modelProfileId);
     sendPromise.current = sending;
     void sending.finally(() => {
       if (sendPromise.current === sending) sendPromise.current = undefined;
@@ -359,7 +358,16 @@ export function ChatPage({ preview }: { preview: boolean }) {
         <section className="chat-messages space-y-4" aria-label="对话消息">
           <div className="chat-toolbar">
             <h2 className="pane-title">{view.detail?.title ?? "新对话"}</h2>
-            <ChatModel />
+            {modelSettings ? (
+              <ChoiceSelect className="w-48" aria-label="聊天模型" value={modelProfileId}
+                onValueChange={setModelProfileId} disabled={view.running}
+                items={[
+                  { value: "default", label: modelSettings.model.model_id ? `默认 · ${modelSettings.model.model_id}` : "默认模型（未配置）" },
+                  ...(modelSettings.models ?? []).map(({ id, model_id, base_url }) => ({
+                    value: id, label: `${model_id} · ${new URL(base_url).host}`,
+                  })),
+                ]} />
+            ) : <a className="work-link text-xs" href="#/settings">模型设置</a>}
             <Button variant="ghost" size="sm" disabled={view.running} onClick={() => {
               setNotice("");
               chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));
@@ -438,7 +446,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
           </div>
           {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
           <p className="text-xs text-muted-foreground">
-            会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮。
+            会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮。切换模型后，本轮消息将发给新选模型。
           </p>
         </section>
       </div>
