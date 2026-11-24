@@ -2,12 +2,13 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from server.briefs.routes import ConfirmedSource
 from server.briefs.service import GenerationResponse
 from server.settings import resolve_chat_model
-from server.tasks.repository import create_task, finish_task, get_task, get_task_by_request, list_tasks
-from server.tasks.service import plan_stream
+from server.tasks.repository import create_task, finish_task, get_task, get_task_by_request, list_tasks, start_run
+from server.tasks.service import plan_stream, start_run_stream
 
 router = APIRouter(prefix="/api/tasks")
 
@@ -49,6 +50,46 @@ async def plan(selection: PlanRequest, request: Request):
             plan_stream(task_id, state.db_path, settings, selection.goal, state.model_stream),
             state=state, on_cancel=lambda: finish_task(state.db_path, task_id, "cancelled"),
         )
+    except BaseException:
+        state.generation_busy = False
+        raise
+
+
+class RunRequest(BaseModel):
+    sources: list[ConfirmedSource] = Field(min_length=1, max_length=4)
+
+    @model_validator(mode="after")
+    def unique_sources(self):
+        if len({source.source_id for source in self.sources}) != len(self.sources):
+            raise ValueError("Duplicate source identifiers")
+        if len({source.name for source in self.sources}) != len(self.sources):
+            raise ValueError("Duplicate source names")
+        return self
+
+
+@router.post("/{task_id}/run/stream")
+async def run(task_id: str, selection: RunRequest, request: Request):
+    state = request.app.state
+    settings = state.settings
+    task = get_task(state.db_path, task_id)
+    if task is None:
+        raise HTTPException(404, "找不到该任务")
+    not_ready = {"error": {"code": "task_not_awaiting_confirmation", "message": "任务不在待执行状态，请刷新后重试。"}}
+    if task["status"] != "awaiting_confirmation":
+        return JSONResponse(not_ready, status_code=409)
+    if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
+        return JSONResponse({"error": {"code": "model_not_configured", "message": "请配置模型地址、名称和密钥。"}}, status_code=503)
+    if state.generation_busy:
+        return JSONResponse({"error": {"code": "generation_busy", "message": "已有生成正在进行，请稍后重试。"}}, status_code=409)
+    sources = [source.model_dump() for source in selection.sources]
+    if start_run(state.db_path, task_id, [source["name"] for source in sources]) != "started":
+        return JSONResponse(not_ready, status_code=409)
+
+    # Check and assignment have no await between them in the single-process server.
+    state.generation_busy = True
+    try:
+        stream, cancel = start_run_stream(task_id, state.db_path, settings, sources, state.model_stream)
+        return GenerationResponse(stream, state=state, on_cancel=cancel)
     except BaseException:
         state.generation_busy = False
         raise

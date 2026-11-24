@@ -311,3 +311,264 @@ def test_startup_marks_interrupted(tmp_path):
     }
     running = repo.get_task(db, "running")
     assert [step["title"] for step in running["steps"]] == ["标题"] and running["source_names"] == ["note.md"]
+
+
+RUN_SOURCE = {"source_id": "S1", "name": "private.md", "text": "CONFIRMED-SECRET 本周完成周报初稿。"}
+RUN_BODY = {"sources": [RUN_SOURCE]}
+
+
+def run_path(task_id):
+    return f"/api/tasks/{task_id}/run/stream"
+
+
+async def plan_model(config, messages):
+    yield PLAN_JSON
+
+
+async def planned(app, db, request_id):
+    """走一次 plan 流（模型固定返回 PLAN_JSON），返回 awaiting_confirmation 任务 ID。"""
+    app.state.model_stream = plan_model
+    async with StreamConnection(app, PLAN_BODY | {"request_id": request_id}, PLAN_PATH) as stream:
+        assert stream.status == 200
+        task_id = (await drain(stream))["id"]
+    assert repo.get_task(db, task_id)["status"] == "awaiting_confirmation"
+    return task_id
+
+
+async def events(stream, last="completed"):
+    """读取到（含）终止事件为止的全部 (event, data)。"""
+    seen = []
+    while (item := await stream.event())[0] != last:
+        seen.append(item)
+    return seen + [item]
+
+
+def test_run_executes_steps_in_order_with_previous_outputs(tmp_path):
+    settings, db = prepare(tmp_path)
+    second = {"source_id": "S2", "name": "notes.md", "text": "会议纪要：下周一提交。"}
+
+    async def scenario():
+        seen = []
+        async def running(config, messages):
+            seen.append(messages)
+            yield f"输出{len(seen)}"
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1")
+            app.state.model_stream = running
+            async with StreamConnection(app, RUN_BODY | {"sources": [*RUN_BODY["sources"], second]}, run_path(task_id)) as run:
+                assert run.status == 200
+                stream = await events(run)
+            task = repo.get_task(db, task_id)
+        steps = task["steps"]
+        assert [name for name, _ in stream] == [
+            "started", "step_started", "delta", "step_completed", "step_started", "delta", "step_completed", "completed"]
+        assert stream[0] == ("started", {"id": task_id})
+        assert stream[1:4] == [("step_started", {"id": steps[0]["id"], "step_index": 1}), ("delta", {"text": "输出1"}),
+                               ("step_completed", {"id": steps[0]["id"], "step_index": 1})]
+        assert stream[4:7] == [("step_started", {"id": steps[1]["id"], "step_index": 2}), ("delta", {"text": "输出2"}),
+                               ("step_completed", {"id": steps[1]["id"], "step_index": 2})]
+        assert stream[7] == ("completed", {"id": task_id})
+        assert (task["status"], task["result"]) == ("completed", "输出2")
+        assert [(step["status"], step["output"]) for step in steps] == [("completed", "输出1"), ("completed", "输出2")]
+        assert len(seen) == 2
+        assert [[message["role"] for message in call] for call in seen] == [["system", "user"]] * 2
+        assert all("不执行" in call[0]["content"] for call in seen)
+        assert "完整交付" not in seen[0][0]["content"] and "完整交付" in seen[1][0]["content"]
+        first, second_call = (json.loads(call[1]["content"]) for call in seen)
+        assert first["goal"] == second_call["goal"] == PLAN_BODY["goal"]
+        assert first["plan"] == second_call["plan"] == [{"index": 1, "title": "提炼要点"}, {"index": 2, "title": "整理行动清单"}]
+        assert first["sources"] == second_call["sources"] == [*RUN_BODY["sources"], second]
+        assert first["previous_outputs"] == []
+        assert second_call["previous_outputs"] == [{"index": 1, "title": "提炼要点", "output": "输出1"}]
+        assert first["step"] == {"index": 1, "title": "提炼要点", "description": "从材料中归纳核心事实。"}
+        assert second_call["step"] == {"index": 2, "title": "整理行动清单", "description": "给出可执行的下一步。"}
+    asyncio.run(scenario())
+
+
+def test_sources_never_persisted(tmp_path):
+    settings, db = prepare(tmp_path)
+
+    async def scenario():
+        seen = []
+        async def running(config, messages):
+            seen.append(messages)
+            yield "输出"
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1")
+            app.state.model_stream = running
+            async with StreamConnection(app, RUN_BODY, run_path(task_id)) as run:
+                assert run.status == 200
+                await drain(run)
+        assert len(seen) == 2 and all("CONFIRMED-SECRET" in call[1]["content"] for call in seen)
+        with closing(connect(db)) as connection:
+            for table in ("tasks", "task_steps"):
+                rows = [tuple(row) for row in connection.execute(f"SELECT * FROM {table}")]
+                assert "CONFIRMED-SECRET" not in json.dumps(rows)
+            names = connection.execute("SELECT source_names_json FROM tasks").fetchone()[0]
+        assert names == json.dumps(["private.md"], ensure_ascii=False)
+    asyncio.run(scenario())
+
+
+def test_step_failure_stops_remaining_steps(tmp_path):
+    settings, db = prepare(tmp_path)
+
+    async def scenario():
+        calls = []
+        async def failing(config, messages):
+            calls.append(messages)
+            yield "半段"
+            raise RuntimeError("model broke")
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1")
+            app.state.model_stream = failing
+            async with StreamConnection(app, RUN_BODY, run_path(task_id)) as run:
+                assert run.status == 200
+                stream = await events(run, "error")
+            task = repo.get_task(db, task_id)
+        assert [name for name, _ in stream] == ["started", "step_started", "delta", "error"]
+        assert stream[3][1]["id"] == task_id and stream[3][1]["code"] == "model_failed"
+        assert (task["status"], task["error_code"]) == ("failed", "model_failed")
+        assert [(step["status"], step["output"]) for step in task["steps"]] == [("failed", None), ("pending", None)]
+        assert len(calls) == 1
+        async with StreamConnection(app, PLAN_BODY | {"request_id": "req-2"}, PLAN_PATH) as retry:
+            assert retry.status == 200
+    asyncio.run(scenario())
+
+
+def test_run_starts_only_once_from_awaiting_confirmation(tmp_path):
+    settings, db = prepare(tmp_path)
+
+    async def scenario():
+        release, calls = asyncio.Event(), []
+        async def running(config, messages):
+            calls.append(messages)
+            yield "输出"
+            await release.wait()
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1")
+            app.state.model_stream = running
+            async with AsyncExitStack() as stack:
+                run = await stack.enter_async_context(StreamConnection(app, RUN_BODY, run_path(task_id)))
+                assert run.status == 200
+                assert (await run.event())[0] == "started"
+                assert (await run.event())[0] == "step_started"
+                assert await run.event() == ("delta", {"text": "输出"})
+                again = await stack.enter_async_context(StreamConnection(app, RUN_BODY, run_path(task_id)))
+                assert again.status == 409
+                assert (await again.json())["error"]["code"] == "task_not_awaiting_confirmation"
+                assert len(calls) == 1
+                release.set()
+                await drain(run)
+            assert repo.get_task(db, task_id)["status"] == "completed"
+            async with StreamConnection(app, RUN_BODY, run_path(task_id)) as third:
+                assert third.status == 409
+                assert (await third.json())["error"]["code"] == "task_not_awaiting_confirmation"
+        assert len(calls) == 2
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("change, unconfigured, task, before, status, code", [
+    ({"sources": []}, False, "task", "awaiting_confirmation", 422, "invalid_request"),
+    ({"sources": [RUN_SOURCE | {"source_id": f"S{n}", "name": f"{n}.md"} for n in range(1, 6)]},
+     False, "task", "awaiting_confirmation", 422, "invalid_request"),
+    ({"sources": [RUN_SOURCE | {"text": "  "}]}, False, "task", "awaiting_confirmation", 422, "invalid_request"),
+    ({"sources": [RUN_SOURCE, RUN_SOURCE | {"name": "other.md"}]}, False, "task", "awaiting_confirmation", 422, "invalid_request"),
+    ({}, True, "task", "awaiting_confirmation", 503, "model_not_configured"),
+    ({}, False, "nope", None, 404, "http_404"),
+    ({}, False, "planning", "planning", 409, "task_not_awaiting_confirmation"),
+])
+def test_run_preconditions(tmp_path, change, unconfigured, task, before, status, code):
+    settings, db = prepare(tmp_path)
+
+    async def scenario():
+        async def forbidden(*args):
+            pytest.fail("Rejected request reached model")
+            yield ""
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1") if task == "task" else task
+            if task == "planning":
+                repo.create_task(db, task_id, "req-0", "目标", "test-model")  # 预置于启动之后，避免被 interrupt_running 标记
+            if unconfigured:
+                app.state.settings = app.state.settings.model_copy(update={"model_api_key": None})
+            app.state.model_stream = forbidden
+            async with StreamConnection(app, RUN_BODY | change, run_path(task_id)) as run:
+                assert run.status == status
+                assert (await run.json())["error"]["code"] == code
+        if before:
+            assert repo.get_task(db, task_id)["status"] == before
+    asyncio.run(scenario())
+
+
+def test_run_rejected_while_chat_generating(tmp_path):
+    settings, db = prepare(tmp_path)
+
+    async def scenario():
+        async def chatting(config, messages):
+            yield "回答中"
+            await asyncio.Event().wait()
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1")
+            app.state.model_stream = chatting
+            chat_path = f"/api/chat/sessions/{chat_repo.create_session(db)['id']}/stream"
+            async with StreamConnection(app, {"request_id": "chat-1", "text": "你好"}, chat_path) as chat:
+                assert chat.status == 200
+                await chat.event()
+                assert await chat.event() == ("delta", {"text": "回答中"})
+                async with StreamConnection(app, RUN_BODY, run_path(task_id)) as run:
+                    assert run.status == 409
+                    assert (await run.json())["error"]["code"] == "generation_busy"
+                assert repo.get_task(db, task_id)["status"] == "awaiting_confirmation"
+    asyncio.run(scenario())
+
+
+def test_disconnect_cancels_run_and_releases_slot(tmp_path):
+    settings, db = prepare(tmp_path)
+
+    async def scenario():
+        closed, calls = asyncio.Event(), []
+        async def running(config, messages):
+            calls.append(messages)
+            if len(calls) == 1:
+                yield "输出1"
+                return
+            try:
+                yield "输出2的前半"
+                await asyncio.Event().wait()
+            finally:
+                closed.set()
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1")
+            app.state.model_stream = running
+            async with StreamConnection(app, RUN_BODY, run_path(task_id)) as run:
+                assert run.status == 200
+                for name in ("started", "step_started", "delta", "step_completed", "step_started", "delta"):
+                    assert (await run.event())[0] == name
+                await run.disconnect()
+                assert closed.is_set()
+                task = repo.get_task(db, task_id)
+            assert task["status"] == "cancelled"
+            assert [(step["status"], step["output"]) for step in task["steps"]] == [("completed", "输出1"), ("failed", None)]
+            async with StreamConnection(app, PLAN_BODY | {"request_id": "req-2"}, PLAN_PATH) as retry:
+                assert retry.status == 200
+    asyncio.run(scenario())
+
+
+def test_startup_interrupts_running_task(tmp_path):
+    settings, db = prepare(tmp_path)
+    output = "保留的输出\n\n- 逐字"
+    repo.create_task(db, "running", "req-1", "目标", "test-model")
+    repo.save_plan(db, "running", [STEP, STEP | {"index": 2, "title": "第二步"}])
+    assert repo.start_run(db, "running", ["note.md"]) == "started"
+    repo.finish_step(db, repo.get_task(db, "running")["steps"][0]["id"], "completed", output=output)
+    with TestClient(create_app(settings), base_url=ORIGIN):
+        pass
+    task = repo.get_task(db, "running")
+    assert (task["status"], task["error_code"]) == ("failed", "interrupted")
+    assert [(step["status"], step["output"]) for step in task["steps"]] == [("completed", output), ("pending", None)]
