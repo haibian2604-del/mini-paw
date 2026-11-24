@@ -7,7 +7,8 @@ from uuid import uuid4
 from server.briefs.repository import now
 from server.storage.db import connect
 
-TASK_KEYS = "id,request_id,goal,status,error_code,model_id,source_names_json,result,created_at,started_at,finished_at"
+TASK_KEYS = ("id,request_id,goal,status,error_code,model_id,model_profile_id,source_names_json,result,"
+             "created_at,started_at,finished_at")
 STEP_KEYS = "id,task_id,step_index,title,description,status,output,finished_at"
 
 
@@ -28,11 +29,16 @@ def _find(db_path: Path, column: str, value: str) -> dict | None:
     return {**_task(row), "steps": [dict(step) for step in steps]}
 
 
-def create_task(db_path: Path, task_id: str, request_id: str, goal: str, model_id: str) -> dict:
+def create_task(
+    db_path: Path, task_id: str, request_id: str, goal: str, model_id: str,
+    model_profile_id: str | None = None,
+) -> dict:
+    """记录规划模型与所选档案；执行时按档案解析并按实际模型覆写 model_id。"""
     with closing(connect(db_path)) as connection, connection:
         connection.execute(
-            "INSERT INTO tasks (id,request_id,goal,status,model_id,created_at) VALUES (?,?,?,'planning',?,?)",
-            (task_id, request_id, goal, model_id, now()),
+            "INSERT INTO tasks (id,request_id,goal,status,model_id,model_profile_id,created_at) "
+            "VALUES (?,?,?,'planning',?,?,?)",
+            (task_id, request_id, goal, model_id, model_profile_id, now()),
         )
     return get_task(db_path, task_id)
 
@@ -103,7 +109,13 @@ def finish_step(
 
 
 def interrupt_running(db_path: Path) -> None:
+    """重启后把遗留进行态标为中断；进行中的步骤与断开路径保持一致，标为失败。"""
     with closing(connect(db_path)) as connection, connection:
+        connection.execute(
+            "UPDATE task_steps SET status='failed',finished_at=? WHERE status='pending' AND task_id IN "
+            "(SELECT id FROM tasks WHERE status IN ('planning','running'))",
+            (now(),),
+        )
         connection.execute(
             "UPDATE tasks SET status='failed',error_code='interrupted',finished_at=? WHERE status IN ('planning','running')",
             (now(),),

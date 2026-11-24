@@ -53,7 +53,8 @@ test("step list shows titles, descriptions, status labels and marks the active s
   );
   expect(html).toContain("提炼要点");
   expect(html).toContain("从确认的资料中提炼三条关注点。");
-  expect(html).toContain("待执行");
+  // 活动步骤在流式期间显示「执行中」，而不是它的持久化状态「待执行」。
+  expect(html).toContain("执行中");
   expect(html).toContain("已完成");
   expect(html).toContain("失败");
   expect(html).toContain("输出1");

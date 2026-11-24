@@ -105,7 +105,7 @@ def test_upgrade_from_v4_preserves_existing_data(tmp_path):
     migrate(path)
     migrate(path)  # 幂等
     with closing(connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
         assert tuple(connection.execute("SELECT * FROM brief_runs").fetchone()) == old
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"tasks", "task_steps"} <= tables
@@ -571,7 +571,8 @@ def test_startup_interrupts_running_task(tmp_path):
         pass
     task = repo.get_task(db, "running")
     assert (task["status"], task["error_code"]) == ("failed", "interrupted")
-    assert [(step["status"], step["output"]) for step in task["steps"]] == [("completed", output), ("pending", None)]
+    # 进行中的步骤与断开路径一致标为 failed，已完成步骤的输出逐字保留。
+    assert [(step["status"], step["output"]) for step in task["steps"]] == [("completed", output), ("failed", None)]
 
 
 def test_run_records_executing_model(tmp_path):
@@ -639,4 +640,30 @@ def test_saved_profile_plans_and_executes_with_its_model(tmp_path):
             task = repo.get_task(db, task_id)
         assert (task["status"], task["model_id"]) == ("completed", "alternate")
         assert seen == [("alternate", profile["base_url"], "alternate-key")] * 2
+    asyncio.run(scenario())
+
+
+def test_history_run_falls_back_to_the_recorded_profile(tmp_path):
+    """历史打开的待确认任务不带档案也要按规划时选的档案执行。"""
+    settings, db = prepare(tmp_path)
+    profile = {"base_url": "https://alternate.example/v1", "model_id": "alternate", "api_key": "alternate-key"}
+    with TestClient(create_app(settings), base_url=ORIGIN) as client:
+        assert client.post("/api/settings/models", json=profile, headers={"Origin": ORIGIN}).status_code == 200
+        profile_id = client.get("/api/settings").json()["models"][0]["id"]
+
+    async def scenario():
+        seen = []
+        async def running(config, messages):
+            seen.append(config.model_id)
+            yield "输出"
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1", model_profile_id=profile_id)
+            assert repo.get_task(db, task_id)["model_profile_id"] == profile_id
+            app.state.model_stream = running
+            async with StreamConnection(app, RUN_BODY, run_path(task_id)) as run:
+                assert run.status == 200
+                await drain(run)
+            assert repo.get_task(db, task_id)["model_id"] == "alternate"
+        assert seen == ["alternate"] * 2
     asyncio.run(scenario())

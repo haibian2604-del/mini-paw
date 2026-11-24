@@ -54,7 +54,7 @@ export function TaskStepList({ steps, activeStep, outputs = {} }: {
         return (
           <li key={step.id} className="space-y-1 rounded-lg border p-3" aria-current={step.step_index === activeStep ? "step" : undefined}>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="work-tag">{stepLabels[step.status]}</span>
+              <span className="work-tag">{step.step_index === activeStep ? "执行中" : stepLabels[step.status]}</span>
               <h3 className="font-medium wrap-anywhere">{step.step_index}. {step.title}</h3>
             </div>
             <p className="text-sm text-muted-foreground">{step.description}</p>

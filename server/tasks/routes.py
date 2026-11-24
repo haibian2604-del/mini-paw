@@ -45,7 +45,8 @@ async def plan(selection: PlanRequest, request: Request):
     state.generation_busy = True
     try:
         task_id = str(uuid4())
-        create_task(state.db_path, task_id, selection.request_id, selection.goal, settings.model_id)
+        create_task(state.db_path, task_id, selection.request_id, selection.goal, settings.model_id,
+                    selection.model_profile_id)
         return GenerationResponse(
             plan_stream(task_id, state.db_path, settings, selection.goal, state.model_stream),
             state=state, on_cancel=lambda: finish_task(state.db_path, task_id, "cancelled"),
@@ -77,7 +78,8 @@ async def run(task_id: str, selection: RunRequest, request: Request):
     not_ready = {"error": {"code": "task_not_awaiting_confirmation", "message": "任务不在待执行状态，请刷新后重试。"}}
     if task["status"] != "awaiting_confirmation":
         return JSONResponse(not_ready, status_code=409)
-    settings = resolve_chat_model(request, selection.model_profile_id)
+    # 请求未指定档案时用任务上记录的那一个：历史打开的任务也要按原档案执行。
+    settings = resolve_chat_model(request, selection.model_profile_id or task["model_profile_id"])
     if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
         return JSONResponse({"error": {"code": "model_not_configured", "message": "请配置模型地址、名称和密钥。"}}, status_code=503)
     if state.generation_busy:

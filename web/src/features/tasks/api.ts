@@ -18,6 +18,8 @@ export type Task = {
   status: TaskStatus;
   error_code: string | null;
   model_id: string;
+  // 规划时所选的模型档案；执行按它解析，历史打开的任务因此仍用原档案。
+  model_profile_id: string | null;
   source_names: string[];
   result: string | null;
   created_at: string;

@@ -14,7 +14,7 @@ function step(index: number, overrides: Partial<TaskStep> = {}): TaskStep {
 function task(id: string, overrides: Partial<TaskDetail> = {}): TaskDetail {
   return {
     id, request_id: `req-${id}`, goal: "整理验收记录", status: "awaiting_confirmation", error_code: null,
-    model_id: "test-model", source_names: [], result: null,
+    model_id: "test-model", model_profile_id: null, source_names: [], result: null,
     created_at: "2026-01-01T00:00:00Z", started_at: null, finished_at: null,
     steps: [step(1), step(2)], ...overrides,
   };
@@ -145,7 +145,7 @@ test("plan rejected before a task exists shows the message and stays idle", asyn
   });
 });
 
-test("run streams each step, passes the planning profile through and ends done", async () => {
+test("run streams each step, leaves the profile to the task record and ends done", async () => {
   const store = { tasks: [] as TaskDetail[] };
   const runBodies: unknown[] = [];
   const deps = storeDeps(store, {
@@ -178,7 +178,8 @@ test("run streams each step, passes the planning profile through and ends done",
   expect(flow.view().phase).toBe("ready");
   await flow.run([SOURCE]);
   expect(rec.snapshot()).toEqual({ phases: ["planning", "ready", "running", "done"], steps: [1, 2] });
-  expect(runBodies).toEqual([{ id: "t1", body: { sources: [SOURCE], model_profile_id: "profile-a" } }]);
+  // 档案由后端按任务记录回退，页面不再自己传，历史打开的任务才不会退回默认模型。
+  expect(runBodies).toEqual([{ id: "t1", body: { sources: [SOURCE] } }]);
   const state = flow.view();
   expect(state.phase).toBe("done");
   expect(state.busy).toBe(false);

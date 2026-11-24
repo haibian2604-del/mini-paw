@@ -52,8 +52,6 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let error: string | undefined;
   let stale = false;
   let abort: AbortController | undefined;
-  // 规划时所选的档案按任务 id 记住，执行时透传；从历史打开的任务不在表中，走默认模型。
-  const plannedProfiles = new Map<string, string | undefined>();
 
   function view(): TaskView {
     return { tasks, task, phase, planText, stepOutputs, activeStep, error, busy: abort !== undefined, stale };
@@ -84,6 +82,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     }
     task = current;
     phase = phaseOf(current.status);
+    // 终止后不再有「当前步骤」，否则失败步骤会一直标成 aria-current。
+    activeStep = undefined;
     stale = current.status === "planning" || current.status === "running";
     // 历史列表里同一条也同步，避免列表显示过期状态。
     tasks = tasks.map((item) => (item.id === current.id ? current : item));
@@ -130,7 +130,6 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
         id = event.id;
         if (event.type === "error") error = event.message;
       }
-      if (id !== undefined) plannedProfiles.set(id, modelProfileId);
       planText = "";
       await refresh(id);
     } catch (err) {
@@ -148,9 +147,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   async function run(sources: ConfirmedSource[]) {
     if (abort || !task || task.status !== "awaiting_confirmation") return;
     const id = task.id;
+    // 档案由后端按任务记录回退，历史打开的任务才会沿用规划时的选择。
     const request: RunRequest = { sources };
-    const profile = plannedProfiles.get(id);
-    if (profile) request.model_profile_id = profile;
     reset();
     phase = "running";
     abort = new AbortController();
