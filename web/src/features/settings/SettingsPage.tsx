@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, ChevronDown, Database, FolderOpen, KeyRound, RefreshCw, Save, ShieldCheck, Unplug, Zap } from "lucide-react";
+import { Copy, Eye, EyeOff, Trash2, Plus, Star, Download, Check, ChevronDown, Database, FolderOpen, KeyRound, RefreshCw, Save, ShieldCheck, Unplug, Zap } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,7 +10,8 @@ import { api, useLoad } from "@/features/careers/api";
 
 type ModelConfig = { base_url: string; model_id: string; key_configured: boolean };
 export type SavedChatModel = ModelConfig & { id: string };
-export type ModelSettings = { model: ModelConfig; models: SavedChatModel[] };
+type Routing = { global_profile: string; assistant_profile: string };
+export type ModelSettings = { model: ModelConfig; models: SavedChatModel[]; routing?: Routing };
 type Settings = ModelSettings & { workspace: { source_dir: string; data_dir: string } };
 
 const emptyModel = { base_url: "", model_id: "", key_configured: false };
@@ -24,7 +25,7 @@ function modelDraft(model: ModelConfig) {
   return { base_url: model.base_url, model_id: model.model_id, api_key: "" };
 }
 
-function ModelForm({ model: initial, models: initialModels, preview }: ModelSettings & { preview: boolean }) {
+function ModelForm({ model: initial, models: initialModels, routing: initialRouting, preview }: ModelSettings & { preview: boolean }) {
   const [defaultModel, setDefaultModel] = useState(initial);
   const [models, setModels] = useState(initialModels ?? []);
   const [profileId, setProfileId] = useState("default");
@@ -34,6 +35,11 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
   const [selectedModels, setSelectedModels] = useState<string[]>([]);
   const [busy, setBusy] = useState<"save" | "test" | "list" | "import" | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
+  const [routing, setRouting] = useState<Routing>(initialRouting ?? { global_profile: "default", assistant_profile: "global" });
+  const [routingBusy, setRoutingBusy] = useState(false);
+  const [visibleKey, setVisibleKey] = useState(false);
+  const [latency, setLatency] = useState<number>();
+  const [deleting, setDeleting] = useState(false);
   const [tested, setTested] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -50,6 +56,8 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
   }
 
   function selectProfile(id: string) {
+    setVisibleKey(false);
+    setDeleting(false);
     setProfileId(id);
     setAvailableModels([]);
     setSelectedModels([]);
@@ -97,8 +105,10 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
         });
       } else if (action === "test") {
         setTested(false);
+        const started = performance.now();
         const result = await api<{ message: string }>(`/api/settings/model/test${query}`, "POST", draft, request.signal);
         if (request.signal.aborted) return;
+        setLatency(Math.round(performance.now() - started));
         setTested(true);
         setNotice({ ok: true, text: result.message });
       } else {
@@ -137,30 +147,68 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
           <h2 id="model-settings-title" className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
             <KeyRound className="size-5 text-primary" aria-hidden="true" />云模型
           </h2>
-          <span className="work-tag">{preview ? "示例配置" : model.key_configured ? "密钥已配置" : "待配置密钥"}</span>
+          <span className={model.key_configured ? "work-tag settings-key-ready" : "work-tag"}>{preview ? "示例配置" : model.key_configured ? "密钥已配置" : "待配置密钥"}</span>
         </div>
-        <p className="text-sm text-muted-foreground">简报和简历建议使用默认模型。Chat 可切换到其他已保存的模型。</p>
+        <p className="text-sm text-muted-foreground">按场景分配默认模型，点击下方模型标签编辑接口参数。</p>
       </header>
-      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/60 p-3">
-        <ChoiceSelect aria-label="编辑的模型配置" className="w-full min-w-0 flex-1"
-          value={profileId} onValueChange={selectProfile} disabled={preview || busy !== null}
-          items={[
-            { value: "default", label: defaultModel.model_id ? `默认 · ${defaultModel.model_id}` : "默认模型" },
-            ...models.map(({ id, model_id, base_url }) => ({ value: id, label: `${model_id} · ${new URL(base_url).host}` })),
-            ...(profileId === "new" ? [{ value: "new", label: "新增模型" }] : []),
-          ]} />
-        <Button type="button" variant="outline" disabled={preview || busy !== null || profileId === "new"}
-          onClick={() => selectProfile("new")}>新增模型</Button>
+      <div className="space-y-3 rounded-2xl bg-[#F4F1EA] p-4">
+        <h3 className="text-sm font-semibold">场景默认模型分配</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(["global_profile", "assistant_profile"] as const).map((field) => (
+            <label key={field} className="grid min-w-0 gap-2 text-xs font-medium">
+              {field === "global_profile" ? "全局默认模型（用于简报与简历生成）" : "AI 助手默认模型"}
+              <ChoiceSelect aria-label={field === "global_profile" ? "全局默认模型" : "AI 助手默认模型"}
+                value={routing[field]} disabled={preview || routingBusy || busy !== null}
+                items={[
+                  ...(field === "assistant_profile" ? [{ value: "global", label: "跟随全局默认" }] : []),
+                  { value: "default", label: defaultModel.model_id || "基础默认模型" },
+                  ...models.map(({ id, model_id }) => ({ value: id, label: model_id })),
+                ]}
+                onValueChange={async (value) => {
+                  setRoutingBusy(true);
+                  try {
+                    const saved = await api<Routing>("/api/settings/routing", "PUT", { ...routing, [field]: value });
+                    setRouting(saved);
+                    setNotice({ ok: true, text: "场景默认分配已保存。" });
+                  } catch (error) { setNotice({ ok: false, text: error instanceof Error ? error.message : "保存失败" }); }
+                  finally { setRoutingBusy(false); }
+                }} />
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="编辑的模型配置">
+        {[{ id: "default", ...defaultModel }, ...models].map((item) => (
+          <Button key={item.id} type="button" size="sm" variant={profileId === item.id ? "secondary" : "outline"}
+            className="max-w-full rounded-full" aria-pressed={profileId === item.id} disabled={preview || busy !== null || routingBusy}
+            onClick={() => selectProfile(item.id)}>
+            {routing.global_profile === item.id && <Star className="size-3 fill-current" aria-label="全局默认" />}
+            <span className="truncate">{item.model_id || "基础默认模型"}</span>
+          </Button>
+        ))}
+        <Button type="button" size="sm" variant="ghost" disabled={preview || busy !== null || routingBusy}
+          onClick={() => selectProfile("new")}><Plus />新增模型</Button>
       </div>
       <form ref={form} onSubmit={save}>
-        <fieldset className="min-w-0 space-y-4" disabled={preview || busy !== null}>
+        <fieldset className="min-w-0 space-y-4" disabled={preview || busy !== null || routingBusy}>
           <label className="grid min-w-0 gap-1.5 text-sm font-medium">API 基础地址
             <Input type="url" name="base_url" value={draft.base_url} onChange={(event) => edit("base_url", event.target.value)} required maxLength={2000} placeholder="https://api.example.com/v1" aria-describedby="model-url-help" />
           </label>
+          <div className="flex flex-wrap gap-1">
+            {[["智谱", "https://open.bigmodel.cn/api/coding/paas/v4"], ["OpenAI", "https://api.openai.com/v1"], ["本地 Ollama", "http://127.0.0.1:11434/v1"]].map(([name, url]) => (
+              <Button type="button" size="sm" variant="ghost" key={name} onClick={() => edit("base_url", url)}>{name}</Button>
+            ))}
+          </div>
           <p id="model-url-help" className="text-xs text-muted-foreground">填写基础地址，无需附加 /chat/completions。云服务使用 HTTPS，本机回环地址支持 HTTP。</p>
           <label className="grid gap-1.5 text-sm font-medium">API Key
-            <Input type="password" name="api_key" value={draft.api_key} onChange={(event) => edit("api_key", event.target.value)} required={!model.key_configured} maxLength={4096} autoComplete="off" spellCheck={false} placeholder={model.key_configured ? "留空保留已配置的密钥" : "输入此服务的 API Key"} aria-describedby="model-key-help" />
+            <span className="relative block"><Input className="pr-10" type={visibleKey ? "text" : "password"} name="api_key" value={draft.api_key} onChange={(event) => edit("api_key", event.target.value)} required={!model.key_configured} maxLength={4096} autoComplete="off" spellCheck={false} placeholder={model.key_configured ? "留空保留已配置的密钥" : "输入此服务的 API Key"} aria-describedby="model-key-help" />
+              <Button type="button" size="icon-sm" variant="ghost" className="absolute right-1 top-1/2 -translate-y-1/2"
+                aria-label={visibleKey ? "隐藏密钥" : "显示密钥"} onClick={() => setVisibleKey(!visibleKey)}>
+                {visibleKey ? <EyeOff /> : <Eye />}
+              </Button>
+            </span>
           </label>
+          {draft.base_url.startsWith("http://127.0.0.1:11434") && <p className="text-xs text-muted-foreground">Ollama 未设置鉴权时，API Key 可填写 ollama。</p>}
           <p id="model-key-help" className="text-xs text-muted-foreground">已保存的密钥不会回显。更换服务域名、协议或端口时，请重新输入对应密钥。</p>
           <div className="grid min-w-0 gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -192,46 +240,104 @@ function ModelForm({ model: initial, models: initialModels, preview }: ModelSett
                 </div>
               </div>
             )}
+            {availableModels.length > 0 && <ChoiceSelect aria-label="填入模型名称"
+              value={availableModels.includes(draft.model_id) ? draft.model_id : ""}
+              onValueChange={(value) => edit("model_id", value)}
+              items={availableModels.map((id) => ({ value: id, label: id }))} />}
             <Input id="settings-model-id" name="model_id" value={draft.model_id} onChange={(event) => edit("model_id", event.target.value)}
               required maxLength={200} placeholder="选择或手动填写模型标识" />
           </div>
-          <div className="flex flex-wrap gap-2 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2 border-t pt-4">
             <Button type="submit"><Save aria-hidden="true" />{busy === "save" ? "保存中…" : "保存配置"}</Button>
             <Button type="button" variant="outline" onClick={() => void run("test")}>
               {tested ? <Check aria-hidden="true" /> : <Zap aria-hidden="true" />}{busy === "test" ? "测试中…" : "测试连接"}
             </Button>
+            {tested && <span role="status" className="text-xs text-green-700">✓ 连接正常 {latency}ms</span>}
+            {profileId !== "default" && profileId !== "new" && <Button type="button" size="sm" variant="ghost"
+              className="ml-auto text-muted-foreground" onClick={() => setDeleting(true)}><Trash2 />删除模型</Button>}
           </div>
+          {deleting && <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+            <span>确认删除此模型配置？</span>
+            <Button type="button" variant="destructive" size="sm" onClick={async () => {
+              setBusy("save");
+              try {
+                await api(`/api/settings/models/${encodeURIComponent(profileId)}`, "DELETE");
+                setModels((previous) => previous.filter(({ id }) => id !== profileId));
+                selectProfile("default");
+                setNotice({ ok: true, text: "模型已删除。" });
+              } catch (error) { setNotice({ ok: false, text: error instanceof Error ? error.message : "删除失败" }); }
+              finally { setBusy(null); }
+            }}>确认删除</Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setDeleting(false)}>取消</Button>
+          </div>}
         </fieldset>
       </form>
-      <p className="text-xs text-muted-foreground">测试会使用当前填写的配置发送一条固定示例文字，可能产生少量模型用量；不会发送你的材料，也不会保存配置。</p>
+      <p className="text-xs text-muted-foreground">测试仅发送固定示例文本，可能产生少量用量；密钥仅保存在本机服务端。</p>
       {notice && <p role={notice.ok ? "status" : "alert"} className={notice.ok ? "text-sm" : "text-sm text-destructive"}>{notice.text}</p>}
     </section>
   );
 }
 
-function WorkspaceInfo({ workspace }: { workspace: Settings["workspace"] }) {
+function WorkspaceInfo({ workspace, preview }: { workspace: Settings["workspace"]; preview: boolean }) {
+  const [copied, setCopied] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirmBackup, setConfirmBackup] = useState(false);
+  async function backup() {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/settings/workspace/backup", { method: "POST" });
+      if (!response.ok) throw Error((await response.json()).error?.message ?? "备份失败");
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `mini-paw-backup-${new Date().toISOString().slice(0,10)}.zip`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMessage("备份快照已下载，请按敏感文件保管。");
+      setConfirmBackup(false);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "备份失败"); }
+    finally { setBusy(false); }
+  }
   return (
     <section className="work-pane min-w-0 space-y-3" aria-labelledby="workspace-settings-title">
       <h2 id="workspace-settings-title" className="flex items-center gap-2 text-base font-semibold">
         <FolderOpen className="size-4 text-muted-foreground" aria-hidden="true" />本地工作区
       </h2>
       <dl className="space-y-3 text-sm">
-        <div className="space-y-1">
-          <dt className="text-muted-foreground">材料目录 · 只读访问</dt>
-          <dd className="wrap-anywhere rounded-md bg-muted p-2 font-mono text-xs">{workspace.source_dir}</dd>
-        </div>
-        <div className="space-y-1">
-          <dt className="text-muted-foreground">应用数据目录</dt>
-          <dd className="wrap-anywhere rounded-md bg-muted p-2 font-mono text-xs">{workspace.data_dir}</dd>
-        </div>
+        {([["source", "材料目录 · 只读访问", workspace.source_dir], ["data", "应用数据目录", workspace.data_dir]] as const).map(([key, label, path]) => (
+          <div key={key} className="rounded-xl border bg-[#F4F1EA] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <div className="flex">
+                <Button type="button" variant="ghost" size="icon-sm" disabled={preview} aria-label={`复制${label}路径`}
+                  onClick={async () => {
+                    try { await navigator.clipboard.writeText(path); setCopied(key); setMessage("路径已复制。"); }
+                    catch { setMessage("复制失败，请选择下方路径手动复制。"); }
+                  }}>{copied === key ? <Check /> : <Copy />}</Button>
+                <Button type="button" variant="ghost" size="icon-sm" disabled={preview} aria-label={`打开${label}`}
+                  onClick={async () => {
+                    try { await api("/api/settings/workspace/open", "POST", { directory: key }); setMessage("已在访达中打开目录。"); }
+                    catch (error) { setMessage(error instanceof Error ? error.message : "打开失败"); }
+                  }}><FolderOpen /></Button>
+              </div>
+            </div>
+            <dd className="mt-1 select-all wrap-anywhere font-mono text-xs">{path}</dd>
+          </div>
+        ))}
         <div className="flex flex-wrap justify-between gap-2">
           <dt className="text-muted-foreground">本机时区</dt><dd>{Intl.DateTimeFormat().resolvedOptions().timeZone}</dd>
         </div>
       </dl>
-      <p className="text-xs text-muted-foreground">目录由服务启动配置指定。更换数据目录前，请先备份现有记录与简历快照。</p>
-      <a className={buttonVariants({ variant: "outline", size: "sm" })} href="#/documents">
-        <FolderOpen aria-hidden="true" />管理文档资料
-      </a>
+      <div className="flex flex-wrap gap-2">
+        <a className={buttonVariants({ variant: "outline", size: "sm" })} href="#/documents"><FolderOpen />管理文档资料</a>
+        <Button type="button" variant="outline" size="sm" disabled={preview || busy} onClick={() => setConfirmBackup(!confirmBackup)}><Download />导出备份快照</Button>
+      </div>
+      {confirmBackup && <div className="space-y-2 rounded-lg border p-3 text-xs">
+        <p>快照包含数据库、简历快照和已保存的模型配置（含密钥），请安全保管。材料原件需单独备份。</p>
+        <Button type="button" size="sm" disabled={busy} onClick={() => void backup()}>{busy ? "正在导出…" : "确认下载"}</Button>
+      </div>}
+      {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
     </section>
   );
 }
@@ -255,8 +361,10 @@ function DataAndPermissions() {
   );
 }
 
-export function SettingsPage({ preview = false, showCareerNav = true, onCareerNavChange }: {
+export function SettingsPage({ preview = false, showCareerNav = true, onCareerNavChange, showActivityNav = true, onActivityNavChange }: {
   preview?: boolean;
+  showActivityNav?: boolean;
+  onActivityNavChange?: (visible: boolean) => void;
   showCareerNav?: boolean;
   onCareerNavChange?: (visible: boolean) => void;
 }) {
@@ -268,11 +376,11 @@ export function SettingsPage({ preview = false, showCareerNav = true, onCareerNa
       {preview && <Alert><AlertDescription>当前为示例配置，保存与连接测试已停用。<a className="work-link ml-2" href="/#/settings">进入本机设置</a></AlertDescription></Alert>}
       {query.error && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center justify-between gap-2"><span><Unplug className="mr-1 inline size-4" aria-hidden="true" />{query.error}</span><Button variant="outline" onClick={query.refresh}><RefreshCw aria-hidden="true" />重试</Button></AlertDescription></Alert>}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
-        {data ? <ModelForm model={data.model} models={data.models} preview={preview} />
+        {data ? <ModelForm model={data.model} models={data.models} routing={data.routing} preview={preview} />
           : <div className="work-pane"><p role="status">{query.error ? "云模型配置暂不可用。" : "正在读取设置…"}</p></div>}
         <div className="min-w-0 space-y-4">
           <section className="work-pane space-y-3" aria-labelledby="navigation-settings-title">
-            <h2 id="navigation-settings-title" className="text-base font-semibold">侧栏显示</h2>
+            <h2 id="navigation-settings-title" className="text-base font-semibold">侧边栏与界面偏好</h2>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <label id="career-nav-label" htmlFor="career-nav-switch" className="text-sm font-medium">显示求职入口</label>
@@ -281,8 +389,13 @@ export function SettingsPage({ preview = false, showCareerNav = true, onCareerNa
               <Switch id="career-nav-switch" className="mt-1" checked={showCareerNav} disabled={preview}
                 onCheckedChange={onCareerNavChange} aria-labelledby="career-nav-label" aria-describedby="career-nav-help" />
             </div>
+            <div className="flex items-start justify-between gap-3 border-t pt-3">
+              <div><label htmlFor="activity-nav-switch" className="text-sm font-medium">显示实验室动态</label>
+                <p className="mt-1 text-xs text-muted-foreground">在侧边栏显示变更与消息流。</p></div>
+              <Switch id="activity-nav-switch" checked={showActivityNav} disabled={preview} onCheckedChange={onActivityNavChange} />
+            </div>
           </section>
-          {data && <WorkspaceInfo workspace={data.workspace} />}
+          {data && <WorkspaceInfo workspace={data.workspace} preview={preview} />}
         </div>
       </div>
       {data && <DataAndPermissions />}

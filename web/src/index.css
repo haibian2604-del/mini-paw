@@ -291,3 +291,16 @@
 @keyframes service-pulse { 50% { box-shadow: 0 0 0 4px #15803d14; } }
 @media (prefers-reduced-motion: reduce) { .dashboard-status.is-ready > span { animation: none; } }
 @media (max-width: 767px) { .dashboard-surface > .work-main { padding: 16px; } .dashboard-card { padding: 14px; } }
+
+.work-sidebar > nav { flex: 1; min-height: 0; overflow-y: auto; }
+.work-sidebar > .work-brand, .work-sidebar > .work-local { flex-shrink: 0; }
+.work-local { margin-top: 0; }
+.settings-surface { background: #FAF9F6; --border: #E8E4DC; --primary: #9A4626; }
+.settings-surface .work-pane { border-radius: 1rem; }
+.settings-surface .work-intro { margin-bottom: 20px; }
+.settings-surface .work-intro > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+.settings-surface .work-intro h1 { font-size: 28px; }
+.settings-surface .work-intro p { margin: 0; font-size: 13px; }
+@media (max-width: 767px) { .work-sidebar > nav { flex: none; } }
+.settings-surface > .work-main { padding-top: 22px; }
+.settings-surface .work-tag.settings-key-ready { color: #15803D; background: #f0fdf4; }

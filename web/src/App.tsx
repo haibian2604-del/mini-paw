@@ -44,6 +44,16 @@ export default function App() {
     }
   });
 
+  const [showActivityNav, setShowActivityNav] = useState(() => {
+    try { return localStorage.getItem("mini-paw:show-activity-navigation") !== "false"; }
+    catch { return true; }
+  });
+  function changeActivityNav(visible: boolean) {
+    setShowActivityNav(visible);
+    try { localStorage.setItem("mini-paw:show-activity-navigation", String(visible)); }
+    catch { /* Storage may be unavailable. */ }
+  }
+
   function changeCareerNav(visible: boolean) {
     setShowCareerNav(visible);
     try {
@@ -75,7 +85,7 @@ export default function App() {
         <nav aria-label="工作台导航">
           {navigation.map(({ name, pages }) => {
             // /task 由页签进入，侧栏只显示 /chat（AI 助手）
-            const links = pages.filter(({ path }) => path !== "/task" && (showCareerNav || (path !== "/jobs" && path !== "/jobs/resumes")));
+            const links = pages.filter(({ path }) => path !== "/task" && (showActivityNav || path !== "/connections/activity") && (showCareerNav || (path !== "/jobs" && path !== "/jobs/resumes")));
             if (!links.length) return null;
             return (
               <div className="work-group" role="group" aria-label={name} key={name}>
@@ -94,7 +104,7 @@ export default function App() {
         </nav>
         <p className="work-local">本地工作区</p>
       </aside>
-      <div className={path === "/" ? "work-surface dashboard-surface" : path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
+      <div className={path === "/" ? "work-surface dashboard-surface" : path === "/settings" ? "work-surface settings-surface" : path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
         {!assistant && <header className="work-bar">
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
@@ -104,6 +114,7 @@ export default function App() {
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
+              {path === "/settings" && <p>管理模型接口、本地存储路径与界面偏好</p>}
               {path === "/documents" && <p>选择要用于简报的本机文件。</p>}
               {path === "/chat" && <p>结合会话上下文、确认的资料与工作流讨论问题。</p>}
               {path === "/task" && <p>输入目标，审阅助手给出的步骤，确认材料后开始执行。</p>}
@@ -175,7 +186,7 @@ export default function App() {
               <a className="work-link" href="#/briefs">返回历史</a>
             </div>
           )}
-          {path === "/settings" && <SettingsPage preview={preview} showCareerNav={showCareerNav} onCareerNavChange={changeCareerNav} />}
+          {path === "/settings" && <SettingsPage preview={preview} showCareerNav={showCareerNav} onCareerNavChange={changeCareerNav} showActivityNav={showActivityNav} onActivityNavChange={changeActivityNav} />}
           {current && !current.ready && <div className="work-pane">
             <h2 className="pane-title mb-3">{current.name}</h2>
             <p className="text-muted-foreground">{current.description}</p>

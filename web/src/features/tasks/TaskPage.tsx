@@ -125,7 +125,7 @@ function Stage({ view, preview, modelSettings, actions }: {
   const { task, phase } = view;
   const disabled = !actions;
   const modelItems = modelSettings ? [
-    { value: "default", label: modelSettings.model.model_id ? `默认 · ${modelSettings.model.model_id}` : "默认模型（未配置）" },
+    { value: "default", label: "助手默认 · 按设置分配" },
     ...(modelSettings.models ?? []).map(({ id, model_id, base_url }) => ({
       value: id, label: `${model_id} · ${new URL(base_url).host}`,
     })),

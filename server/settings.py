@@ -149,14 +149,77 @@ def load_chat_models(settings: Settings) -> dict[str, ModelInput]:
         raise ValueError("无法读取已保存的聊天模型配置，请检查本机配置文件。") from None
 
 
-def resolve_chat_model(request: Request, profile_id: str | None) -> Settings:
-    state = request.app.state
-    if profile_id is None:
+class ModelRouting(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    global_profile: str = Field(default="default", max_length=64)
+    assistant_profile: str = Field(default="global", max_length=64)
+
+
+def load_model_routing(settings: Settings) -> ModelRouting:
+    path = settings.data_dir / "model-routing.json"
+    if not path.exists() and not path.is_symlink():
+        return ModelRouting()
+    if path.is_symlink() or path.stat().st_size > CONFIG_LIMIT:
+        raise ValueError("无法读取模型路由配置")
+    return ModelRouting.model_validate_json(path.read_bytes())
+
+
+def resolve_profile(state, profile_id: str) -> Settings:
+    if profile_id == "default":
         return state.settings
     model = state.chat_models.get(profile_id)
     if model is None:
-        raise HTTPException(422, "所选聊天模型不可用，请重新选择。")
+        raise HTTPException(422, "所选模型不可用，请重新选择。")
     return model.resolve(state.settings)
+
+
+def resolve_global_model(request: Request) -> Settings:
+    return resolve_profile(request.app.state, request.app.state.model_routing.global_profile)
+
+
+def resolve_chat_model(request: Request, profile_id: str | None) -> Settings:
+    state = request.app.state
+    if profile_id is None:
+        profile_id = state.model_routing.assistant_profile
+        if profile_id == "global":
+            profile_id = state.model_routing.global_profile
+    return resolve_profile(state, profile_id)
+
+
+@router.put("/routing")
+async def update_routing(data: ModelRouting, request: Request):
+    state = request.app.state
+    resolve_profile(state, data.global_profile)
+    if data.assistant_profile != "global":
+        resolve_profile(state, data.assistant_profile)
+    try:
+        write_settings(state.settings.data_dir / "model-routing.json", data.model_dump(), CONFIG_LIMIT)
+    except OSError:
+        raise HTTPException(503, "模型分配保存失败，请检查目录权限。") from None
+    state.model_routing = data
+    return data
+
+
+@router.delete("/models/{profile_id}")
+async def delete_model(profile_id: str, request: Request):
+    from contextlib import closing
+    from server.storage.db import connect
+
+    state = request.app.state
+    if profile_id == "default":
+        raise HTTPException(409, "基础默认模型无法删除")
+    resolve_profile(state, profile_id)
+    if profile_id in (state.model_routing.global_profile, state.model_routing.assistant_profile):
+        raise HTTPException(409, "请先修改场景默认分配，再删除此模型")
+    with closing(connect(state.db_path)) as connection:
+        referenced = connection.execute(
+            "SELECT 1 FROM tasks WHERE model_profile_id=? AND status IN ('planning','awaiting_confirmation','running')",
+            (profile_id,),
+        ).fetchone()
+    if referenced:
+        raise HTTPException(409, "此模型仍被未完成任务引用，请先完成相关任务")
+    persist_chat_models(state, {key: value for key, value in state.chat_models.items() if key != profile_id})
+    return {"status": "ok"}
 
 
 def public_model(model: ModelInput, profile_id: str) -> dict:
@@ -210,7 +273,8 @@ def public_settings(settings: Settings):
 async def get_settings(request: Request):
     state = request.app.state
     return {**public_settings(state.settings),
-            "models": [public_model(model, key) for key, model in state.chat_models.items()]}
+            "models": [public_model(model, key) for key, model in state.chat_models.items()],
+            "routing": state.model_routing.model_dump()}
 
 
 @router.put("/model")
@@ -236,7 +300,7 @@ def model_client(settings: Settings) -> AsyncOpenAI:
 def editing_model(request: Request, profile_id: str | None) -> Settings:
     if profile_id == "new":
         return request.app.state.settings.model_copy(update={"model_api_key": None})
-    return resolve_chat_model(request, profile_id)
+    return resolve_profile(request.app.state, profile_id or "default")
 
 
 class ModelImport(ModelEndpoint):
@@ -322,3 +386,59 @@ async def test_model(data: ModelInput, request: Request, profile_id: str | None 
     else:
         return {"status": "ok", "message": "连接成功，模型已返回测试文本。配置尚未因此保存。"}
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+
+
+class WorkspaceAction(BaseModel):
+    directory: str
+
+
+@router.post("/workspace/open")
+async def open_workspace(data: WorkspaceAction, request: Request):
+    import subprocess
+    if data.directory not in ("source", "data"):
+        raise HTTPException(422, "请选择材料目录或应用数据目录")
+    settings = request.app.state.settings
+    directory = settings.source_dir if data.directory == "source" else settings.data_dir
+    try:
+        subprocess.run(["open", str(directory)], check=True, timeout=5,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        raise HTTPException(503, "无法打开目录，请复制路径后在访达中打开") from None
+    return {"status": "ok"}
+
+
+@router.post("/workspace/backup")
+async def backup_workspace(request: Request):
+    import sqlite3
+    import shutil
+    import zipfile
+    from datetime import datetime
+    from starlette.background import BackgroundTask
+    from fastapi.responses import FileResponse
+
+    state = request.app.state
+    if state.generation_busy:
+        raise HTTPException(409, "请等待当前生成结束后再导出备份")
+    temporary = Path(tempfile.mkdtemp(prefix="mini-paw-backup-"))
+    try:
+        with sqlite3.connect(state.db_path) as source, sqlite3.connect(temporary / "mini-paw.sqlite3") as target:
+            source.backup(target)
+        archive = temporary / "snapshot.zip"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
+            output.write(temporary / "mini-paw.sqlite3", "mini-paw.sqlite3")
+            root = state.settings.data_dir
+            for name in ("model-settings.json", "chat-models.json", "model-routing.json"):
+                path = root / name
+                if path.is_file() and not path.is_symlink():
+                    output.write(path, name)
+            resumes = root / "resumes"
+            if resumes.is_dir() and not resumes.is_symlink():
+                for path in resumes.rglob("*"):
+                    if path.is_file() and not any(part.is_symlink() for part in (path, *path.parents)):
+                        output.write(path, str(path.relative_to(root)))
+        return FileResponse(archive, media_type="application/zip",
+                            filename=f"mini-paw-{datetime.now():%Y%m%d-%H%M%S}.zip",
+                            background=BackgroundTask(shutil.rmtree, temporary))
+    except BaseException:
+        shutil.rmtree(temporary)
+        raise

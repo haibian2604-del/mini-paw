@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from server.briefs.service import GenerationError, GenerationResponse, event, model_deltas
 from server.careers.resumes import get_version
+from server.settings import resolve_global_model
 from server.storage.db import connect
 
 router = APIRouter()
@@ -59,10 +60,11 @@ async def stream(data: SuggestionInput, request: Request):
     with closing(connect(state.db_path)) as connection:
         if connection.execute("SELECT 1 FROM jobs WHERE id=?", (data.job_id,)).fetchone() is None:
             raise HTTPException(404, "找不到岗位")
-    if not all((state.settings.model_base_url, state.settings.model_id, state.settings.model_api_key)):
+    settings = resolve_global_model(request)
+    if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
         return JSONResponse({"error": {"code": "model_not_configured", "message": "请先配置云模型。"}}, status_code=503)
     if state.generation_busy:
         return JSONResponse({"error": {"code": "generation_busy", "message": "已有生成正在进行，请稍后重试。"}}, status_code=409)
     state.generation_busy = True
     id = str(uuid4())
-    return GenerationResponse(suggestions(id, state, data, state.settings), state=state)
+    return GenerationResponse(suggestions(id, state, data, settings), state=state)

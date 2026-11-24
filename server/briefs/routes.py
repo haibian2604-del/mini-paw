@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from server.briefs.repository import create_run, finish_run, get_run, list_runs
 from server.briefs.service import GenerationResponse, generate
 from server.documents.files import resolve_source
+from server.settings import resolve_global_model
 
 router = APIRouter(prefix="/api/briefs")
 
@@ -48,7 +49,7 @@ class BriefRequest(BaseModel):
 @router.post("/stream")
 async def stream(selection: BriefRequest, request: Request):
     state = request.app.state
-    settings = state.settings
+    settings = resolve_global_model(request)
     sources = []
     for source in selection.sources:
         metadata = resolve_source(settings.source_dir, source.name)

@@ -308,3 +308,108 @@ def test_import_selected_models_is_atomic_and_skips_existing(config, monkeypatch
         settings = client.get("/api/settings").json()
         assert settings["model"]["model_id"] == "original"
         assert [item["model_id"] for item in settings["models"]] == ["beta", "gamma"]
+
+
+def test_scene_routing_persists_and_protects_selected_models(config):
+    from starlette.requests import Request
+    from server.settings import resolve_chat_model, resolve_global_model
+
+    app = create_app(config)
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        profile = client.post("/api/settings/models", headers=ORIGIN,
+                              json=fields(model_id="scene", api_key=KEY)).json()["id"]
+        selection = {"global_profile": profile, "assistant_profile": "global"}
+        assert client.put("/api/settings/routing", headers=ORIGIN, json=selection).status_code == 200
+        request = Request({"type": "http", "app": app})
+        assert resolve_global_model(request).model_id == "scene"
+        assert resolve_chat_model(request, None).model_id == "scene"
+        assert resolve_chat_model(request, "default").model_id == "original"
+        assert client.delete(f"/api/settings/models/{profile}", headers=ORIGIN).status_code == 409
+        assert client.delete("/api/settings/models/default", headers=ORIGIN).status_code == 409
+        assert client.put("/api/settings/routing", headers=ORIGIN,
+                          json={"global_profile": "missing", "assistant_profile": "global"}).status_code == 422
+        assert client.get("/api/settings").json()["routing"] == selection
+    with client_for(config) as client:
+        assert client.get("/api/settings").json()["routing"] == selection
+        assert client.put("/api/settings/routing", headers=ORIGIN,
+                          json={"global_profile": "default", "assistant_profile": "global"}).status_code == 200
+        assert client.delete(f"/api/settings/models/{profile}", headers=ORIGIN).status_code == 200
+    with client_for(config) as client:
+        assert client.get("/api/settings").json()["models"] == []
+
+
+def test_workspace_backup_contains_consistent_database_and_snapshots(config):
+    import io
+    import sqlite3
+    import zipfile
+
+    app = create_app(config)
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        client.put("/api/settings/model", headers=ORIGIN, json=fields())
+        resumes = config.data_dir / "resumes"
+        resumes.mkdir(exist_ok=True)
+        (resumes / "sample.md").write_text("snapshot")
+        (resumes / "alias.md").symlink_to(config.source_dir / "private.md")
+        result = client.post("/api/settings/workspace/backup", headers=ORIGIN)
+        assert result.status_code == 200
+        assert "attachment" in result.headers["content-disposition"]
+        with zipfile.ZipFile(io.BytesIO(result.content)) as archive:
+            assert archive.read("resumes/sample.md") == b"snapshot"
+            assert "resumes/alias.md" not in archive.namelist()
+            assert json.loads(archive.read("model-settings.json"))["api_key"] == KEY
+            database = config.data_dir / "check.sqlite3"
+            database.write_bytes(archive.read("mini-paw.sqlite3"))
+            with sqlite3.connect(database) as connection:
+                assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        app.state.generation_busy = True
+        assert client.post("/api/settings/workspace/backup", headers=ORIGIN).status_code == 409
+
+
+def test_open_workspace_only_allows_configured_paths(config, monkeypatch):
+    calls = []
+    monkeypatch.setattr("subprocess.run", lambda args, **kwargs: calls.append(args))
+    with client_for(config) as client:
+        assert client.post("/api/settings/workspace/open", headers=ORIGIN,
+                           json={"directory": "/tmp"}).status_code == 422
+        assert client.post("/api/settings/workspace/open", headers=ORIGIN,
+                           json={"directory": "source"}).status_code == 200
+        assert calls == [["open", str(config.source_dir)]]
+
+
+def test_routed_generation_uses_scene_models_and_task_keeps_planning_profile(config):
+    app = create_app(config)
+    called = []
+    async def model_stream(settings, messages):
+        called.append(settings.model_id)
+        if "规划" in messages[0]["content"] or "JSON" in messages[0]["content"]:
+            yield '[{"title":"总结","description":"生成总结"}]'
+        else:
+            yield "测试结果"
+
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        profile = client.post("/api/settings/models", headers=ORIGIN,
+                              json=fields(model_id="scene", api_key=KEY)).json()["id"]
+        client.put("/api/settings/routing", headers=ORIGIN,
+                   json={"global_profile": profile, "assistant_profile": "default"})
+        app.state.model_stream = model_stream
+        (config.source_dir / "note.md").write_text("test")
+        response = client.post("/api/briefs/stream", headers=ORIGIN,
+                               json={"topic":"测试", "sources":[{"source_id":"S1","name":"note.md","text":"test"}]})
+        assert response.status_code == 200
+        assert called[-1] == "scene"
+        session = client.post("/api/chat/sessions", headers=ORIGIN, json={"title":"test"}).json()["id"]
+        response = client.post(f"/api/chat/sessions/{session}/stream", headers=ORIGIN,
+                               json={"request_id":"scene-chat","text":"hello","sources":[]})
+        assert response.status_code == 200
+        assert called[-1] == "original"
+        response = client.post("/api/tasks/plan/stream", headers=ORIGIN,
+                               json={"request_id":"scene-task","goal":"总结资料"})
+        assert response.status_code == 200
+        task = client.get("/api/tasks").json()["items"][0]
+        assert client.get(f"/api/tasks/{task['id']}").json()["model_profile_id"] == "default"
+        client.put("/api/settings/routing", headers=ORIGIN,
+                   json={"global_profile": profile, "assistant_profile": profile})
+        response = client.post(f"/api/tasks/{task['id']}/run/stream", headers=ORIGIN,
+                               json={"sources":[{"source_id":"S1","name":"note.md","text":"test"}]})
+        assert response.status_code == 200
+        assert called[-1] == "original"

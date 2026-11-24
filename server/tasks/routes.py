@@ -29,7 +29,11 @@ class PlanRequest(BaseModel):
 @router.post("/plan/stream")
 async def plan(selection: PlanRequest, request: Request):
     state = request.app.state
-    settings = resolve_chat_model(request, selection.model_profile_id)
+    profile_id = selection.model_profile_id
+    if profile_id is None:
+        routing = state.model_routing
+        profile_id = routing.global_profile if routing.assistant_profile == "global" else routing.assistant_profile
+    settings = resolve_chat_model(request, profile_id)
     if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
         return JSONResponse({"error": {"code": "model_not_configured", "message": "请配置模型地址、名称和密钥。"}}, status_code=503)
     if state.generation_busy:
@@ -46,7 +50,7 @@ async def plan(selection: PlanRequest, request: Request):
     try:
         task_id = str(uuid4())
         create_task(state.db_path, task_id, selection.request_id, selection.goal, settings.model_id,
-                    selection.model_profile_id)
+                    profile_id)
         return GenerationResponse(
             plan_stream(task_id, state.db_path, settings, selection.goal, state.model_stream),
             state=state, on_cancel=lambda: finish_task(state.db_path, task_id, "cancelled"),

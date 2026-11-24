@@ -338,7 +338,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
             <ChoiceSelect className="w-48" aria-label="聊天模型" value={modelProfileId}
               onValueChange={setModelProfileId} disabled={view.running}
               items={[
-                { value: "default", label: modelSettings.model.model_id ? `默认 · ${modelSettings.model.model_id}` : "默认模型（未配置）" },
+                { value: "default", label: "助手默认 · 按设置分配" },
                 ...(modelSettings.models ?? []).map(({ id, model_id, base_url }) => ({
                   value: id, label: `${model_id} · ${new URL(base_url).host}`,
                 })),
