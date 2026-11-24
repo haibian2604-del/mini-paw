@@ -180,6 +180,11 @@ export default function App() {
             {path === "/" && <span className="work-date">
               {new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date())}
             </span>}
+            {path === "/daily" && (
+              <a className={buttonVariants({ variant: "outline" })} href="https://aihot.news/" target="_blank" rel="noreferrer">
+                打开 AIHOT <ArrowUpRight aria-hidden="true" />
+              </a>
+            )}
             {path === "/briefs" && <a className={buttonVariants()} href="#/documents">新建简报</a>}
             {path === "/briefs/new" && <a className="work-link inline-flex items-center gap-1" href="#/documents"><ArrowLeft className="size-4" aria-hidden="true" />返回资料</a>}
             {brief && <a className="work-link inline-flex items-center gap-1" href="#/briefs"><ArrowLeft className="size-4" aria-hidden="true" />返回历史</a>}
