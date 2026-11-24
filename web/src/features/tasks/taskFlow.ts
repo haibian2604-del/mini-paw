@@ -69,6 +69,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     if (id !== undefined) {
       task = await deps.getTask(id);
       phase = phaseOf(task.status);
+      // 重读即已不在流中；失败路径也走这里，否则失败步骤会一直标着「执行中」。
+      activeStep = undefined;
     }
     tasks = await deps.listTasks();
   }

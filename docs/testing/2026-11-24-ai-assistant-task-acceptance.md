@@ -121,11 +121,11 @@ POST /api/tasks/ee9c69bd-…/run/stream → HTTP 409 {"error":{"code":"generatio
 
 ## 环境观察：已保存的档案模型在本账号不可用（非本任务缺陷）
 
-用设置页已保存的档案 `423fafa93b444b8883fa6a8ac74e4754`（`glm-5.4`，与默认模型同一 `open.bigmodel.cn`）规划时，真实服务返回 `started → error{"code":"model_failed","message":"模型生成失败，请检查模型配置后重试。"}`；回查任务 `52648ff8-d4d8-4c89-ae08-01a44457450c`：`status: failed`、`error_code: model_failed`、`model_id: glm-5.4`、0 步。说明：档案解析（`resolve_chat_model`，与 Chat 同一函数）与错误路径正确，`model_id` 记录了档案模型；失败原因在上游模型侧（该模型名/权限在当前账号不可用），与 Task 代码无关。前端对这条路径的处理（`phase → idle`、显示「失败」+ 服务端文案 + 「重新发起」、任务留在历史）由 `taskFlow.test.ts`「invalid plan…」用例覆盖；浏览器呈现列入待人工清单。`model_profile_id` 从规划透传到执行的约束由 `taskFlow.test.ts`「run streams each step, passes the planning profile through…」与「run on a task opened from history omits the profile」两个用例钉住（真实档案当前不可用，无法做真机透传验证）。
+用设置页已保存的档案 `423fafa93b444b8883fa6a8ac74e4754`（`glm-5.4`，与默认模型同一 `open.bigmodel.cn`）规划时，真实服务返回 `started → error{"code":"model_failed","message":"模型生成失败，请检查模型配置后重试。"}`；回查任务 `52648ff8-d4d8-4c89-ae08-01a44457450c`：`status: failed`、`error_code: model_failed`、`model_id: glm-5.4`、0 步。说明：档案解析（`resolve_chat_model`，与 Chat 同一函数）与错误路径正确，`model_id` 记录了档案模型；失败原因在上游模型侧（该模型名/权限在当前账号不可用），与 Task 代码无关。前端对这条路径的处理（`phase → idle`、显示「失败」+ 服务端文案 + 「重新发起」、任务留在历史）由 `taskFlow.test.ts`「invalid plan…」用例覆盖；浏览器呈现列入待人工清单。档案不再由页面透传：它随计划请求存入任务，执行时由后端回退（迁移 006），由 `tests/test_tasks.py::test_history_run_falls_back_to_the_recorded_profile` 与 `taskFlow.test.ts`「run streams each step, leaves the profile to the task record and ends done」钉住（真实档案当前不可用，无法做真机验证）。
 
 ## 自动化验证
 
-- `pnpm --dir web exec vitest run` → 17 个文件 77 个用例通过（Task 新增 18 个：`taskStream.test.ts` 3、`taskFlow.test.ts` 9、`TaskPage.test.tsx` 4）。
+- `pnpm --dir web exec vitest run` → 17 个文件 75 个用例通过（Task 新增 18 个：`taskStream.test.ts` 3、`taskFlow.test.ts` 11、`TaskPage.test.tsx` 4）。
 - `pnpm --dir web build`（`tsc --noEmit && vite build`）→ 退出码 0，产物 `web/dist/assets/index-D74E9Uf4.js` 即服务当前对外提供的版本。
 - `uv run pytest -q` → 188 passed（后端未改动）。
 
