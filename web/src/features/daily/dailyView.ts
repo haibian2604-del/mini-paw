@@ -30,21 +30,26 @@ export function createDailyView(deps: DailyDeps, notify: () => void) {
   let entries: DailyArchiveEntry[] | undefined;
   let loading = false;
   let error: DailyView["error"];
-  let previous: (() => Promise<void>) | undefined;
+  let previous: ((current: () => boolean) => Promise<void>) | undefined;
+  let revision = 0;
 
   function view(): DailyView {
     return { mode, today, report, entries, loading, error };
   }
 
-  function run(action: () => Promise<void>) {
+  function run(action: (current: () => boolean) => Promise<void>) {
     previous = action;
+    const request = ++revision;
+    const current = () => request === revision;
     loading = true;
     error = undefined;
     notify();
-    return action().then(() => {
+    return action(current).then(() => {
+      if (!current()) return;
       loading = false;
       notify();
     }, (err: unknown) => {
+      if (!current()) return;
       loading = false;
       error = asError(err);
       notify();
@@ -52,23 +57,28 @@ export function createDailyView(deps: DailyDeps, notify: () => void) {
   }
 
   function load() {
-    return run(async () => {
+    return run(async (current) => {
       mode = "latest";
-      report = await deps.latest();
+      report = undefined;
+      const incoming = await deps.latest();
+      if (current()) report = incoming;
     });
   }
 
   function openArchive() {
-    return run(async () => {
+    return run(async (current) => {
       mode = "archive";
-      entries = await deps.archive();
+      const incoming = await deps.archive();
+      if (current()) entries = incoming;
     });
   }
 
   function openDate(date: string) {
-    return run(async () => {
+    return run(async (current) => {
       mode = "issue";
-      report = await deps.issue(date);
+      report = undefined;
+      const incoming = await deps.issue(date);
+      if (current()) report = incoming;
     });
   }
 

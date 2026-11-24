@@ -16,6 +16,7 @@ from server.chat.repository import interrupt_running as interrupt_chat_running
 from server.chat.routes import router as chat_router
 from server.daily.client import DailyClient
 from server.daily.routes import router as daily_router
+from server.daily.assets import router as daily_assets_router
 from server.models.client import stream_model
 from server.careers.applications import router as applications_router
 from server.careers.jobs import router as jobs_router
@@ -142,6 +143,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(chat_router)
     app.include_router(tasks_router)
     app.include_router(daily_router)
+    app.include_router(daily_assets_router)
     app.include_router(prompts_router)
     app.include_router(catalog_router)
     app.include_router(jobs_router)

@@ -93,3 +93,22 @@ test("loading covers the action and clears when it settles", async () => {
   expect(during).toBe(true);
   expect(daily.view().loading).toBe(false);
 });
+
+test("a late response cannot replace a newer issue and failed dates clear old content", async () => {
+  let release!: (value: DailyReport) => void;
+  const daily = createDailyView(deps({
+    latest: () => new Promise((resolve) => { release = resolve; }),
+    issue: async (date) => {
+      if (date === "2026-11-19") throw Error("没有该期");
+      return report(date);
+    },
+  }), () => {});
+  const first = daily.load();
+  await daily.openDate("2026-11-21");
+  release(report("2026-11-24"));
+  await first;
+  expect(daily.view().report?.date).toBe("2026-11-21");
+  await daily.openDate("2026-11-19");
+  expect(daily.view().report).toBeUndefined();
+  expect(daily.view().error?.message).toBe("没有该期");
+});

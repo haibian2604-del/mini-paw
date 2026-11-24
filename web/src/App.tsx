@@ -1,10 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowUpRight, FileText, RefreshCw } from "lucide-react";
+import { ArrowLeft, FileText, RefreshCw } from "lucide-react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
 import { BriefComposer } from "@/features/briefs/BriefComposer";
 import { ChatPage } from "@/features/chat/ChatPage";
+import { CollectionsPage, type BookmarkRecord } from "@/features/collections/CollectionsPage";
+import { useLoad } from "@/features/careers/api";
+import { NewsTodoList } from "@/features/daily/NewsTodoList";
 import { DailyPage } from "@/features/daily/DailyPage";
 import { PromptPage } from "@/features/prompts/PromptPage";
 import { DocumentCatalog } from "@/features/documents/DocumentCatalog";
@@ -35,6 +38,12 @@ export default function App() {
   const preview = new URLSearchParams(location.search).get("preview") === "1";
   const path = useSyncExternalStore(subscribeRoute, currentRoute);
   const current = getPage(path);
+  const collections = useLoad<{ items: BookmarkRecord[] }>(preview ? undefined : "/api/collections");
+  useEffect(() => {
+    const refresh = () => collections.refresh();
+    window.addEventListener("mini-paw:collections-changed", refresh);
+    return () => window.removeEventListener("mini-paw:collections-changed", refresh);
+  }, [collections.refresh]);
   const assistant = assistantBase(path);
   const [showCareerNav, setShowCareerNav] = useState(() => {
     try {
@@ -96,6 +105,7 @@ export default function App() {
                     aria-current={(isAssistantPath(path) && isAssistantPath(page.path)) || current?.path === page.path ? "page" : undefined}>
                     <page.icon className="size-4 shrink-0" aria-hidden="true" />
                     <span>{page.name}</span>
+                    {page.path === "/assets/collections" && !!collections.data?.items.length && <span className="work-tag ml-auto" aria-label={`已收藏 ${collections.data.items.length} 条`}>{collections.data.items.length}</span>}
                   </a>
                 ))}
               </div>
@@ -104,13 +114,13 @@ export default function App() {
         </nav>
         <p className="work-local">本地工作区</p>
       </aside>
-      <div className={path === "/" ? "work-surface dashboard-surface" : path === "/settings" ? "work-surface settings-surface" : path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
+      <div className={path === "/" ? "work-surface dashboard-surface" : (path === "/settings" || path === "/daily") ? `work-surface ${path === "/daily" ? "daily-surface" : "settings-surface"}` : path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
         {!assistant && <header className="work-bar">
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
         </header>}
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
-          <div className={path === "/" ? "sr-only" : "work-intro"}>
+          <div className={(path === "/" || path === "/daily") ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
@@ -126,11 +136,6 @@ export default function App() {
             {path === "/" && <span className="work-date">
               {new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date())}
             </span>}
-            {path === "/daily" && (
-              <a className={buttonVariants({ variant: "outline" })} href="https://aihot.news/" target="_blank" rel="noreferrer">
-                打开 AIHOT <ArrowUpRight aria-hidden="true" />
-              </a>
-            )}
             {path === "/briefs" && <a className={buttonVariants()} href="#/documents">新建简报</a>}
             {path === "/briefs/new" && <a className="work-link inline-flex items-center gap-1" href="#/documents"><ArrowLeft className="size-4" aria-hidden="true" />返回资料</a>}
             {brief && <a className="work-link inline-flex items-center gap-1" href="#/briefs"><ArrowLeft className="size-4" aria-hidden="true" />返回历史</a>}
@@ -157,6 +162,7 @@ export default function App() {
           {path === "/chat" && <ChatPage preview={preview} />}
           {path === "/task" && <TaskPage preview={preview} />}
           {path === "/daily" && <DailyPage preview={preview} />}
+          {path === "/assets/collections" && <CollectionsPage preview={preview} />}
           {path === "/assets/prompts" && <PromptPage preview={preview} />}
           {preview && (path === "/connections/activity" || path === "/jobs" || path.startsWith("/jobs/")) && (
             <section className="work-pane space-y-3">
@@ -164,7 +170,7 @@ export default function App() {
               <a className={buttonVariants()} href={`/${location.hash}`}>打开工作台</a>
             </section>
           )}
-          {!preview && path === "/connections/activity" && <Reminders />}
+          {!preview && path === "/connections/activity" && <><Reminders /><NewsTodoList /></>}
           {!preview && path === "/jobs/resumes" && <Resumes />}
           {!preview && (path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
             <Jobs key={path} id={path === "/jobs" ? undefined : path.slice("/jobs/".length)} />}

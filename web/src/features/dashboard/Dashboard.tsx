@@ -19,6 +19,7 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
   const settings = useLoad<{ workspace: { source_dir: string } }>(preview ? undefined : "/api/settings");
   const prompts = useLoad<{ items: unknown[] }>(preview ? undefined : "/api/prompts");
   const reminders = useLoad<{ items: Reminder[] }>(preview ? undefined : "/api/reminders");
+  const newsTodos = useLoad<{ items: { id: string; title: string; due_at: string }[] }>(preview ? undefined : "/api/daily-todos");
   const jobs = useLoad<{ items: Job[] }>(preview ? undefined : "/api/jobs");
   const health = useLoad<{ status: string }>(preview ? undefined : "/api/health");
   const [command, setCommand] = useState("");
@@ -29,7 +30,13 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
   const [notice, setNotice] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const docs = preview ? [...exampleDocuments] : sources.data?.items;
-  const items = reminders.data?.items ?? [];
+  const items: Reminder[] = [
+    ...(reminders.data?.items ?? []),
+    ...(newsTodos.data?.items ?? []).map((todo) => ({
+      ...todo, job_id: "", company: "新闻行动", kind: "follow_up",
+      is_due: new Date(todo.due_at) <= new Date(),
+    })),
+  ];
   const groups = classifyReminders(items);
   const recent = [...(docs ?? [])].sort((a: Source, b: Source) => (b.updated_at ?? 0) - (a.updated_at ?? 0)).slice(0, 4);
   const ready = health.data?.status === "ok";
@@ -70,9 +77,9 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
     finally { setBusy(false); }
   }
 
-  async function complete(id: string) {
+  async function complete(id: string, news: boolean) {
     setBusy(true);
-    try { await api(`/api/reminders/${id}`, "PATCH", { completed: true }); reminders.refresh(); }
+    try { await api(news ? `/api/daily-todos/${id}` : `/api/reminders/${id}`, "PATCH", { completed: true }); reminders.refresh(); newsTodos.refresh(); }
     catch (error) { setNotice(error instanceof Error ? error.message : "操作失败"); }
     finally { setBusy(false); }
   }
@@ -101,9 +108,9 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
           <p className="truncate text-xs text-muted-foreground" title={detail}>{detail}</p>
         </a>)}
       </div>
-      {(notice || sources.error || settings.error || prompts.error || reminders.error || jobs.error) && <p role="status" className="text-sm text-destructive">
-        {notice || sources.error || settings.error || prompts.error || reminders.error || jobs.error}
-        <Button variant="ghost" size="sm" onClick={() => { sources.refresh(); settings.refresh(); prompts.refresh(); reminders.refresh(); jobs.refresh(); }}>刷新数据</Button>
+      {(notice || sources.error || settings.error || prompts.error || reminders.error || newsTodos.error || jobs.error) && <p role="status" className="text-sm text-destructive">
+        {notice || sources.error || settings.error || prompts.error || reminders.error || newsTodos.error || jobs.error}
+        <Button variant="ghost" size="sm" onClick={() => { sources.refresh(); settings.refresh(); prompts.refresh(); reminders.refresh(); newsTodos.refresh(); jobs.refresh(); }}>刷新数据</Button>
       </p>}
       <div className="grid items-stretch gap-4 lg:grid-cols-12">
         <section className="dashboard-card dashboard-command lg:col-span-8">
@@ -150,8 +157,8 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
           {[{title:"到期未处理",values:groups.overdue,empty:"添加跟进提醒",urgent:true},{title:"今日待办",values:groups.today,empty:"添加今日第一条待办",urgent:false},{title:"未来七天面试",values:groups.upcoming,empty:"添加面试日程",urgent:false}].map(({title,values,empty,urgent}) => <div key={title} className="min-w-0">
             <h3 className={`mb-2 text-sm font-medium ${urgent && values.length ? "text-[#B91C1C]" : ""}`}>{title}<span className="ml-2 text-xs text-muted-foreground">{values.length}</span></h3>
             {values.length ? <ul className="divide-y">{values.slice(0,3).map((item) => <li className="flex items-start gap-2 py-2" key={item.id}>
-              <Checkbox aria-label={`完成 ${item.company} ${item.title}`} checked={false} disabled={busy} onCheckedChange={() => void complete(item.id)} />
-              <div className="min-w-0 text-sm"><a className="work-link wrap-anywhere" href={`#/jobs/${item.job_id}`}>{item.company} · {item.title}</a><p className="text-xs text-muted-foreground">{when(item.due_at)}</p></div>
+              <Checkbox aria-label={`完成 ${item.company} ${item.title}`} checked={false} disabled={busy} onCheckedChange={() => void complete(item.id, !item.job_id)} />
+              <div className="min-w-0 text-sm"><a className="work-link wrap-anywhere" href={item.job_id ? `#/jobs/${item.job_id}` : "#/daily"}>{item.company} · {item.title}</a><p className="text-xs text-muted-foreground">{when(item.due_at)}</p></div>
             </li>)}{values.length > 3 && <li><a href="#/connections/activity" className="work-link text-xs">查看全部 {values.length} 项 →</a></li>}</ul> :
               <button className="dashboard-empty w-full text-xs" disabled={preview} onClick={() => setCreating(true)}><Plus className="size-4" />{empty}</button>}
           </div>)}

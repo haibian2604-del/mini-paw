@@ -12,7 +12,8 @@ test("preview renders examples and never fetches", () => {
     expect(html).toContain(exampleDailyReport.lead!.title);
     expect(html).toContain("AIHOT 日报");
     expect(html).toContain("往期日报");
-    expect(html).toContain(exampleDailyArchive[0].date);
+    expect(html).toContain('aria-label="往期日报"');
+    expect(html).toContain(exampleDailyReport.date);
   } finally {
     fetchSpy.mockRestore();
   }
@@ -20,12 +21,12 @@ test("preview renders examples and never fetches", () => {
 
 test("DailyIssueView renders lead, highlights, sections, flashes and http(s)-only links", () => {
   const html = renderToStaticMarkup(<DailyIssueView report={exampleDailyReport} isLatest={false} />);
-  expect(html).toContain("最近一期 · 2026-11-24");
+  expect(html).toContain("往期日报 · 2026-11-24");
   expect(html).toContain(exampleDailyReport.lead!.title);
   expect(html).toContain(exampleDailyReport.lead!.leadParagraph);
   expect(html).toContain("今日看点");
   expect(html).toContain(exampleDailyReport.highlights![0].title);
-  expect(html).toContain("模型与基准");
+  expect(html).toContain("模型发布/更新");
   expect(html).toContain("推理模型评测新基准发布，长程任务表现差距拉大");
   expect(html).toContain("新基准覆盖多步工具调用场景，头部模型完成率领先开源模型约 20 个百分点。");
   expect(html).toContain("机器之心");
@@ -43,7 +44,7 @@ test("DailyIssueView renders lead, highlights, sections, flashes and http(s)-onl
 
 test("today's issue hides the latest marker", () => {
   const html = renderToStaticMarkup(<DailyIssueView report={exampleDailyReport} isLatest={true} />);
-  expect(html).not.toContain("最近一期");
+  expect(html).not.toContain("往期日报 ·");
 });
 
 test("null links render as plain text without anchors", () => {
