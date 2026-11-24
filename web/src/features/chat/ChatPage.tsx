@@ -168,7 +168,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
   }, [running]);
 
   function beginSend() {
-    if (!chat || !view || view.running || !view.sessionId) return;
+    if (!chat || !view || view.running) return;
     const sending = chat.session.send();
     sendPromise.current = sending;
     void sending.finally(() => {
@@ -320,7 +320,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
               <p>从一个问题开始，或带上资料一起讨论。</p>
               <div className="chat-starters">
                 {["帮我梳理今天的工作重点", "我可以怎样使用这个工作站？"].map((text) => (
-                  <Button key={text} variant="ghost" disabled={!view.sessionId} onClick={() => {
+                  <Button key={text} variant="ghost" disabled={view.running} onClick={() => {
                     chat.session.setDraft(text);
                     document.getElementById("chat-question")?.focus();
                   }}>{text}<ArrowRight aria-hidden="true" /></Button>
@@ -349,8 +349,8 @@ export function ChatPage({ preview }: { preview: boolean }) {
               <Textarea id="chat-question"
                 value={view.draft}
                 maxLength={4000}
-                disabled={!view.sessionId || view.running}
-                placeholder={view.sessionId ? "输入问题，Enter 发送，Shift+Enter 换行" : "新建或选择一个会话后即可发送"}
+                disabled={view.running}
+                placeholder="输入问题，Enter 发送，Shift+Enter 换行"
                 onChange={(event) => chat.session.setDraft(event.target.value)}
                 onCompositionStart={() => { composing.current = true; }}
                 onCompositionEnd={() => { composing.current = false; }}
@@ -369,7 +369,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
               <span className="work-tag" aria-label={`已确认 ${view.sources.length} 份片段，最多 4 份`}>
                 已确认片段 {view.sources.length} / 4
               </span>
-              <div className="flex items-center gap-3"><span className="text-xs text-muted-foreground">{Array.from(view.draft).length} / 4,000</span><Button type="submit" disabled={!view.sessionId || view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button></div>
+              <div className="flex items-center gap-3"><span className="text-xs text-muted-foreground">{Array.from(view.draft).length} / 4,000</span><Button type="submit" disabled={view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button></div>
             </div>
           </form>
           <details className="chat-sources"><summary><Paperclip className="size-4" aria-hidden="true" />选择本轮资料 · 已确认 {view.sources.length} / 4</summary><SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={confirmSources} /></details>

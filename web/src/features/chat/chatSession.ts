@@ -92,8 +92,8 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
   }
 
   async function send() {
-    if (running || !sessionId || !draft.trim()) return;
-    const sid = sessionId;
+    if (running || !draft.trim()) return;
+    let sid = sessionId;
     const text = draft;
     const request = { request_id: crypto.randomUUID(), text, sources };
     running = true;
@@ -103,6 +103,15 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
     notify();
     abort = new AbortController();
     try {
+      if (!sid) {
+        const created = await deps.createSession();
+        sid = created.id;
+        sessionId = sid;
+        detail = created;
+        sessions = [created, ...sessions];
+        notify();
+      }
+      if (abort.signal.aborted) throw abort.signal.reason;
       const response = await deps.openStream(sid, request, abort.signal);
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
@@ -140,7 +149,7 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
       running = false;
       if (abort.signal.aborted) {
         draft = text;
-        detail = await deps.getSession(sid);
+        if (sid) detail = await deps.getSession(sid);
       } else {
         error = err instanceof Error ? err.message : "发送失败，请重试。";
       }

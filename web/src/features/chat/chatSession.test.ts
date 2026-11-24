@@ -342,3 +342,26 @@ test("rename updates detail and session list", async () => {
   expect(chat.view().detail?.title).toBe("求职助手");
   expect(chat.view().sessions[0]?.title).toBe("求职助手");
 });
+
+test("first send creates a session and sends the draft exactly once", async () => {
+  const store = { sessions: [] as ChatSession[] };
+  const stream = vi.fn(async (_body: unknown) => sse('event: completed\ndata: {"id":"t1"}\n\n'));
+  const deps = storeDeps(store, stream);
+  deps.createSession = vi.fn(async () => { const item = session("new"); store.sessions.push(item); return item; });
+  const chat = createChatSession(deps, () => {});
+  chat.setDraft("第一次提问");
+  await chat.send();
+  expect(deps.createSession).toHaveBeenCalledOnce();
+  expect(stream).toHaveBeenCalledOnce();
+  expect(stream.mock.calls[0]?.[0]).toMatchObject({ text: "第一次提问" });
+});
+
+test("failed first-session creation keeps the draft and allows retry", async () => {
+  const deps = storeDeps({ sessions: [] }, async () => { throw new Error("not sent"); });
+  const chat = createChatSession(deps, () => {});
+  chat.setDraft("保留草稿");
+  await chat.send();
+  expect(chat.view().draft).toBe("保留草稿");
+  expect(chat.view().running).toBe(false);
+  expect(chat.view().error).toBeTruthy();
+});
