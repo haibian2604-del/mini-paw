@@ -125,13 +125,14 @@ function SourcePreview({ names, examples, onConfirm }: {
   );
 }
 
-export function SourcePicker({ examples, onConfirm }: {
+export function SourcePicker({ examples, initialSelected = [], onConfirm }: {
   examples?: readonly ExampleSource[];
+  initialSelected?: string[];
   onConfirm: (sources: ConfirmedSource[]) => void;
 }) {
   const [list, setList] = useState<LoadState<Source>>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState(initialSelected);
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
@@ -212,7 +213,7 @@ export function SourcePicker({ examples, onConfirm }: {
           <ul className="divide-y">
             {selected.map((name) => <li key={name} className="py-3 wrap-anywhere">{name}</li>)}
           </ul>
-        ) : <p className="text-muted-foreground">请选择要用于简报的文件。</p>}
+        ) : <p className="text-muted-foreground">请选择本轮要使用的文件。</p>}
         <div>
           <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogTrigger render={<Button disabled={selected.length === 0} />}>

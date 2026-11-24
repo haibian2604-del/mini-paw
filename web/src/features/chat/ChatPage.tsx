@@ -4,7 +4,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -106,6 +106,34 @@ export function ChatSessionList({ sessions, activeId, onOpen, onDelete, deleteDi
         </li>
       ))}
     </ul>
+  );
+}
+
+function ChatSourceDialog({ sources = [], preview = false, disabled, onConfirm }: {
+  sources?: ChatSource[];
+  preview?: boolean;
+  disabled?: boolean;
+  onConfirm: (sources: ChatSource[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button type="button" variant="ghost" size="sm" className="px-1.5 text-xs text-muted-foreground" disabled={disabled} />}>
+        <Paperclip aria-hidden="true" />选择本轮资料 · {sources.length}/4 已确认
+      </DialogTrigger>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>选择本轮资料</DialogTitle>
+          <DialogDescription>最多选择 4 份资料。预览并确认片段后，才会随本轮消息发送。</DialogDescription>
+        </DialogHeader>
+        {open && <SourcePicker examples={preview ? exampleDocuments : undefined}
+          initialSelected={sources.map(({ name }) => name)}
+          onConfirm={(confirmed) => {
+            onConfirm(confirmed);
+            if (confirmed.length > 0) setOpen(false);
+          }} />}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -291,13 +319,10 @@ export function ChatPage({ preview }: { preview: boolean }) {
             </p>
             <ChatMessageList turns={exampleTurns} />
           </section>
-          <section className="chat-composer space-y-1.5" aria-label="发送消息">
+          <section className="chat-composer space-y-1" aria-label="发送消息">
             <Textarea aria-label="问题" rows={1} disabled placeholder="预览页面中不可发送" />
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-              <details className="chat-sources min-w-0 flex-1">
-                <summary><Paperclip className="size-4 shrink-0" aria-hidden="true" />选择本轮资料</summary>
-                <SourcePicker examples={exampleDocuments} onConfirm={() => {}} />
-              </details>
+              <ChatSourceDialog preview onConfirm={() => {}} />
               <Button size="sm" disabled>发送</Button>
             </div>
           </section>
@@ -381,7 +406,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
           )}
           <div ref={messageEnd} />
         </section>
-        <section className="chat-composer space-y-1.5" aria-label="发送消息">
+        <section className="chat-composer space-y-1" aria-label="发送消息">
           <form id="chat-send-form" onSubmit={(event) => {
             event.preventDefault();
             beginSend();
@@ -392,7 +417,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
                 value={view.running ? "" : view.draft}
                 maxLength={4000}
                 disabled={view.running}
-                placeholder="输入问题，Enter 发送，Shift+Enter 换行"
+                placeholder="输入消息…" aria-description="Enter 发送，Shift+Enter 换行"
                 onChange={(event) => chat.session.setDraft(event.target.value)}
                 onCompositionStart={() => { composing.current = true; }}
                 onCompositionEnd={() => { composing.current = false; }}
@@ -405,10 +430,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
             </label>
           </form>
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-            <details className="chat-sources min-w-0 flex-1">
-              <summary><Paperclip className="size-4 shrink-0" aria-hidden="true" />选择本轮资料 · {view.sources.length}/4 已确认</summary>
-              <SourcePicker onConfirm={confirmSources} />
-            </details>
+            <ChatSourceDialog sources={view.sources} disabled={view.running} onConfirm={confirmSources} />
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <span className="text-xs text-muted-foreground">{Array.from(view.running ? "" : view.draft).length} / 4,000</span>
               <Button type="submit" form="chat-send-form" size="sm" disabled={view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button>
