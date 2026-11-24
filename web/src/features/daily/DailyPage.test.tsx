@@ -30,7 +30,8 @@ test("DailyIssueView renders lead, highlights, sections, flashes and http(s)-onl
   expect(html).toContain("新基准覆盖多步工具调用场景，头部模型完成率领先开源模型约 20 个百分点。");
   expect(html).toContain("机器之心");
   expect(html).toContain("快讯");
-  expect(html).toContain("08:40");
+  expect(html).toContain("07:56");
+  expect(html).not.toContain("2026-11-22T23:56:00.000Z");
   const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
   expect(hrefs.length).toBeGreaterThan(0);
   expect(hrefs.every((href) => /^https?:\/\//.test(href))).toBe(true);

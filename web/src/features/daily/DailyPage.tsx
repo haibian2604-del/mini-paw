@@ -16,6 +16,14 @@ function ItemLinks({ links }: { links?: DailyLink }) {
   );
 }
 
+function formatFlashTime(value: string): string {
+  try {
+    return new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+  } catch {
+    return value;
+  }
+}
+
 export function DailyIssueView({ report, isLatest }: { report: DailyReport; isLatest: boolean }) {
   const empty = !report.lead && report.sections.length === 0;
   return (
@@ -66,7 +74,7 @@ export function DailyIssueView({ report, isLatest }: { report: DailyReport; isLa
           <ul className="space-y-3">
             {report.flashes.map((flash, index) => (
               <li key={index} className="space-y-1">
-                <p className="wrap-anywhere"><span className="work-tag">{flash.publishedAt}</span> {flash.title} · {flash.source.name}</p>
+                <p className="wrap-anywhere"><span className="work-tag">{formatFlashTime(flash.publishedAt)}</span> {flash.title} · {flash.source.name}</p>
                 <ItemLinks links={flash.links} />
               </li>
             ))}

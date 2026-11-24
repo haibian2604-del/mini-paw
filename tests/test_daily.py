@@ -53,13 +53,6 @@ def archive_payload():
     }]}
 
 
-def ok_handler(payload_by_path):
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=payload_by_path(request.url.path),
-                              headers={"ETag": 'W/"a"', "Cache-Control": "max-age=60, must-revalidate"})
-    return handler
-
-
 def test_three_routes_pass_through_validated_payload(settings):
     seen = []
 
@@ -128,6 +121,7 @@ def test_missing_issue_maps_404(settings):
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "daily_not_found"
+    assert response.headers["Cache-Control"] == "no-store"
 
 
 def test_empty_day_report_is_valid(settings):
@@ -147,7 +141,7 @@ def test_empty_day_report_is_valid(settings):
 
 
 @pytest.mark.parametrize("case", [
-    "schema_version", "no_report", "no_links", "bad_json", "too_large", "redirect", "server_error",
+    "schema_version", "no_report", "no_links", "flash_no_published_at", "bad_json", "too_large", "redirect", "server_error",
 ])
 def test_contract_violations_map_502(settings, case):
     calls = []
@@ -163,6 +157,9 @@ def test_contract_violations_map_502(settings, case):
             return httpx.Response(200, json=payload)
         if case == "no_links":
             del payload["report"]["links"]
+            return httpx.Response(200, json=payload)
+        if case == "flash_no_published_at":
+            del payload["report"]["flashes"][0]["publishedAt"]
             return httpx.Response(200, json=payload)
         if case == "bad_json":
             return httpx.Response(200, content=b"<html>not json</html>",

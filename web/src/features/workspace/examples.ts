@@ -124,9 +124,9 @@ export const exampleDailyReport: DailyReport = {
     },
   ],
   flashes: [
-    { title: "某头部云厂商宣布推理价格下调 30%", source: { name: "财新科技" }, links: { aihot: "https://aihot.news/", original: null }, publishedAt: "08:40" },
-    { title: "欧盟 AI 法案配套细则进入最后磋商", source: { name: "路透社" }, links: { aihot: "https://aihot.news/", original: null }, publishedAt: "07:55" },
-    { title: "国内首个医疗大模型评测平台上线", source: { name: "健康界" }, links: { aihot: "https://aihot.news/", original: null }, publishedAt: "07:30" },
+    { title: "某头部云厂商宣布推理价格下调 30%", source: { name: "财新科技" }, links: { aihot: "https://aihot.news/", original: null }, publishedAt: "2026-11-23T00:12:00.000Z" },
+    { title: "欧盟 AI 法案配套细则进入最后磋商", source: { name: "路透社" }, links: { aihot: "https://aihot.news/", original: null }, publishedAt: "2026-11-22T23:56:00.000Z" },
+    { title: "国内首个医疗大模型评测平台上线", source: { name: "健康界" }, links: { aihot: "https://aihot.news/", original: null }, publishedAt: "2026-11-22T23:40:00.000Z" },
   ],
   highlights: [
     {

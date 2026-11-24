@@ -26,7 +26,9 @@ async def _read(request: Request, fetch) -> JSONResponse:
     try:
         payload = await fetch(request.app.state.daily_client)
     except DailyUnavailable as exc:
-        headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after is not None else None
+        headers = {"Cache-Control": "no-store"}
+        if exc.retry_after is not None:
+            headers["Retry-After"] = str(exc.retry_after)
         return JSONResponse({"error": {"code": exc.code, "message": exc.message}},
                             status_code=_STATUS[exc.code], headers=headers)
     return JSONResponse(payload, headers={"Cache-Control": "no-store"})
