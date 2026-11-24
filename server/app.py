@@ -67,14 +67,15 @@ class LocalRequests:
             await error(403, "invalid_origin", "请从本机工作台发起请求")(scope, receive, send)
             return
 
+        limit = 10 * 1024 * 1024 if scope["path"] == "/api/sources/import" else BODY_LIMIT
         body = bytearray()
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
             chunk = message.get("body", b"")
-            if len(body) + len(chunk) > BODY_LIMIT:
-                await error(413, "body_too_large", "请求内容超过 128 KiB")(scope, receive, send)
+            if len(body) + len(chunk) > limit:
+                await error(413, "body_too_large", "导入文件超过 10 MiB" if limit != BODY_LIMIT else "请求内容超过 128 KiB")(scope, receive, send)
                 return
             body.extend(chunk)
             if not message.get("more_body", False):

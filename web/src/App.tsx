@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowUpRight, FileText, RefreshCw } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Dashboard } from "@/features/dashboard/Dashboard";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
 import { BriefComposer } from "@/features/briefs/BriefComposer";
@@ -10,7 +10,7 @@ import { PromptPage } from "@/features/prompts/PromptPage";
 import { DocumentCatalog } from "@/features/documents/DocumentCatalog";
 import { Reminders } from "@/features/reminders/Reminders";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
-import { exampleDocuments, type Brief } from "@/features/workspace/examples";
+import { exampleDocuments } from "@/features/workspace/examples";
 import { TaskPage } from "@/features/tasks/TaskPage";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { assistantBase, isAssistantPath } from "@/features/workspace/assistantTabs";
@@ -27,77 +27,6 @@ function subscribeRoute(onChange: () => void) {
 
 function currentRoute() {
   return window.location.hash.slice(1) || "/";
-}
-
-function ServiceStatus() {
-  const [attempt, setAttempt] = useState(0);
-  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
-
-  useEffect(() => {
-    const controller = new AbortController();
-    async function check() {
-      try {
-        const response = await fetch("/api/health", { signal: controller.signal });
-        const healthy = response.ok && (await response.json()).status === "ok";
-        if (!controller.signal.aborted) setStatus(healthy ? "ready" : "failed");
-      } catch {
-        if (!controller.signal.aborted) setStatus("failed");
-      }
-    }
-    void check();
-    return () => controller.abort();
-  }, [attempt]);
-
-  return status === "failed" ? (
-    <Alert variant="destructive" className="mb-5">
-      <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-        无法连接本机服务。
-        <Button variant="outline" onClick={() => {
-          setStatus("loading");
-          setAttempt((previous) => previous + 1);
-        }}><RefreshCw aria-hidden="true" />重试</Button>
-      </AlertDescription>
-    </Alert>
-  ) : (
-    <p className="mb-4 text-sm text-muted-foreground" role="status">
-      {status === "ready" ? "本机服务已就绪" : "正在检查本机服务…"}
-    </p>
-  );
-}
-
-function Home({ briefs, preview }: { briefs: Brief[]; preview: boolean }) {
-  return (
-    <div className="work-grid">
-      <section className="work-pane work-feature">
-        <h2>从本机资料新建简报</h2>
-        <p className="max-w-sm text-muted-foreground">选取 PDF 或 Markdown，确认本轮片段，再生成带来源的简报。</p>
-        <a className={buttonVariants()} href="#/documents">新建简报 <ArrowUpRight aria-hidden="true" /></a>
-      </section>
-      <section className="work-pane space-y-4">
-        <div className="pane-heading"><h2 className="pane-title">最近资料</h2><a className="work-link" href="#/documents">查看全部</a></div>
-        {preview ? (
-          <ul className="divide-y">
-            {exampleDocuments.map(({ name, format }) => (
-              <li key={name} className="flex items-center gap-3 py-3 wrap-anywhere">
-                <span className="work-tag">{format.toUpperCase()}</span>{name}
-              </li>
-            ))}
-          </ul>
-        ) : <p className="text-muted-foreground">在文档资料页查看本机目录。</p>}
-      </section>
-      {preview && (
-        <section className="work-pane col-span-full space-y-3">
-          <div className="pane-heading"><h2 className="pane-title">今日待办与动态摘要</h2><a className="work-link" href="#/connections/activity">查看消息流</a></div>
-          <p className="text-muted-foreground">待办和平台动态将在相应功能开放后显示。</p>
-        </section>
-      )}
-      {!preview && <Reminders summary />}
-      <section className="work-pane col-span-full space-y-4">
-        <div className="pane-heading"><h2 className="pane-title">近期简报</h2><a className="work-link" href="#/briefs">查看历史</a></div>
-        <BriefList briefs={briefs.slice(0, 3)} />
-      </section>
-    </div>
-  );
 }
 
 const CAREER_NAV_KEY = "mini-paw:show-career-navigation";
@@ -165,13 +94,13 @@ export default function App() {
         </nav>
         <p className="work-local">本地工作区</p>
       </aside>
-      <div className={path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
+      <div className={path === "/" ? "work-surface dashboard-surface" : path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
         {!assistant && <header className="work-bar">
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
         </header>}
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
-          <div className="work-intro">
+          <div className={path === "/" ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
@@ -197,10 +126,10 @@ export default function App() {
           </div>
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
           {path === "/" && <>
-            {!preview && <ServiceStatus />}
+
             {history.loading && <p role="status">正在读取简报历史…</p>}
             {history.listError && <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}><RefreshCw aria-hidden="true" />重试</Button></p>}
-            <Home briefs={briefs} preview={preview} />
+            <Dashboard briefs={briefs} preview={preview} />
           </>}
           {path === "/documents" && (
             <>

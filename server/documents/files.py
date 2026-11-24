@@ -29,6 +29,7 @@ MESSAGES = {
 class Source(TypedDict):
     name: str
     format: Literal["pdf", "md"]
+    updated_at: float
 
 
 class SourceExcerpt(TypedDict):
@@ -75,7 +76,7 @@ def source_metadata(directory: int, name: str) -> Source:
     info = os.stat(name, dir_fd=directory, follow_symlinks=False)
     if not stat.S_ISREG(info.st_mode) or not os.access(name, os.R_OK, dir_fd=directory):
         raise SourceError("source_unreadable", name)
-    return {"name": name, "format": format_name}
+    return {"name": name, "format": format_name, "updated_at": info.st_mtime}
 
 
 def list_sources(root: Path) -> list[Source]:

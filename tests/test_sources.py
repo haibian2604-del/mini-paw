@@ -57,7 +57,7 @@ def test_previews_pdf_and_markdown_in_selection_order(workspace):
     (source / "directory.md").mkdir()
     (source / "alias.pdf").symlink_to(pdf)
     assert client.get("/api/sources").json() == {
-        "items": [{"name": pdf.name, "format": "pdf"}, {"name": markdown.name, "format": "md"}]
+        "items": [{"name": pdf.name, "format": "pdf", "updated_at": pdf.stat().st_mtime}, {"name": markdown.name, "format": "md", "updated_at": markdown.stat().st_mtime}]
     }
     response = preview(client, [markdown.name, pdf.name])
     assert response.status_code == 200
@@ -146,3 +146,20 @@ def test_pdf_decoded_stream_limit(workspace):
     response = preview(client, [path.name])
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "pdf_resource_limit"
+
+
+def test_dashboard_import_is_exclusive_and_validated(workspace):
+    source, client = workspace
+    def upload(name, content):
+        return client.post("/api/sources/import", params={"name": name}, content=content,
+                           headers={"Origin": ORIGIN, "Content-Type": "application/octet-stream"})
+    assert upload("note.md", b"# hello").status_code == 200
+    assert (source / "note.md").read_bytes() == b"# hello"
+    assert upload("note.md", b"replacement").status_code == 409
+    assert (source / "note.md").read_bytes() == b"# hello"
+    for name, content in [("../escape.md", b"x"), ("bad.exe", b"x"),
+                          ("bad.md", b"\xff"), ("bad.pdf", b"not pdf")]:
+        assert upload(name, content).status_code in (400, 422)
+    assert upload("large.md", b"a" * (10 * 1024 * 1024 + 1)).status_code == 413
+    assert upload("valid.md", b"a" * (129 * 1024)).status_code == 200
+    assert not (source / "large.md").exists()
