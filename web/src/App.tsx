@@ -15,6 +15,7 @@ import { Reminders } from "@/features/reminders/Reminders";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
 import { exampleDocuments } from "@/features/workspace/examples";
 import { TaskPage } from "@/features/tasks/TaskPage";
+import { TrendingPage } from "@/features/trending/TrendingPage";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { assistantBase, isAssistantPath } from "@/features/workspace/assistantTabs";
 import { getPage, navigation } from "@/features/workspace/navigation";
@@ -132,6 +133,7 @@ export default function App() {
               {path === "/briefs/new" && <p>填写主题，核对本轮已确认的片段。</p>}
               {path === "/briefs" && <p>查看已生成的简报和来源。</p>}
               {path === "/daily" && <p>阅读 AIHOT 每日 AI 日报与近期往期。</p>}
+              {path === "/connections/trending" && <p>按日、周、月查看 GitHub 上新增星标最多的公开仓库。</p>}
             </div>
             {path === "/" && <span className="work-date">
               {new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date())}
@@ -162,6 +164,7 @@ export default function App() {
           {path === "/chat" && <ChatPage preview={preview} />}
           {path === "/task" && <TaskPage preview={preview} />}
           {path === "/daily" && <DailyPage preview={preview} />}
+          {path === "/connections/trending" && <TrendingPage preview={preview} />}
           {path === "/assets/collections" && <CollectionsPage preview={preview} />}
           {path === "/assets/prompts" && <PromptPage preview={preview} />}
           {preview && (path === "/connections/activity" || path === "/jobs" || path.startsWith("/jobs/")) && (
