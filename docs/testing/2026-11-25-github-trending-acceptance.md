@@ -55,14 +55,14 @@ curl -s -D - -o /tmp/tr-<period>.json -w "%{http_code} %{time_total}s" \
 
 ### 2. 失败与回退 — 失败路径真机实测通过；缓存回退由自动化覆盖（见说明）
 
-本机到上游的延迟在本时段波动明显（直连探测 `since=daily` 的 TTFB 分别为 5.18s 与 2.03s），因此**真实触发了**无缓存时的失败路径：
+本机到上游的延迟在本时段波动明显（直连探测 `since=daily` 的 TTFB 分别为 5.18s 与 2.03s），因此**真实触发了**无缓存时的失败路径（下表为**修复前观察**：`d6c151e` 之前冷却期内不回源，已不是现行契约，现行行为见文末「修订记录 · 2026-11-25」）：
 
 | 请求 | 时刻（本机） | HTTP | 耗时 | 响应 |
 | --- | --- | --- | --- | --- |
-| daily #1 | 09:30:53 | **503** | **10.038s**（撞上 `TIMEOUT = 10.0`） | `{"error":{"code":"trending_unavailable","message":"上游榜单暂不可用"}}`，`cache-control: no-store` |
-| daily #2（冷却期内） | ≈09:31:12 | 503 | **0.0016s** | 同上；未打上游（服务日志无新请求） |
-| daily #3（仍在冷却窗内，我起初把窗口起点估早了 10s） | 09:31:45 | 503 | 0.0018s | 同上 |
-| daily #4（冷却 60s 结束后） | 09:32:08 | **200** | 8.640s | 16 条，见第 1 项 |
+| 修复前观察 · daily #1 | 09:30:53 | **503** | **10.038s**（撞上 `TIMEOUT = 10.0`） | `{"error":{"code":"trending_unavailable","message":"上游榜单暂不可用"}}`，`cache-control: no-store` |
+| 修复前观察 · daily #2（冷却期内） | ≈09:31:12 | 503 | **0.0016s** | 同上；未打上游（服务日志无新请求） |
+| 修复前观察 · daily #3（仍在冷却窗内，我起初把窗口起点估早了 10s） | 09:31:45 | 503 | 0.0018s | 同上 |
+| 修复前观察 · daily #4（冷却 60s 结束后） | 09:32:08 | **200** | 8.640s | 16 条，见第 1 项 |
 
 服务日志 `GET /api/github-trending` 共 9 条业务请求：6×200 + 3×503，与上表一致。前端对应行为：503 → 页面显示 `上游榜单暂不可用` +「重试」按钮（`trendingView.test.ts`「failure surfaces the message and retry reloads the current period」+ `TrendingPage.test.tsx`「panel shows the failure with a retry button」）。
 
@@ -107,8 +107,41 @@ curl -s -D - "http://127.0.0.1:8000/api/github-trending?since=bad"
 3. 键盘：Tab 到三个周期按钮，Enter/Space 触发切换；读屏/检查器确认当前按钮 `aria-pressed="true"`；Tab 到仓库名链接，Enter 在新标签打开 GitHub（带 `rel="noreferrer"`）。
 4. 375px 宽度：仓库名与「+新增」始终可见，长描述与长仓库名折行，无横向溢出。
 5. 预览模式：`?preview=1#/connections/trending` 渲染示例日榜，DevTools Network 对 `/api/github-trending` 零请求，周期按钮为禁用态。
-6. 失败与重试（可选，需在上游慢时）：若页面出现「上游榜单暂不可用」+「重试」，等待 60 秒冷却后点击重试应恢复；若出现「缓存」标签，应同时显示「上游暂不可用，显示最近一次成功获取的榜单。」且更新时间为原始获取时间。
+6. 失败与重试（可选，需在上游慢时）：若页面出现「上游榜单暂不可用」+「重试」，**直接点击重试即再次回源**（`d6c151e` 起无缓存时不再等待 60 秒冷却；每次点击一次上游请求），上游恢复后应显示榜单；若出现「缓存」标签，应同时显示「上游暂不可用，显示最近一次成功获取的榜单。」且更新时间为原始获取时间。
 
 ## 未尽事项
 
-- 无待完成项。观察（非本任务范围）：上游 TTFB 本时段在 2–8.6s 间波动，10s 超时余量不大，慢时用户会先看到一次 503 再经 60s 冷却后重试成功；如需缓解可在后续计划调整 `TIMEOUT`/冷却（与 AI 日报共用常量，需一起评估）。
+- 无待完成项。观察（非本任务范围）：上游 TTFB 本时段在 2–8.6s 间波动，10s 超时余量不大，慢时用户会先看到一次 503，点击「重试」即立刻再次回源（`d6c151e` 起无缓存不再等待 60s 冷却）；如需缓解可在后续计划调整 `TIMEOUT`/冷却（与 AI 日报共用常量，需一起评估）。
+
+## 修订记录 · 2026-11-25
+
+本修订对应提交：分支 `feat/github-trending` 上的 `fix: clear trending cooldown on success`（父提交 `914d4e5`）。整分支终审的 4 项发现一次修完；本节只记录与上文不同的部分，上文其余内容仍有效。
+
+### 行为变更
+
+1. **无缓存时「重试」立即回源**（`d6c151e`，早于本修订）。冷却只用于兜底旧榜：仅当存在 ≤24h 缓存**且**上游失败时，冷却窗内才返回 `stale: true`；**没有可服务的缓存时，重试不再等待 60 秒冷却，每次点击直达上游一次**（并发点击仍由 inflight 合并为一次）。上文「等待 60 秒冷却后点击重试」的描述（待人工清单第 6 项、未尽事项）已过时，已就地改正。
+2. **成功清空冷却**（终审 Important 1）。此前一轮失败的 `Retry-After` 会跨过之后的成功继续生效：t=0 无缓存 429（`Retry-After: 1800`）→ 503；t=10 重试成功；t=611 TTL 过期后仍按旧冷却返回 `stale: true`，直到 t=1800。现在 `_refresh` 成功写入缓存时同步 `pop` 该周期的冷却。回归测试：`test_trending_success_clears_a_long_cooldown`（修复前 `stale: true` / 上游仅 2 次调用，RED→GREEN）。
+3. **深层嵌套 JSON → 503 信封**（终审 Minor 3）。`"[" * 1_000_000` 让 `response.json()` 抛 `RecursionError`，此前逃逸为裸 500；现与 `ValueError` 一同映射为 503 `trending_unavailable`。回归用例：`test_trending_upstream_failures_without_cache_map_503[deep_nesting]`。
+4. **读屏标签去重**（终审 Minor 4）。列表 `aria-label` 由「日榜榜单」改为「日榜」（`periodLabels[feed.since]`）；无静态测试断言旧字符串。
+
+### 自动化基线（修复后）
+
+| 命令 | 结果 |
+| --- | --- |
+| `uv run pytest tests/test_trending.py -q` | **44 passed**（42 + 2） |
+| `uv run pytest -q` | **242 passed**（240 + 2） |
+| `pnpm --dir web exec vitest run` | 21 文件 · **93 passed**（不变） |
+| `pnpm --dir web build` | exit 0 |
+
+### 真机复验（修复后按上文「服务操作序列」重启，PID 91458）
+
+连续请求 `GET /api/github-trending?since=daily`：
+
+| 请求 | 时刻（UTC） | HTTP | 耗时 | `fetched_at` | `stale` | 条数 | 说明 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| daily #1 | 01:58:18 | 503 | 10.042s | — | — | 0 | 无缓存，上游超时（`TIMEOUT = 10.0`） |
+| daily #2（#1 后 10s，仍在 60s 冷却内） | 01:58:28 | 503 | 10.018s | — | — | 0 | **耗时 10s 而非修复前的 0.0016s：无缓存时重试已直达上游**（变更 1 的真机证据），上游再次超时 |
+| daily #3 | 01:59:00 | 200 | 10.445s | `2026-11-25T01:59:11.005155+00:00` | false | 16 | 上游恢复；成功已清除 #1/#2 留下的冷却（该项只有自动化可观察） |
+| daily #4 | 01:59:11 | 200 | 0.0014s | 同上 | false | 16 | 600s 内命中缓存 |
+
+同一时段直连探测上游 TTFB 为 4.10s / 0.54s（`curl` 200，3256 字节 gzip），#1/#2 的 503 来自上游瞬时慢而非本机服务异常。`GET /api/github-trending?since=bad` → 422 不变。验收后服务保持运行。

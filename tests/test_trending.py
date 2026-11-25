@@ -221,7 +221,7 @@ def test_trending_falls_back_without_overwriting_success(serve):
 
 
 @pytest.mark.parametrize("case", ["connect_error", "read_timeout", "server_error", "rate_limited", "redirect",
-                                  "not_json", "not_list", "too_large", "empty", "all_invalid"])
+                                  "not_json", "deep_nesting", "not_list", "too_large", "empty", "all_invalid"])
 def test_trending_upstream_failures_without_cache_map_503(serve, case):
     now = [T0]
     seen = []
@@ -240,6 +240,8 @@ def test_trending_upstream_failures_without_cache_map_503(serve, case):
             return httpx.Response(302, headers={"Location": "https://evil.example/repo"})
         if case == "not_json":
             return httpx.Response(200, text="<html>not json</html>")
+        if case == "deep_nesting":
+            return httpx.Response(200, text="[" * 1_000_000)  # 小于 MAX_BODY，但解码会递归溢出
         if case == "not_list":
             return httpx.Response(200, json={"items": []})
         if case == "too_large":
@@ -295,4 +297,20 @@ def test_trending_cooldown_honours_longer_retry_after(serve, retry_after, cooldo
     assert len(seen) == 2
     now[0] += 1
     client.get(PATH)
+    assert len(seen) == 3
+
+
+def test_trending_success_clears_a_long_cooldown(serve):
+    now = [T0]
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        return httpx.Response(429, headers={"Retry-After": "1800"}) if len(seen) == 1 else httpx.Response(200, json=[ROW])
+
+    client = serve(handler, clock=lambda: now[0])
+    assert client.get(PATH).status_code == 503
+    assert client.get(PATH).json()["stale"] is False  # 无缓存时重试直达上游并成功
+    now[0] += 601
+    assert client.get(PATH).json()["stale"] is False  # TTL 过期后必须回源，不沿用上一轮失败的 Retry-After
     assert len(seen) == 3

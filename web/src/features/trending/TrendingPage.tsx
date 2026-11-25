@@ -12,7 +12,7 @@ const count = new Intl.NumberFormat("zh-CN");
 const gained = (value: number) => value > 0 ? `+${count.format(value)}` : count.format(value);
 
 export function TrendingList({ feed }: { feed: TrendingFeed }) {
-  return <section className="work-pane space-y-3" aria-label={`${periodLabels[feed.since]}榜单`}>
+  return <section className="work-pane space-y-3" aria-label={periodLabels[feed.since]}>
     <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <span>更新于 <time dateTime={feed.fetched_at}>{time.format(new Date(feed.fetched_at))}</time></span>
       {feed.stale && <><span className="work-tag">缓存</span><span>上游暂不可用，显示最近一次成功获取的榜单。</span></>}

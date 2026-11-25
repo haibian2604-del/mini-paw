@@ -88,6 +88,7 @@ class TrendingClient:
             return self._stale_or_unavailable(since, now)
         entry = _Entry(items, self._clock())
         self._cache[since] = entry
+        self._cooldown.pop(since, None)  # 成功即作废上一轮失败的 Retry-After，否则旧冷却会盖过本次成功
         return self._payload(since, entry, stale=False)
 
     def _stale_or_unavailable(self, since: str, now: float) -> dict:
@@ -117,7 +118,7 @@ class TrendingClient:
             raise TrendingUnavailable("上游响应体过大")
         try:
             rows = response.json()
-        except ValueError as exc:
+        except (ValueError, RecursionError) as exc:
             raise TrendingUnavailable("上游响应不是合法 JSON") from exc
         if not isinstance(rows, list):
             raise TrendingUnavailable("上游榜单应为数组")
