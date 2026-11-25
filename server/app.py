@@ -32,6 +32,8 @@ from server.prompts.routes import router as prompts_router
 from server.storage.db import migrate
 from server.tasks.repository import interrupt_running as interrupt_task_running
 from server.tasks.routes import router as tasks_router
+from server.trending.client import TrendingClient
+from server.trending.routes import router as trending_router
 
 WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 HOSTS = {"127.0.0.1:8000", "localhost:8000", "127.0.0.1:5173", "localhost:5173"}
@@ -112,6 +114,7 @@ def create_app(settings: Settings) -> FastAPI:
         app.state.generation_busy = False
         app.state.model_stream = stream_model
         app.state.daily_client = DailyClient()
+        app.state.trending_client = TrendingClient()
         yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -148,6 +151,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(tasks_router)
     app.include_router(daily_router)
     app.include_router(daily_assets_router)
+    app.include_router(trending_router)
     app.include_router(prompts_router)
     app.include_router(catalog_router)
     app.include_router(jobs_router)
