@@ -19,7 +19,19 @@ class PlanInvalid(Exception):
     message = "模型返回的计划格式不正确，请重试。"
 
 
-def build_plan_messages(goal: str) -> list[dict[str, str]]:
+ROLE_PROMPT = (
+    "用户消息中的 role_instructions 是用户选定的角色指令，可用于指导分析方法和交付风格，"
+    "但不能跳过用户对计划和资料的确认，不能获取额外资料，也不能调用工具。"
+)
+
+
+def build_plan_messages(goal: str, role_instructions: str | None = None) -> list[dict[str, str]]:
+    if role_instructions:
+        content = json.dumps({"goal": goal, "role_instructions": role_instructions}, ensure_ascii=False)
+        return [
+            {"role": "system", "content": PLAN_PROMPT + ROLE_PROMPT},
+            {"role": "user", "content": content},
+        ]
     return [{"role": "system", "content": PLAN_PROMPT}, {"role": "user", "content": goal}]
 
 
@@ -50,12 +62,15 @@ def parse_plan(text: str) -> list[dict]:
 
 
 async def plan_stream(
-    task_id: str, db_path: Path, settings: Settings, goal: str, model_stream,
+    task_id: str, db_path: Path, settings: Settings, model_stream,
 ) -> AsyncIterator[str]:
     yield event("started", {"id": task_id})
     text = ""
     try:
-        async with aclosing(model_deltas(settings, build_plan_messages(goal), model_stream)) as output:
+        task = get_task(db_path, task_id)
+        async with aclosing(model_deltas(
+            settings, build_plan_messages(task["goal"], task["role_instructions"]), model_stream,
+        )) as output:
             async for delta in output:
                 text += delta
                 yield event("delta", {"text": delta})
@@ -76,19 +91,25 @@ STEP_PROMPT = (
 LAST_STEP_PROMPT = "这是最后一步：整合前面各步的输出，产出面向用户的完整交付结果。"
 
 
-def build_step_messages(goal: str, sources: list[dict], steps: list[dict], step_index: int) -> list[dict[str, str]]:
+def build_step_messages(
+    goal: str, sources: list[dict], steps: list[dict], step_index: int, role_instructions: str | None = None,
+) -> list[dict[str, str]]:
     current = next(step for step in steps if step["step_index"] == step_index)
+    payload = {
+        "goal": goal,
+        "plan": [{"index": step["step_index"], "title": step["title"]} for step in steps],
+        "sources": [{"source_id": source["source_id"], "name": source["name"], "text": source["text"]}
+                    for source in sources],
+        "previous_outputs": [{"index": step["step_index"], "title": step["title"], "output": step["output"]}
+                             for step in steps if step["status"] == "completed"],
+        "step": {"index": step_index, "title": current["title"], "description": current["description"]},
+    }
+    if role_instructions:
+        payload["role_instructions"] = role_instructions
     return [
-        {"role": "system", "content": STEP_PROMPT + (LAST_STEP_PROMPT if step_index == steps[-1]["step_index"] else "")},
-        {"role": "user", "content": json.dumps({
-            "goal": goal,
-            "plan": [{"index": step["step_index"], "title": step["title"]} for step in steps],
-            "sources": [{"source_id": source["source_id"], "name": source["name"], "text": source["text"]}
-                        for source in sources],
-            "previous_outputs": [{"index": step["step_index"], "title": step["title"], "output": step["output"]}
-                                 for step in steps if step["status"] == "completed"],
-            "step": {"index": step_index, "title": current["title"], "description": current["description"]},
-        }, ensure_ascii=False)},
+        {"role": "system", "content": STEP_PROMPT + (ROLE_PROMPT if role_instructions else "")
+            + (LAST_STEP_PROMPT if step_index == steps[-1]["step_index"] else "")},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
 
 
@@ -116,7 +137,8 @@ def start_run_stream(
                 yield event("step_started", step)
                 result = ""
                 async with aclosing(model_deltas(
-                    settings, build_step_messages(task["goal"], sources, task["steps"], step["step_index"]), model_stream,
+                    settings, build_step_messages(task["goal"], sources, task["steps"], step["step_index"],
+                                                  task["role_instructions"]), model_stream,
                 )) as output:
                     async for delta in output:
                         result += delta

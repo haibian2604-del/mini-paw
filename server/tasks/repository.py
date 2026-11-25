@@ -8,7 +8,7 @@ from server.briefs.repository import now
 from server.storage.db import connect
 
 TASK_KEYS = ("id,request_id,goal,status,error_code,model_id,model_profile_id,source_names_json,result,"
-             "created_at,started_at,finished_at")
+             "created_at,started_at,finished_at,role_name,role_instructions")
 STEP_KEYS = "id,task_id,step_index,title,description,status,output,finished_at"
 
 
@@ -31,14 +31,14 @@ def _find(db_path: Path, column: str, value: str) -> dict | None:
 
 def create_task(
     db_path: Path, task_id: str, request_id: str, goal: str, model_id: str,
-    model_profile_id: str | None = None,
+    model_profile_id: str | None = None, role_name: str | None = None, role_instructions: str | None = None,
 ) -> dict:
-    """记录规划模型与所选档案；执行时按档案解析并按实际模型覆写 model_id。"""
+    """记录规划模型、所选档案与角色快照；执行时按档案解析并按实际模型覆写 model_id。"""
     with closing(connect(db_path)) as connection, connection:
         connection.execute(
-            "INSERT INTO tasks (id,request_id,goal,status,model_id,model_profile_id,created_at) "
-            "VALUES (?,?,?,'planning',?,?,?)",
-            (task_id, request_id, goal, model_id, model_profile_id, now()),
+            "INSERT INTO tasks (id,request_id,goal,status,model_id,model_profile_id,role_name,role_instructions,"
+            "created_at) VALUES (?,?,?,'planning',?,?,?,?,?)",
+            (task_id, request_id, goal, model_id, model_profile_id, role_name, role_instructions, now()),
         )
     return get_task(db_path, task_id)
 

@@ -13,6 +13,7 @@ from server.config import Settings
 from server.storage.db import connect, migrate
 from server.tasks import repository as repo
 from server.tasks.repository import list_tasks
+from server.tasks.role_presets import create_preset, delete_preset
 
 ORIGIN = "http://127.0.0.1:8000"
 PLAN_PATH = "/api/tasks/plan/stream"
@@ -136,6 +137,7 @@ def test_plan_stream_persists_awaiting_task(tmp_path):
         assert [message["role"] for message in seen[0]] == ["system", "user"]
         assert seen[0][1] == {"role": "user", "content": PLAN_BODY["goal"]}
         assert "source" not in json.dumps(seen[0], ensure_ascii=False)
+        assert "role_instructions" not in json.dumps(seen[0], ensure_ascii=False)
         assert task["status"] == "awaiting_confirmation"
         assert task["model_id"] == "test-model"
         assert [(step["step_index"], step["title"]) for step in task["steps"]] == [(1, "提炼要点"), (2, "整理行动清单")]
@@ -219,6 +221,8 @@ def test_duplicate_request_id_returns_existing_task(tmp_path):
     ({"goal": " "}, False, False, 422, "invalid_request"),
     ({"goal": "x" * 4001}, False, False, 422, "invalid_request"),
     ({"model_profile_id": "missing"}, False, False, 422, "http_422"),
+    ({"role_preset_id": ""}, False, False, 422, "invalid_request"),
+    ({"role_preset_id": "r" * 65}, False, False, 422, "invalid_request"),
     ({}, True, False, 503, "model_not_configured"),
     ({}, False, True, 409, "generation_busy"),
 ])
@@ -291,9 +295,11 @@ def test_unknown_task_is_404_and_list_excludes_steps(tmp_path):
         repo.save_plan(db, "task1", [STEP])
         assert client.get("/api/tasks/nope").status_code == 404
         items = client.get("/api/tasks").json()["items"]
-        assert client.get(f"/api/tasks/task1").json()["steps"][0]["title"] == STEP["title"]
+        detail = client.get("/api/tasks/task1").json()
+        assert detail["steps"][0]["title"] == STEP["title"]
     assert [item["id"] for item in items] == ["task1", "task2", "task0"]
-    assert all("steps" not in item for item in items)
+    assert all("steps" not in item and item["role_name"] is None for item in items)
+    assert detail["role_name"] is None and "role_instructions" not in detail
 
 
 def test_startup_marks_interrupted(tmp_path):
@@ -383,6 +389,7 @@ def test_run_executes_steps_in_order_with_previous_outputs(tmp_path):
         assert second_call["previous_outputs"] == [{"index": 1, "title": "提炼要点", "output": "输出1"}]
         assert first["step"] == {"index": 1, "title": "提炼要点", "description": "从材料中归纳核心事实。"}
         assert second_call["step"] == {"index": 2, "title": "整理行动清单", "description": "给出可执行的下一步。"}
+        assert "role_instructions" not in json.dumps(seen, ensure_ascii=False)
     asyncio.run(scenario())
 
 
@@ -667,6 +674,105 @@ def test_history_run_falls_back_to_the_recorded_profile(tmp_path):
             assert repo.get_task(db, task_id)["model_id"] == "alternate"
         assert seen == ["alternate"] * 2
     asyncio.run(scenario())
+
+
+ROLE = {"name": "求职顾问", "instructions": "比对岗位与简历，指出证据缺口并给出修改建议。"}
+EDITED = ROLE | {"name": "简历教练", "instructions": "EDITED 先列出岗位要求，再比对简历。"}
+
+
+def test_role_snapshot_reaches_plan_and_every_step_and_outlives_the_preset(tmp_path):
+    """规划与每个执行步骤都收到任务行上同一份角色快照；预设被编辑、删除并重启后依然如此。"""
+    settings, db = prepare(tmp_path)
+    preset_id = create_preset(db, ROLE["name"], ROLE["instructions"])["id"]
+    seen = []
+
+    async def planning(config, messages):
+        seen.append(messages)
+        yield PLAN_JSON
+
+    async def running(config, messages):
+        seen.append(messages)
+        yield f"输出{len(seen)}"
+
+    async def plan(app):
+        async with app.router.lifespan_context(app):
+            app.state.model_stream = planning
+            async with StreamConnection(app, PLAN_BODY | {"role_preset_id": preset_id}, PLAN_PATH) as stream:
+                assert stream.status == 200
+                return await events(stream)
+
+    async def run(app, task_id):
+        async with app.router.lifespan_context(app):
+            app.state.model_stream = running
+            async with StreamConnection(app, RUN_BODY, run_path(task_id)) as stream:
+                assert stream.status == 200
+                return await events(stream)
+
+    planned_events = asyncio.run(plan(create_app(settings)))
+    task_id = planned_events[-1][1]["id"]
+    task = repo.get_task(db, task_id)
+    assert (task["status"], task["role_name"], task["role_instructions"]) == (
+        "awaiting_confirmation", ROLE["name"], ROLE["instructions"])
+    with TestClient(create_app(settings), base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:  # 重启：编辑并删除预设
+        item, detail = client.get("/api/tasks").json()["items"][0], client.get(f"/api/tasks/{task_id}").json()
+        assert item["role_name"] == detail["role_name"] == ROLE["name"]
+        assert "role_instructions" not in json.dumps([item, detail])
+        assert client.put(f"/api/tasks/role-presets/{preset_id}", json=EDITED).status_code == 200
+        assert client.delete(f"/api/tasks/role-presets/{preset_id}").status_code == 204
+    run_events = asyncio.run(run(create_app(settings), task_id))  # 再次重启后执行待确认任务
+    task = repo.get_task(db, task_id)
+    assert (task["status"], task["role_name"]) == ("completed", ROLE["name"])
+    assert [name for name, _ in run_events] == [
+        "started", "step_started", "delta", "step_completed", "step_started", "delta", "step_completed", "completed"]
+    assert "role" not in json.dumps(planned_events + run_events, ensure_ascii=False)
+    plan_call, *step_calls = seen
+    assert json.loads(plan_call[1]["content"]) == {"goal": PLAN_BODY["goal"], "role_instructions": ROLE["instructions"]}
+    assert "CONFIRMED-SECRET" not in json.dumps(plan_call, ensure_ascii=False)
+    payloads = [json.loads(call[1]["content"]) for call in step_calls]
+    assert [payload["role_instructions"] for payload in payloads] == [ROLE["instructions"]] * 2
+    assert [payload["step"]["index"] for payload in payloads] == [1, 2]
+    assert all(payload["sources"] == [RUN_SOURCE] for payload in payloads)
+    assert all("role_instructions" in call[0]["content"] for call in seen)
+    assert "EDITED" not in json.dumps(seen, ensure_ascii=False)
+
+
+def test_plan_with_deleted_role_is_404_before_slot_or_task(tmp_path):
+    settings, db = prepare(tmp_path)
+    preset_id = create_preset(db, ROLE["name"], ROLE["instructions"])["id"]
+    delete_preset(db, preset_id)
+
+    async def scenario():
+        async def forbidden(*args):
+            pytest.fail("Rejected request reached model")
+            yield ""
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            app.state.model_stream = forbidden
+            async with StreamConnection(app, PLAN_BODY | {"role_preset_id": preset_id}, PLAN_PATH) as stream:
+                assert stream.status == 404
+                assert (await stream.json()) == {"error": {
+                    "code": "role_preset_not_found", "message": "所选角色预设已不存在，请重新选择。"}}
+            assert app.state.generation_busy is False
+        assert list_tasks(db) == []
+    asyncio.run(scenario())
+
+
+def test_duplicate_request_is_found_before_the_role_lookup(tmp_path):
+    """重复请求仍按 request_id 返回原任务：即使它用的角色已删除，也不该是 404。"""
+    settings, db = prepare(tmp_path)
+    preset_id = create_preset(db, ROLE["name"], ROLE["instructions"])["id"]
+
+    async def scenario():
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            task_id = await planned(app, db, "req-1", role_preset_id=preset_id)
+            delete_preset(db, preset_id)
+            async with StreamConnection(app, PLAN_BODY | {"role_preset_id": preset_id}, PLAN_PATH) as again:
+                assert again.status == 409
+                return task_id, await again.json()
+    task_id, body = asyncio.run(scenario())
+    assert body["error"]["code"] == "request_exists" and body["task_id"] == task_id
+    assert repo.get_task(db, task_id)["role_name"] == ROLE["name"]
 
 
 def test_run_executes_only_reviewed_steps_and_can_save_deliverable(tmp_path):

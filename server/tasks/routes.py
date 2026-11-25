@@ -8,7 +8,7 @@ from server.briefs.routes import ConfirmedSource
 from server.briefs.service import GenerationResponse
 from server.settings import resolve_chat_model
 from server.tasks.repository import create_task, finish_task, get_task, get_task_by_request, list_tasks, start_run
-from server.tasks.role_presets import PresetExists, create_preset, delete_preset, list_presets, update_preset
+from server.tasks.role_presets import PresetExists, create_preset, delete_preset, get_preset, list_presets, update_preset
 from server.tasks.service import plan_stream, start_run_stream
 
 router = APIRouter(prefix="/api/tasks")
@@ -18,6 +18,7 @@ class PlanRequest(BaseModel):
     request_id: str = Field(min_length=1, max_length=100)
     goal: str = Field(min_length=1, max_length=4000)
     model_profile_id: str | None = Field(default=None, min_length=1, max_length=64)
+    role_preset_id: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("goal")
     @classmethod
@@ -45,15 +46,22 @@ async def plan(selection: PlanRequest, request: Request):
             {"error": {"code": "request_exists", "message": "该请求已提交过，请勿重复发送。"}, "task_id": existing["id"]},
             status_code=409,
         )
+    # 角色失效须在占用名额和创建任务前返回；这里的查找与下方写入快照之间没有 await。
+    preset = get_preset(state.db_path, selection.role_preset_id) if selection.role_preset_id else None
+    if selection.role_preset_id and preset is None:
+        return JSONResponse(
+            {"error": {"code": "role_preset_not_found", "message": "所选角色预设已不存在，请重新选择。"}},
+            status_code=404,
+        )
 
     # Check and assignment have no await between them in the single-process server.
     state.generation_busy = True
     try:
         task_id = str(uuid4())
-        create_task(state.db_path, task_id, selection.request_id, selection.goal, settings.model_id,
-                    profile_id)
+        create_task(state.db_path, task_id, selection.request_id, selection.goal, settings.model_id, profile_id,
+                    role_name=preset and preset["name"], role_instructions=preset and preset["instructions"])
         return GenerationResponse(
-            plan_stream(task_id, state.db_path, settings, selection.goal, state.model_stream),
+            plan_stream(task_id, state.db_path, settings, state.model_stream),
             state=state, on_cancel=lambda: finish_task(state.db_path, task_id, "cancelled"),
         )
     except BaseException:
@@ -176,9 +184,14 @@ def delete_role_preset(id: str, request: Request):
     return Response(status_code=204)
 
 
+def _public(task: dict) -> dict:
+    """快照指令只供服务端读取：历史与详情只增加 role_name。"""
+    return {key: value for key, value in task.items() if key != "role_instructions"}
+
+
 @router.get("")
 def history(request: Request):
-    return {"items": list_tasks(request.app.state.db_path)}
+    return {"items": [_public(task) for task in list_tasks(request.app.state.db_path)]}
 
 
 @router.get("/{task_id}")
@@ -186,4 +199,4 @@ def detail(task_id: str, request: Request):
     task = get_task(request.app.state.db_path, task_id)
     if task is None:
         raise HTTPException(404, "找不到该任务")
-    return task
+    return _public(task)
