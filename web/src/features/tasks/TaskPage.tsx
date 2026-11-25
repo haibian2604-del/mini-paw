@@ -149,10 +149,11 @@ const headings: Record<TaskView["phase"], string> = {
   idle: "新建任务", planning: "正在生成计划", ready: "审阅步骤", running: "正在执行", done: "任务结果",
 };
 
-export function TaskStage({ view, preview, actions }: {
+export function TaskStage({ view, preview, actions, roleActions }: {
   view: TaskView;
   preview: boolean;
   actions?: StageActions;
+  roleActions?: RoleActions;
 }) {
   const { task, phase } = view;
   const disabled = !actions;
@@ -164,46 +165,61 @@ export function TaskStage({ view, preview, actions }: {
         <Alert variant="destructive"><AlertDescription>{view.error}</AlertDescription></Alert>
       )}
       {(phase !== "idle" || task) && <ol aria-label="任务进度" className="grid grid-cols-3 gap-2 text-xs font-medium sm:text-sm">
-        {["审阅计划", "确认资料", "执行与交付"].map((label, index) => <li key={label}
-          aria-current={current === index ? "step" : undefined}
-          className="rounded-xl border bg-white px-2 py-2.5 aria-[current=step]:border-primary aria-[current=step]:bg-[#F4F1EA] aria-[current=step]:text-primary">
-          {index + 1}. {label}
-        </li>)}
+        {["审阅计划", "确认资料", "执行与交付"].map((label, index) => {
+          const isCurrent = current === index;
+          const isDone = index < current;
+          return (
+            <li key={label}
+              aria-current={isCurrent ? "step" : undefined}
+              className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 transition-colors ${isCurrent ? "border-primary bg-[#F4F1EA] text-primary" : isDone ? "border-[#E5E0D8] bg-white text-foreground" : "border-[#E5E0D8] bg-white/60 text-muted-foreground"}`}>
+              <span className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums ${isCurrent ? "bg-primary text-primary-foreground" : isDone ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`} aria-hidden="true">
+                {index + 1}
+              </span>
+              <span className="truncate">{label}</span>
+            </li>
+          );
+        })}
       </ol>}
       {phase === "idle" && !task && (
-        <section className="work-pane task-goal-pane space-y-3" aria-label="新建任务">
-          <div className="flex flex-wrap items-start justify-between gap-2 rounded-2xl border bg-white p-3">
-            <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-2 font-medium">
-                {selectedRole?.name ?? "不使用角色预设"}
+        <section className="work-pane task-goal-pane space-y-4" aria-label="新建任务">
+          <div className="space-y-2 rounded-2xl border bg-white p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-foreground">角色预设</span>
+                <ChoiceSelect className="w-48 max-w-full" aria-label="角色预设" value={view.roleId || NO_ROLE}
+                  disabled={disabled || view.busy}
+                  items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...view.roles.map(({ id, name }) => ({ value: id, label: name }))]}
+                  onValueChange={(id) => actions?.selectRole(id === NO_ROLE ? "" : id)} />
                 {selectedRole?.tag && <span className="work-tag">{selectedRole.tag}</span>}
-              </p>
-              {selectedRole && <details className="mt-1 text-sm text-muted-foreground">
-                <summary className="cursor-pointer">查看角色指令</summary>
-                <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{selectedRole.instructions}</p>
-              </details>}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {roleActions && <RolePresetDialog view={view} actions={roleActions} disabled={view.busy} />}
+                {actions && selectedRole && (
+                  <Button size="sm" variant="ghost" onClick={() => actions.selectRole("")}>清除</Button>
+                )}
+              </div>
             </div>
-            {actions && <div className="flex gap-1">
-              <Button size="sm" variant="outline" onClick={() => document.querySelector<HTMLButtonElement>('button[aria-label="角色预设"]')?.click()}>
-                {selectedRole ? "更换" : "选用角色"}
-              </Button>
-              {selectedRole && <Button size="sm" variant="ghost" onClick={() => actions.selectRole("")}>清除</Button>}
-            </div>}
+            {selectedRole && (
+              <details className="rounded-xl bg-[#FAF9F6] px-3 py-2 text-sm text-muted-foreground">
+                <summary className="cursor-pointer font-medium text-foreground/80">查看角色指令</summary>
+                <p className="mt-2 leading-relaxed whitespace-pre-wrap wrap-anywhere">{selectedRole.instructions}</p>
+              </details>
+            )}
           </div>
-          <form id="task-plan-form" onSubmit={(event) => { event.preventDefault(); actions?.plan(); }}>
-            <label className="block">
-              <span className="sr-only">任务目标</span>
-              <Textarea id="task-goal" rows={4} maxLength={4000} disabled={disabled}
-                value={actions?.goal ?? ""} placeholder="描述要完成的任务…"
+          <form id="task-plan-form" className="space-y-2" onSubmit={(event) => { event.preventDefault(); actions?.plan(); }}>
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium text-foreground">任务目标</span>
+              <Textarea id="task-goal" className="bg-white" rows={4} maxLength={4000} disabled={disabled}
+                value={actions?.goal ?? ""} placeholder="描述要完成的任务，例如：整理项目文档并输出验收清单…"
                 onChange={(event) => actions?.setGoal(event.target.value)} />
             </label>
           </form>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">{ROLE_DISCLOSURE}</p>
             <Button type="submit" form="task-plan-form" size="sm" disabled={disabled || !actions?.goal.trim()}>
               <Play aria-hidden="true" />生成计划
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">{ROLE_DISCLOSURE}</p>
           {/* 列表读取失败不影响不带角色的任务；重试入口就在表单里。 */}
           {view.rolesError && (
             <p role="alert" className="text-sm text-destructive">无法读取角色预设。{view.rolesError}
@@ -515,15 +531,10 @@ export function TaskPage({ preview }: { preview: boolean }) {
   return (
     <>
       <AssistantHeader active="/task" title={title} preview={preview}>
-        {displayed.task ? <span className="work-tag">模型 · {displayed.task.model_id}</span> : <>
+        {displayed.task ? <span className="work-tag">模型 · {displayed.task.model_id}</span> : (
           <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
             disabled={displayed.busy} label="规划模型" />
-          <ChoiceSelect className="w-48 max-w-full" aria-label="角色预设" value={view?.roleId || NO_ROLE}
-            disabled={!flow || displayed.busy}
-            items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...(view?.roles ?? []).map(({ id, name }) => ({ value: id, label: name }))]}
-            onValueChange={(id) => flow?.selectRole(id === NO_ROLE ? "" : id)} />
-        </>}
-        {view && roleActions && <RolePresetDialog view={view} actions={roleActions} disabled={displayed.busy} />}
+        )}
         <Button variant="outline" size="sm" disabled={!actions || displayed.busy} onClick={() => {
           setGoal("");
           void openTask();
@@ -531,7 +542,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
         <HistoryDrawer title="历史任务">{history}</HistoryDrawer>
       </AssistantHeader>
       <div className="mx-auto w-full max-w-4xl space-y-4 px-3 py-5 sm:px-6">
-        <TaskStage view={displayed} preview={preview} actions={actions} />
+        <TaskStage view={displayed} preview={preview} actions={actions} roleActions={roleActions} />
         {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
       </div>
       {confirm && (

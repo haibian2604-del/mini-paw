@@ -25,7 +25,13 @@ const WARNING = "请勿在指令中填写密钥或敏感信息，模型可能在
 export function RolePresetPanel({ view, actions }: { view: TaskView; actions: RoleActions }) {
   const { roles, rolesError, roleForm, roleError, roleNotice, roleSaving } = view;
   const disabled = roleSaving;
+  const listDisabled = disabled || Boolean(roleForm);
   const [pendingDelete, setPendingDelete] = useState<RolePreset>();
+  const [inspectedId, setInspectedId] = useState<string>(view.roleId);
+  const inspectedRole = roles.find((role) => role.id === inspectedId)
+    ?? roles.find((role) => role.id === view.roleId)
+    ?? roles[0];
+
   return (
     <div className="space-y-3">
       {rolesError && (
@@ -37,57 +43,109 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
       )}
       {roleError && <p role="alert" className="text-sm text-destructive">{roleError}</p>}
       {roleNotice && <p role="status" className="text-sm text-muted-foreground">{roleNotice}</p>}
-      {roleForm ? (
-        <form className="space-y-3" aria-label={roleForm.id ? "编辑角色" : "新建角色"} noValidate
-          onSubmit={(event) => { event.preventDefault(); void actions.save(); }}>
-          <h3 className="pane-title">{roleForm.id ? "编辑角色" : "新建角色"}</h3>
-          <label className="grid gap-1.5 text-sm font-medium">名称
-            <Input value={roleForm.name} maxLength={60} disabled={disabled} aria-required="true"
-              onChange={(event) => actions.change({ name: event.target.value })} />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">定位标签
-            <Input value={roleForm.tag ?? ""} maxLength={40} disabled={disabled}
-              onChange={(event) => actions.change({ tag: event.target.value })} />
-          </label>
-          <label className="grid gap-1.5 text-sm font-medium">角色指令（System Prompt）
-            <Textarea rows={6} value={roleForm.instructions} maxLength={4000} disabled={disabled} aria-required="true"
-              onChange={(event) => actions.change({ instructions: event.target.value })} />
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={roleForm.isDefault ?? false} disabled={disabled}
-              onCheckedChange={(isDefault) => actions.change({ isDefault })} />设为新建任务的默认角色
-          </label>
-          <p className="text-xs text-muted-foreground">{WARNING}</p>
-          <div className="flex gap-2">
-            <Button type="submit" disabled={disabled}>{roleSaving ? "保存中…" : "保存"}</Button>
-            <Button type="button" variant="outline" disabled={disabled} onClick={actions.cancel}>取消</Button>
+      <div className="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)] md:items-start">
+        <div className="space-y-3 rounded-2xl border bg-[#FAF9F6] p-3">
+          <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+            <span>角色列表</span>
+            <span className="tabular-nums">{roles.length} 个</span>
           </div>
-        </form>
-      ) : (
-        <>
-          <ul className="space-y-2" aria-label="角色预设">
-            {roles.map((role) => (
-              <li key={role.id} className="space-y-1 rounded-2xl border bg-white p-3">
-                <p className="flex flex-wrap items-center gap-2 font-medium wrap-anywhere">
-                  {role.name}{role.tag && <span className="work-tag">{role.tag}</span>}
-                  {role.isDefault && <span className="work-tag">默认</span>}
-                </p>
-                <p className="line-clamp-2 text-sm text-muted-foreground wrap-anywhere">{role.instructions}</p>
-                <div className="flex flex-wrap gap-1">
-                  {actions.select && <Button variant="outline" size="sm" disabled={disabled || view.roleId === role.id}
-                    onClick={() => actions.select?.(role.id)}>{view.roleId === role.id ? "当前选用" : "选用角色"}</Button>}
-                  <Button variant="ghost" size="sm" disabled={disabled} aria-label={`编辑角色：${role.name}`}
-                    onClick={() => actions.edit(role)}><Pencil />编辑</Button>
-                  <Button variant="ghost" size="sm" disabled={disabled} aria-label={`删除角色：${role.name}`} aria-haspopup="dialog"
-                    onClick={() => setPendingDelete(role)}><Trash2 />删除</Button>
-                </div>
-              </li>
-            ))}
-            {!roles.length && !rolesError && <li className="text-sm text-muted-foreground">还没有角色预设。</li>}
+          <ul className="max-h-[360px] space-y-2 overflow-y-auto pr-0.5" aria-label="角色预设">
+            {roles.map((role) => {
+              const active = !roleForm && inspectedRole?.id === role.id;
+              const selected = view.roleId === role.id;
+              return (
+                <li key={role.id}
+                  onClick={() => { if (!roleForm) setInspectedId(role.id); }}
+                  className={`space-y-1.5 rounded-xl border p-2.5 transition-colors ${roleForm ? "opacity-75" : "cursor-pointer"} ${active ? "border-primary bg-white shadow-xs" : "bg-white/80 hover:bg-white"}`}>
+                  <div className="flex flex-wrap items-center gap-1.5 font-medium wrap-anywhere">
+                    <span className="text-sm">{role.name}</span>
+                    {role.tag && <span className="work-tag">{role.tag}</span>}
+                    {role.isDefault && <span className="work-tag">默认</span>}
+                    {selected && <span className="work-tag bg-accent text-accent-foreground">当前选用</span>}
+                  </div>
+                  <p className="line-clamp-1 text-xs text-muted-foreground wrap-anywhere">{role.instructions}</p>
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={listDisabled}
+                      aria-label={`编辑角色：${role.name}`}
+                      onClick={(event) => { event.stopPropagation(); setInspectedId(role.id); actions.edit(role); }}>
+                      <Pencil className="size-3.5" />编辑
+                    </Button>
+                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={listDisabled}
+                      aria-label={`删除角色：${role.name}`} aria-haspopup="dialog"
+                      onClick={(event) => { event.stopPropagation(); setPendingDelete(role); }}>
+                      <Trash2 className="size-3.5" />删除
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+            {!roles.length && !rolesError && <li className="py-4 text-center text-sm text-muted-foreground">还没有角色预设。</li>}
           </ul>
-          <div><Button size="sm" disabled={disabled} onClick={actions.create}><Plus />新建角色</Button></div>
-        </>
-      )}
+          <Button size="sm" className="w-full" disabled={listDisabled} onClick={actions.create}>
+            <Plus />新建角色
+          </Button>
+        </div>
+        <div className="rounded-2xl border bg-white p-4">
+          {roleForm ? (
+            <form className="space-y-3" aria-label={roleForm.id ? "编辑角色" : "新建角色"} noValidate
+              onSubmit={(event) => { event.preventDefault(); void actions.save(); }}>
+              <h3 className="pane-title">{roleForm.id ? "编辑角色" : "新建角色"}</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1.5 text-sm font-medium">名称
+                  <Input value={roleForm.name} maxLength={60} disabled={disabled} aria-required="true"
+                    onChange={(event) => actions.change({ name: event.target.value })} />
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">定位标签
+                  <Input value={roleForm.tag ?? ""} maxLength={40} disabled={disabled}
+                    onChange={(event) => actions.change({ tag: event.target.value })} />
+                </label>
+              </div>
+              <label className="grid gap-1.5 text-sm font-medium">角色指令（System Prompt）
+                <Textarea rows={7} value={roleForm.instructions} maxLength={4000} disabled={disabled} aria-required="true"
+                  onChange={(event) => actions.change({ instructions: event.target.value })} />
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={roleForm.isDefault ?? false} disabled={disabled}
+                  onCheckedChange={(isDefault) => actions.change({ isDefault })} />设为新建任务的默认角色
+              </label>
+              <p className="text-xs text-muted-foreground">{WARNING}</p>
+              <div className="flex gap-2 pt-1">
+                <Button type="submit" disabled={disabled}>{roleSaving ? "保存中…" : "保存"}</Button>
+                <Button type="button" variant="outline" disabled={disabled} onClick={actions.cancel}>取消</Button>
+              </div>
+            </form>
+          ) : inspectedRole ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="pane-title wrap-anywhere">{inspectedRole.name}</h3>
+                    {inspectedRole.tag && <span className="work-tag">{inspectedRole.tag}</span>}
+                    {inspectedRole.isDefault && <span className="work-tag">默认</span>}
+                  </div>
+                </div>
+                {actions.select && (
+                  <Button variant={view.roleId === inspectedRole.id ? "outline" : "default"} size="sm"
+                    disabled={disabled || view.roleId === inspectedRole.id}
+                    onClick={() => actions.select?.(inspectedRole.id)}>
+                    {view.roleId === inspectedRole.id ? "当前选用" : "选用角色"}
+                  </Button>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">角色指令（System Prompt）</p>
+                <div className="max-h-[300px] overflow-y-auto rounded-xl bg-[#FAF9F6] p-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
+                  {inspectedRole.instructions}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="py-10 text-center text-sm text-muted-foreground">
+              暂无角色详情，请点击左侧「新建角色」创建。
+            </div>
+          )}
+        </div>
+      </div>
       {pendingDelete && (
         <Dialog open onOpenChange={(open) => { if (!open) setPendingDelete(undefined); }}>
           <DialogContent showCloseButton={false}>
@@ -112,7 +170,7 @@ export function RolePresetDialog({ view, actions, disabled }: { view: TaskView; 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) actions.cancel(); setOpen(next); }}>
       <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}><Users />管理角色</DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>管理角色</DialogTitle>
           <DialogDescription>角色预设只保存在本机；生成计划时，角色指令会随所选模型的请求发送。</DialogDescription>
