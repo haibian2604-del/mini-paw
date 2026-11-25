@@ -111,3 +111,7 @@ mini-paw 是个人 Mac 上运行的本地 Web 工作站，面向单人使用。�
 ## 已确认的增量功能 · AI 助手
 
 侧栏入口改名为「AI 助手」，点击默认打开 Chat，可在页面内切换到 Task。Chat 延续现有聊天能力。Task 首版围绕用户确认的资料整理结论与行动清单，用户审阅计划后启动执行。Task 在页面打开期间运行，并保存进度与结果，停止或中断后可回查。首版范围与验收见 [Chat 与 Task 开发计划](../superpowers/plans/2026-11-24-ai-assistant-chat-task.md)。
+
+## GitHub 热榜
+
+在「连接与动态」新增 GitHub 热榜，支持查看公开仓库的日榜、周榜、月榜，展示总星标与周期内新增星标，并链接到 GitHub。后端读取 doforce 托管的 `/repo`。验收包括切换周期、外部服务暂时不可用时的反馈和有效缓存回查。 [开发计划](../superpowers/plans/2026-11-25-github-trending.md)
