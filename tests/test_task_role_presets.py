@@ -174,13 +174,17 @@ def test_upgrade_from_v12_keeps_tasks_and_leaves_role_snapshot_empty(tmp_path):
         for file in migrations[:12]:  # 升级前的最新版本 001–012
             connection.executescript(file.read_text())
         connection.execute("PRAGMA user_version=12")
-    repo.create_task(db, "old", "req-old", "旧目标", "test-model")
-    before = repo.get_task(db, "old")
+        # 旧版本写下的任务行：v12 结构没有角色列，不能再用现在的 create_task 造数据。
+        connection.execute(
+            "INSERT INTO tasks (id,request_id,goal,status,model_id,created_at) "
+            "VALUES ('old','req-old','旧目标','completed','test-model','2026-11-20')")
+        before = tuple(connection.execute("SELECT * FROM tasks").fetchone())
     migrate(db)
     migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(connect(db)) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
-        assert tuple(connection.execute("SELECT role_name,role_instructions FROM tasks").fetchone()) == (None, None)
+        assert tuple(connection.execute("SELECT * FROM tasks").fetchone()) == before + (None, None)
         assert connection.execute("SELECT COUNT(*) FROM task_role_presets").fetchone()[0] == 0
-    assert repo.get_task(db, "old") == before
+    task = repo.get_task(db, "old")
+    assert (task["goal"], task["role_name"], task["role_instructions"]) == ("旧目标", None, None)
     assert len(list((tmp_path / "data" / "backups").iterdir())) == 1
