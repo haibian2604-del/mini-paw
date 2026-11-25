@@ -42,7 +42,7 @@ export function createTrendingView(deps: TrendingDeps, notify: () => void) {
       }
       loading = false;
       notify();
-    }, (err: unknown) => {
+    }).catch((err: unknown) => {  // catch 而非第二参数：success 自身抛错（如 200 但正文为 null）也要落到失败态
       if (request !== sequence) return;
       error = err instanceof Error ? err.message : "热榜暂时不可用，请稍后重试。";
       loading = false;

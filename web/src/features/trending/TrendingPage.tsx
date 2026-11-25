@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { exampleTrending } from "@/features/workspace/examples";
+import { exampleTrendingFeed } from "@/features/workspace/examples";
 import { getTrending, periodLabels, type TrendingFeed, type TrendingPeriod } from "./api";
 import { createTrendingView, type TrendingView } from "./trendingView";
 
@@ -37,7 +37,7 @@ export function TrendingList({ feed }: { feed: TrendingFeed }) {
 export function TrendingPanel({ view, preview, onSwitch, onRetry }: {
   view: TrendingView; preview: boolean; onSwitch: (since: TrendingPeriod) => void; onRetry: () => void;
 }) {
-  const feed = preview ? exampleTrending[0] : view.feed;
+  const feed = preview ? exampleTrendingFeed : view.feed;
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-2xl font-semibold tracking-tight">GitHub 热榜 · {periodLabels[view.since]}</h2>

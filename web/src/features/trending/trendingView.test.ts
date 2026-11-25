@@ -102,3 +102,11 @@ test("a response for another period is discarded and reported", async () => {
   expect(trending.view().loading).toBe(false);
   expect(trending.view().error).toBe("榜单周期不匹配，请重试。");
 });
+
+test("an unparseable 200 body surfaces an error instead of sticking on loading", async () => {
+  const trending = createTrendingView({ getTrending: async () => null as unknown as TrendingFeed }, () => {});
+  await trending.load();
+  expect(trending.view().loading).toBe(false);
+  expect(trending.view().feed).toBeUndefined();
+  expect(trending.view().error).toBeTruthy();
+});

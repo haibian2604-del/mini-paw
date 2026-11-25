@@ -251,11 +251,28 @@ def test_trending_upstream_failures_without_cache_map_503(serve, case):
     assert failed.status_code == 503
     assert failed.json()["error"]["code"] == "trending_unavailable"
     assert failed.headers["Cache-Control"] == "no-store"
-    now[0] += 59
-    assert client.get(PATH).status_code == 503  # 默认冷却 60 秒内不回源
     assert len(seen) == 1  # 3xx 不跟随：仅一次上游请求
-    now[0] += 1
+    now[0] += 59
+    assert client.get(PATH).status_code == 503  # 无缓存可回退：冷却期内照常回源，由上游再次失败
+    assert len(seen) == 2
+
+
+def test_trending_retries_upstream_without_cache_during_cooldown(serve):
+    now = [T0]
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        if len(seen) == 1:
+            raise httpx.ReadTimeout("slow")  # 首次打开即超时，且没有旧榜可回退
+        return httpx.Response(200, json=[ROW])
+
+    client = serve(handler, clock=lambda: now[0])
     assert client.get(PATH).status_code == 503
+    now[0] += 1  # 仍在 60 秒冷却内：没有缓存就必须真正回源，否则「重试」只会立刻再 503
+    recovered = client.get(PATH)
+    assert recovered.status_code == 200
+    assert recovered.json() == {"since": "daily", "fetched_at": "2026-11-25T00:00:01+00:00", "stale": False, "items": [ITEM]}
     assert len(seen) == 2
 
 
@@ -266,13 +283,16 @@ def test_trending_cooldown_honours_longer_retry_after(serve, retry_after, cooldo
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request.url.path)
-        return httpx.Response(429, headers={"Retry-After": retry_after})
+        return httpx.Response(200, json=[ROW]) if len(seen) == 1 else httpx.Response(429, headers={"Retry-After": retry_after})
 
     client = serve(handler, clock=lambda: now[0])
-    assert client.get(PATH).status_code == 503
+    assert client.get(PATH).json()["stale"] is False
+    now[0] += 601  # TTL 过后遇 429：回退旧榜，并按较长的 Retry-After 冷却
+    assert client.get(PATH).json() == {"since": "daily", "fetched_at": AT_T0, "stale": True, "items": [ITEM]}
+    assert len(seen) == 2
     now[0] += cooldown - 1
-    assert client.get(PATH).status_code == 503
-    assert len(seen) == 1
+    assert client.get(PATH).json()["stale"] is True  # 冷却结束前有旧榜可回退，不回源
+    assert len(seen) == 2
     now[0] += 1
     client.get(PATH)
-    assert len(seen) == 2
+    assert len(seen) == 3

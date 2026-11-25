@@ -171,23 +171,14 @@ export const exampleDailyReport: DailyReport = {
   attribution: { name: "AIHOT 日报", url: "https://aihot.news/" },
 };
 
-/** 顺序即周期顺序：预览固定渲染 [0]（日榜）。 */
-export const exampleTrending: TrendingFeed[] = [
-  { since: "daily", fetched_at: "2026-11-25T01:30:00+00:00", stale: false, items: [
+/** 预览固定展示日榜（周期按钮在预览中禁用）。 */
+export const exampleTrendingFeed: TrendingFeed = { since: "daily", fetched_at: "2026-11-25T01:30:00+00:00", stale: false, items: [
     { full_name: "openvector/agent-graph", url: "https://github.com/openvector/agent-graph", description: "轻量多智能体编排框架：声明式任务图、内置重试，专注本机运行。", language: "Python", stars: 12840, stars_gained: 1243 },
     { full_name: "mira-labs/quat-llm", url: "https://github.com/mira-labs/quat-llm", description: "把 7B 模型量化到 4 位并在消费级显卡上推理的命令行工具。", language: "Rust", stars: 8621, stars_gained: 986 },
     { full_name: "tidewave/tidewave", url: "https://github.com/tidewave/tidewave", description: "终端里的 HTTP 客户端，支持保存请求集合与对比响应差异。", language: "Go", stars: 4310, stars_gained: 612 },
     { full_name: "paperkit/ocr-lite", url: "https://github.com/paperkit/ocr-lite", description: "离线 OCR 引擎，针对中文票据做了微调。", language: "C++", stars: 15932, stars_gained: 540 },
     { full_name: "solstice-ui/solstice", url: "https://github.com/solstice-ui/solstice", description: "不依赖运行时的 React 无样式组件集合。", language: "TypeScript", stars: 2774, stars_gained: 388 },
-  ] },
-  { since: "weekly", fetched_at: "2026-11-25T01:30:00+00:00", stale: false, items: [
-    { full_name: "mira-labs/quat-llm", url: "https://github.com/mira-labs/quat-llm", description: "把 7B 模型量化到 4 位并在消费级显卡上推理的命令行工具。", language: "Rust", stars: 8621, stars_gained: 5310 },
-    { full_name: "openvector/agent-graph", url: "https://github.com/openvector/agent-graph", description: "轻量多智能体编排框架：声明式任务图、内置重试，专注本机运行。", language: "Python", stars: 12840, stars_gained: 4102 },
-  ] },
-  { since: "monthly", fetched_at: "2026-11-25T01:30:00+00:00", stale: false, items: [
-    { full_name: "hexdb/hexdb", url: "https://github.com/hexdb/hexdb", description: "嵌入式向量数据库 2.0：重写存储引擎，写入吞吐翻倍。", language: "C", stars: 21377, stars_gained: 15020 },
-  ] },
-];
+  ] };
 
 export const exampleDailyArchive: DailyArchiveEntry[] = [
   { date: "2026-11-21", leadTitle: "端侧模型周：手机厂商集体押注本地推理", leadParagraph: null, links: { aihot: "https://aihot.news/" } },
