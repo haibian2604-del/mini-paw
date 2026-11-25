@@ -2,7 +2,7 @@ import type { ChatSession } from "@/features/chat/api";
 import type { DailyArchiveEntry, DailyReport } from "@/features/daily/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { Prompt } from "@/features/prompts/api";
-import type { TaskDetail } from "@/features/tasks/api";
+import type { RolePreset, TaskDetail } from "@/features/tasks/api";
 import type { TrendingFeed } from "@/features/trending/api";
 
 export const exampleDocuments = [
@@ -63,6 +63,7 @@ export const exampleTasks: TaskDetail[] = [
   {
     id: "task-sample-1", request_id: "task-request-1", goal: "整理本周工作站验收记录，产出一份可分享的总结。",
     status: "completed", error_code: null, model_id: "example-model", model_profile_id: null, source_names: ["工作站需求笔记.md"],
+    role_name: null,
     result: "## 验收总结\n\n- 资料留在原目录，只发送确认过的片段 [S1]\n- 简报带来源，可从浏览器下载\n\n下周补上停止与恢复的验收。",
     created_at: "2026-11-24T09:00:00", started_at: "2026-11-24T09:02:00", finished_at: "2026-11-24T09:05:00",
     steps: [
@@ -79,11 +80,25 @@ export const exampleTasks: TaskDetail[] = [
   {
     id: "task-sample-2", request_id: "task-request-2", goal: "对比两款静音机箱并给出选购建议。",
     status: "awaiting_confirmation", error_code: null, model_id: "example-model", model_profile_id: null, source_names: [], result: null,
+    role_name: "选购顾问",
     created_at: "2026-11-24T10:00:00", started_at: null, finished_at: null,
     steps: [
       { id: "task-step-3", step_index: 1, title: "整理参数对比", description: "按噪音、散热和价格列出两款机箱的差异。", status: "pending", output: null },
       { id: "task-step-4", step_index: 2, title: "给出选购建议", description: "结合使用场景说明各自适合的人群。", status: "pending", output: null },
     ],
+  },
+];
+
+export const exampleRolePresets: RolePreset[] = [
+  {
+    id: "role-sample-1", name: "求职顾问",
+    instructions: "逐条比对岗位要求与简历证据，指出匹配亮点、能力缺口和可核实的修改建议。",
+    created_at: "2026-11-23T09:00:00", updated_at: "2026-11-23T09:00:00",
+  },
+  {
+    id: "role-sample-2", name: "选购顾问",
+    instructions: "对比候选产品的关键参数，结合使用场景说明取舍，给出适合不同人群的建议。",
+    created_at: "2026-11-23T09:05:00", updated_at: "2026-11-23T09:05:00",
   },
 ];
 

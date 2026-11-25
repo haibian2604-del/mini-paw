@@ -1,5 +1,5 @@
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
-import type { PlanRequest, RunRequest, Task, TaskDetail, TaskStatus } from "./api";
+import type { PlanRequest, RolePreset, RolePresetInput, RunRequest, Task, TaskDetail, TaskStatus } from "./api";
 import type { readTaskEvents } from "./taskStream";
 
 export type TaskDeps = {
@@ -7,11 +7,20 @@ export type TaskDeps = {
   runStream(id: string, body: RunRequest, signal: AbortSignal): Promise<Response>;
   listTasks(): Promise<Task[]>;
   getTask(id: string): Promise<TaskDetail>;
+  listRolePresets(): Promise<RolePreset[]>;
+  createRolePreset(body: RolePresetInput): Promise<RolePreset>;
+  updateRolePreset(id: string, body: RolePresetInput): Promise<RolePreset>;
+  deleteRolePreset(id: string): Promise<void>;
   readEvents: typeof readTaskEvents;
   wait?(ms: number): Promise<void>;
 };
 
 export type TaskPhase = "idle" | "planning" | "ready" | "running" | "done";
+
+// 管理弹窗里正在编辑的表单；id 为空表示新建。
+export type RoleForm = { id?: string; name: string; instructions: string };
+
+const ROLE_GONE = "所选角色已删除，请重新选择。";
 
 export type TaskView = {
   tasks: Task[];
@@ -24,6 +33,14 @@ export type TaskView = {
   busy: boolean;
   // 断开后重读仍看到 running/planning：服务端尚未写完取消，页面应提示刷新。
   stale: boolean;
+  roles: RolePreset[];
+  rolesError?: string;
+  // 本次计划选用的角色；"" = 不使用角色预设。
+  roleId: string;
+  roleForm?: RoleForm;
+  roleError?: string;
+  roleNotice?: string;
+  roleSaving: boolean;
 };
 
 // ponytail: 断开时服务端在自己的 finally 里写 cancelled，读得太早会拿到 running；
@@ -52,9 +69,19 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let error: string | undefined;
   let stale = false;
   let abort: AbortController | undefined;
+  let roles: RolePreset[] = [];
+  let rolesError: string | undefined;
+  let roleId = "";
+  let roleForm: RoleForm | undefined;
+  let roleError: string | undefined;
+  let roleNotice: string | undefined;
+  let roleSaving = false;
 
   function view(): TaskView {
-    return { tasks, task, phase, planText, stepOutputs, activeStep, error, busy: abort !== undefined, stale };
+    return {
+      tasks, task, phase, planText, stepOutputs, activeStep, error, busy: abort !== undefined, stale,
+      roles, rolesError, roleId, roleForm, roleError, roleNotice, roleSaving,
+    };
   }
 
   function reset() {
@@ -96,10 +123,90 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     notify();
   }
 
+  async function loadRoles() {
+    // 读取失败就清空列表：留着过期条目会让用户反复选到已删除的角色。
+    try {
+      roles = await deps.listRolePresets();
+      rolesError = undefined;
+    } catch (err) {
+      roles = [];
+      rolesError = err instanceof Error ? err.message : "无法读取角色预设。";
+    }
+    notify();
+  }
+
+  function selectRole(id: string) {
+    // 生成计划和执行期间锁定角色变更。
+    if (abort) return;
+    roleId = id;
+    notify();
+  }
+
+  function editRole(role?: RolePreset) {
+    roleForm = role ? { id: role.id, name: role.name, instructions: role.instructions } : { name: "", instructions: "" };
+    roleError = undefined;
+    roleNotice = undefined;
+    notify();
+  }
+
+  function setRoleForm(patch: Partial<RoleForm>) {
+    if (!roleForm) return;
+    roleForm = { ...roleForm, ...patch };
+    notify();
+  }
+
+  function closeRoleForm() {
+    roleForm = undefined;
+    roleError = undefined;
+    notify();
+  }
+
+  async function saveRole() {
+    if (!roleForm || roleSaving) return;
+    const name = roleForm.name.trim();
+    const instructions = roleForm.instructions.trim();
+    if (!name || !instructions) { roleError = "名称和指令都必填。"; notify(); return; }
+    roleSaving = true;
+    roleError = undefined;
+    notify();
+    try {
+      const input = { name, instructions };
+      const saved = roleForm.id ? await deps.updateRolePreset(roleForm.id, input) : await deps.createRolePreset(input);
+      roles = roleForm.id ? roles.map((role) => (role.id === saved.id ? saved : role)) : [saved, ...roles];
+      // 新建后选中该角色；编辑不改变已选项。
+      if (!roleForm.id) roleId = saved.id;
+      roleNotice = `已保存角色「${saved.name}」。`;
+      roleForm = undefined;
+    } catch (err) {
+      // 失败时保留已填写的内容，只提示服务端消息。
+      roleError = err instanceof Error ? err.message : "保存失败，请重试。";
+    } finally {
+      roleSaving = false;
+      notify();
+    }
+  }
+
+  async function deleteRole(id: string) {
+    roleError = undefined;
+    roleNotice = undefined;
+    try {
+      await deps.deleteRolePreset(id);
+      const removed = roles.find((role) => role.id === id);
+      roles = roles.filter((role) => role.id !== id);
+      if (roleId === id) roleId = "";
+      roleNotice = `已删除角色「${removed?.name}」。`;
+    } catch (err) {
+      roleError = err instanceof Error ? err.message : "删除失败，请重试。";
+    }
+    notify();
+  }
+
   async function open(id?: string) {
     task = id === undefined ? undefined : await deps.getTask(id);
     phase = task ? phaseOf(task.status) : "idle";
     reset();
+    // 新建任务、放弃和「重新发起」都回到表单：角色回到「不使用角色预设」。
+    roleId = "";
     notify();
   }
 
@@ -107,6 +214,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     if (abort || !goal.trim()) return;
     const request: PlanRequest = { request_id: crypto.randomUUID(), goal };
     if (modelProfileId) request.model_profile_id = modelProfileId;
+    if (roleId) request.role_preset_id = roleId;
     task = undefined;
     reset();
     phase = "planning";
@@ -119,6 +227,14 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
         const { message, payload } = await readStreamError(response, "生成计划失败，请重试。");
         if (response.status === 409 && payload?.error?.code === "request_exists" && typeof payload.task_id === "string") {
           await open(payload.task_id);
+          return;
+        }
+        if (response.status === 404 && payload?.error?.code === "role_preset_not_found") {
+          // 角色已被其他页面删除：复位选择并刷新列表，由用户重新提交；不创建任务。
+          roleId = "";
+          phase = "idle";
+          error = ROLE_GONE;
+          await loadRoles();
           return;
         }
         throw new Error(message);
@@ -203,5 +319,5 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     notify();
   }
 
-  return { view, load, open, plan, run, stop, reload };
+  return { view, load, open, plan, run, stop, reload, loadRoles, selectRole, editRole, setRoleForm, closeRoleForm, saveRole, deleteRole };
 }

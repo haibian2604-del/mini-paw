@@ -4,6 +4,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { AssistantModel, HistoryDrawer, SaveAssistantBrief, SourceChips, SourcePickerModal } from "@/features/assistant/Controls";
 import { TASK_GOAL_KEY, WorkflowCards } from "@/features/assistant/Workflows";
 import {
@@ -14,9 +15,10 @@ import { useLoad } from "@/features/careers/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { ModelSettings } from "@/features/settings/SettingsPage";
 import { AssistantHeader } from "@/features/workspace/assistantTabs";
-import { exampleTasks } from "@/features/workspace/examples";
+import { exampleRolePresets, exampleTasks } from "@/features/workspace/examples";
 import * as api from "./api";
 import type { Task, TaskStep } from "./api";
+import { RolePresetDialog, type RoleActions } from "./RolePresetDialog";
 import { createTaskFlow, type TaskDeps, type TaskView } from "./taskFlow";
 import { readTaskEvents } from "./taskStream";
 
@@ -30,6 +32,14 @@ const errorLabels: Record<string, string> = {
   empty_output: "模型未返回正文。", output_too_large: "生成内容超过长度限制。", interrupted: "服务重启，任务被中断。",
 };
 const DISCLOSURE = "计划阶段只发送任务目标；资料片段仅在你确认后随执行发送";
+const ROLE_DISCLOSURE = "角色指令会随所选模型的请求发送；计划阶段只发送目标和角色指令，资料片段在确认执行后才发送。";
+// 下拉框里「不使用角色预设」的值；空字符串会被选择器当成占位符。
+const NO_ROLE = "none";
+
+// 创建任务时固化的角色名称；快照指令只在服务端。
+function TaskRole({ name }: { name: string | null }) {
+  return name ? <p className="text-sm text-muted-foreground">角色 · {name}</p> : null;
+}
 
 function SafeMarkdown({ text }: { text: string }) {
   return (
@@ -95,6 +105,7 @@ export function TaskHistoryList({ tasks, activeId, onOpen }: {
             <span className="block">{task.goal}</span>
             <span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
               <span className="work-tag">{statusLabels[task.status]}</span>
+              {task.role_name && <span>角色 · {task.role_name}</span>}
               <time dateTime={task.created_at}>{new Date(task.created_at).toLocaleDateString("zh-CN")}</time>
             </span>
           </button>
@@ -117,13 +128,14 @@ type StageActions = {
   abandon: () => void;
   restart: () => void;
   refresh: () => void;
+  retryRoles: () => void;
 };
 
 const headings: Record<TaskView["phase"], string> = {
   idle: "新建任务", planning: "正在生成计划", ready: "审阅步骤", running: "正在执行", done: "任务结果",
 };
 
-function TaskStage({ view, preview, actions }: {
+export function TaskStage({ view, preview, actions }: {
   view: TaskView;
   preview: boolean;
   actions?: StageActions;
@@ -158,7 +170,13 @@ function TaskStage({ view, preview, actions }: {
               <Play aria-hidden="true" />生成计划
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">{DISCLOSURE}。</p>
+          <p className="text-xs text-muted-foreground">{ROLE_DISCLOSURE}</p>
+          {/* 列表读取失败不影响不带角色的任务；重试入口就在表单里。 */}
+          {view.rolesError && (
+            <p role="alert" className="text-sm text-destructive">无法读取角色预设。{view.rolesError}
+              {actions && <Button variant="ghost" size="sm" onClick={actions.retryRoles}>重试</Button>}
+            </p>
+          )}
         </section>
       )}
       {phase === "idle" && !task && <section className="space-y-3" aria-label="推荐任务工作流模板">
@@ -181,6 +199,8 @@ function TaskStage({ view, preview, actions }: {
         <section className="space-y-4" aria-label="审阅步骤">
           <div className="work-pane space-y-3">
             <p className="wrap-anywhere">{task.goal}</p>
+            {/* 任务上固化的角色快照；预设之后被编辑或删除也不变。 */}
+            <TaskRole name={task.role_name} />
             <h3 className="pane-title">执行计划</h3>
             <TaskStepList steps={task.steps} review={{
               excluded: actions?.excluded ?? [], toggle: actions?.toggleStep ?? (() => {}), disabled,
@@ -215,6 +235,7 @@ function TaskStage({ view, preview, actions }: {
             {view.busy ? "正在执行…" : view.stale ? "任务状态尚未更新，请刷新后查看。" : "任务正在执行"}
           </p>
           <p className="wrap-anywhere">{task.goal}</p>
+          <TaskRole name={task.role_name} />
           <TaskStepList steps={task.steps} activeStep={view.activeStep} outputs={view.stepOutputs} />
           {view.busy ? (
             <Button type="button" variant="outline" onClick={actions?.stop}><Square aria-hidden="true" />停止执行</Button>
@@ -227,6 +248,7 @@ function TaskStage({ view, preview, actions }: {
         <section className="space-y-4" aria-label="任务结果">
           <div className="work-pane space-y-2">
             <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
+            <TaskRole name={task.role_name} />
             <h3 className="pane-title">任务交付物</h3>
             {task.result ? <>
               <SafeMarkdown text={task.result} />
@@ -252,6 +274,7 @@ function TaskStage({ view, preview, actions }: {
       {phase === "idle" && task && (
         <section className="work-pane space-y-4" aria-label="未完成的任务">
           <p className="wrap-anywhere">{task.goal}</p>
+          <TaskRole name={task.role_name} />
           <p role="status" className="flex flex-wrap items-center gap-2 text-sm">
             <span className="work-tag">{statusLabels[task.status]}</span>
             {task.error_code && (
@@ -278,6 +301,10 @@ export function TaskPage({ preview }: { preview: boolean }) {
     runStream: api.runStream,
     listTasks: api.listTasks,
     getTask: api.getTask,
+    listRolePresets: api.listRolePresets,
+    createRolePreset: api.createRolePreset,
+    updateRolePreset: api.updateRolePreset,
+    deleteRolePreset: api.deleteRolePreset,
     readEvents: readTaskEvents,
   } satisfies TaskDeps, force), [preview]);
   const view = flow?.view();
@@ -303,6 +330,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
       if (draft) { setGoal(draft); sessionStorage.removeItem(TASK_GOAL_KEY); }
     } catch { /* storage unavailable */ }
     void loadTasks()?.finally(() => setLoaded(true));
+    void flow.loadRoles();
     return () => flow.stop();
   }, [flow]);
 
@@ -407,6 +435,18 @@ export function TaskPage({ preview }: { preview: boolean }) {
       const id = view?.task?.id;
       if (id) track(flow.reload(id));
     },
+    retryRoles: () => void flow.loadRoles(),
+  } : undefined;
+
+  // 角色管理只改本机预设；失败时控制器保留表单内容并给出服务端消息。
+  const roleActions: RoleActions | undefined = flow ? {
+    retry: () => void flow.loadRoles(),
+    create: () => flow.editRole(),
+    edit: flow.editRole,
+    change: flow.setRoleForm,
+    cancel: flow.closeRoleForm,
+    save: flow.saveRole,
+    remove: flow.deleteRole,
   } : undefined;
 
   const history = preview ? <TaskHistoryList tasks={exampleTasks} activeId={exampleReview.id} onOpen={() => {}} />
@@ -420,15 +460,22 @@ export function TaskPage({ preview }: { preview: boolean }) {
 
   const displayed: TaskView = view ?? {
     tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false,
+    roles: exampleRolePresets, roleId: "", roleSaving: false,
   };
   const title = displayed.task?.goal ?? headings[displayed.phase];
 
   return (
     <>
       <AssistantHeader active="/task" title={title} preview={preview}>
-        {displayed.task ? <span className="work-tag">模型 · {displayed.task.model_id}</span> :
+        {displayed.task ? <span className="work-tag">模型 · {displayed.task.model_id}</span> : <>
           <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
-            disabled={displayed.busy} label="规划模型" />}
+            disabled={displayed.busy} label="规划模型" />
+          <ChoiceSelect className="w-48 max-w-full" aria-label="角色预设" value={view?.roleId || NO_ROLE}
+            disabled={!flow || displayed.busy}
+            items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...(view?.roles ?? []).map(({ id, name }) => ({ value: id, label: name }))]}
+            onValueChange={(id) => flow?.selectRole(id === NO_ROLE ? "" : id)} />
+          {view && roleActions && <RolePresetDialog view={view} actions={roleActions} disabled={displayed.busy} />}
+        </>}
         <Button variant="outline" size="sm" disabled={!actions || displayed.busy} onClick={() => {
           setGoal("");
           void openTask();

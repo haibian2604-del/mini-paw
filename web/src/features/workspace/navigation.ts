@@ -12,7 +12,7 @@ export const navigation: NavGroup[] = [
   { name: "工作区", pages: [
     { path: "/", icon: LayoutDashboard, name: "工作台", ready: true },
     { path: "/chat", icon: MessageSquare, ready: true, description: "与助手对话，或交给它按目标执行任务。", name: "AI 助手" },
-    { path: "/task", icon: ListChecks, name: "Task", ready: true, description: "输入目标，审阅步骤后执行并查看进展。" },
+    { path: "/task", icon: ListChecks, name: "Agent", ready: true, description: "输入目标，审阅步骤后执行并查看进展。" },
     { path: "/briefs", icon: FileText, name: "简报与总结", ready: true },
     { path: "/daily", icon: Newspaper, name: "AI 日报", ready: true, description: "阅读 AIHOT 每日 AI 日报与近期往期。" },
     { path: "/documents", icon: Files, name: "文档资料", ready: true },

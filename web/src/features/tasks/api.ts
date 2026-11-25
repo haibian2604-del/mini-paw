@@ -11,6 +11,15 @@ export type TaskStep = {
   output: string | null;
 };
 
+export type RolePreset = {
+  id: string;
+  name: string;
+  instructions: string;
+  created_at: string;
+  updated_at: string;
+};
+export type RolePresetInput = { name: string; instructions: string };
+
 export type Task = {
   id: string;
   request_id: string;
@@ -22,6 +31,8 @@ export type Task = {
   model_profile_id: string | null;
   source_names: string[];
   result: string | null;
+  // 创建任务时固化的角色名称；旧任务和未选角色的任务为 null。快照指令只在服务端。
+  role_name: string | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -31,11 +42,16 @@ export type Task = {
 
 export type TaskDetail = Task & { steps: TaskStep[] };
 
-export type PlanRequest = { request_id: string; goal: string; model_profile_id?: string };
+export type PlanRequest = { request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string };
 export type RunRequest = { sources: ConfirmedSource[]; step_ids?: string[]; model_profile_id?: string };
 
-async function readJson<T>(url: string): Promise<T> {
-  const response = await fetch(url);
+async function readJson<T>(url: string, method = "GET", body?: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (response.status === 204) return undefined as T;
   const payload = await response.json().catch(() => null);
   if (!response.ok) throw new Error(payload?.error?.message ?? "请求失败，请重试。");
   return payload;
@@ -65,4 +81,21 @@ export function planStream(body: PlanRequest, signal: AbortSignal): Promise<Resp
 
 export function runStream(id: string, body: RunRequest, signal: AbortSignal): Promise<Response> {
   return postStream(`/api/tasks/${encodeURIComponent(id)}/run/stream`, body, signal);
+}
+
+export async function listRolePresets(): Promise<RolePreset[]> {
+  const page = await readJson<{ items: RolePreset[] }>("/api/tasks/role-presets");
+  return page.items;
+}
+
+export function createRolePreset(body: RolePresetInput): Promise<RolePreset> {
+  return readJson("/api/tasks/role-presets", "POST", body);
+}
+
+export function updateRolePreset(id: string, body: RolePresetInput): Promise<RolePreset> {
+  return readJson(`/api/tasks/role-presets/${encodeURIComponent(id)}`, "PUT", body);
+}
+
+export function deleteRolePreset(id: string): Promise<void> {
+  return readJson(`/api/tasks/role-presets/${encodeURIComponent(id)}`, "DELETE");
 }

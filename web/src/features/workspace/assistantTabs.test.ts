@@ -13,11 +13,14 @@ test("chat and task share one sidebar entry named AI 助手", () => {
   // 同一导航组内相邻，且侧栏只显示 /chat 一项（/task 由页签进入）
   const pages = navigation.find(({ pages }) => pages.includes(chat!))!.pages;
   expect(pages.indexOf(task!) - pages.indexOf(chat!)).toBe(1);
+  // Chat 仍是入口：页签第一位，侧栏只显示 /chat；Agent 只经页签或 #/task 进入。
+  expect(ASSISTANT_TABS[0]?.path).toBe("/chat");
+  expect(task?.path).toBe("/task");
 });
 
 test("assistant paths resolve to their own page with a shared group", () => {
   expect(getPage("/chat")).toMatchObject({ path: "/chat", group: "工作区" });
-  expect(getPage("/task")).toMatchObject({ path: "/task", name: "Task", group: "工作区" });
+  expect(getPage("/task")).toMatchObject({ path: "/task", name: "Agent", group: "工作区" });
   expect(getPage("/daily")?.path).toBe("/daily");
 });
 
@@ -27,7 +30,8 @@ test("assistantBase maps only assistant paths", () => {
   expect(assistantBase("/briefs")).toBeNull();
   expect(isAssistantPath("/task")).toBe(true);
   expect(isAssistantPath("/settings")).toBe(false);
-  expect(ASSISTANT_TABS.map(({ label }) => label)).toEqual(["Chat", "Task"]);
+  // 第二个页签显示为 Agent；路由仍是 #/task。
+  expect(ASSISTANT_TABS.map(({ label }) => label)).toEqual(["Chat", "Agent"]);
 });
 
 test("tabs are hash links marking exactly the active one as current", () => {

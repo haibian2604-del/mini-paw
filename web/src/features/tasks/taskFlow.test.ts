@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
-import type { Task, TaskDetail, TaskStep } from "./api";
+import type { RolePreset, RolePresetInput, Task, TaskDetail, TaskStep } from "./api";
 import { createTaskFlow, type TaskDeps } from "./taskFlow";
 import { readTaskEvents } from "./taskStream";
 
@@ -14,9 +14,32 @@ function step(index: number, overrides: Partial<TaskStep> = {}): TaskStep {
 function task(id: string, overrides: Partial<TaskDetail> = {}): TaskDetail {
   return {
     id, request_id: `req-${id}`, goal: "整理验收记录", status: "awaiting_confirmation", error_code: null,
-    model_id: "test-model", model_profile_id: null, source_names: [], result: null,
+    model_id: "test-model", model_profile_id: null, source_names: [], result: null, role_name: null,
     created_at: "2026-01-01T00:00:00Z", started_at: null, finished_at: null,
     steps: [step(1), step(2)], ...overrides,
+  };
+}
+
+const AT = "2026-01-01T00:00:00Z";
+function role(id: string, name = `角色${id}`, instructions = `指令${id}`): RolePreset {
+  return { id, name, instructions, created_at: AT, updated_at: AT };
+}
+
+type RoleDeps = Pick<TaskDeps, "listRolePresets" | "createRolePreset" | "updateRolePreset" | "deleteRolePreset">;
+
+// 角色预设接口的内存实现：新建的排在最前，与接口的返回顺序一致。
+function roleStore(initial: RolePreset[] = []): RoleDeps {
+  let next = initial.length;
+  const roles = [...initial];
+  return {
+    listRolePresets: vi.fn(async () => [...roles]),
+    createRolePreset: vi.fn(async (body: RolePresetInput) => {
+      const saved = role(`r${++next}`, body.name, body.instructions);
+      roles.unshift(saved);
+      return saved;
+    }),
+    updateRolePreset: vi.fn(async (id: string, body: RolePresetInput) => ({ ...roles.find((item) => item.id === id)!, ...body })),
+    deleteRolePreset: vi.fn(async (id: string) => { roles.splice(roles.findIndex((item) => item.id === id), 1); }),
   };
 }
 
@@ -35,11 +58,16 @@ function sse(frames: string): Response {
 const httpError = (status: number, code: string, message: string, extra = {}) =>
   new Response(JSON.stringify({ error: { code, message }, ...extra }), { status });
 
+const unexpectedRoleCall = async (): Promise<never> => { throw new Error("unexpected role preset call"); };
+
 function storeDeps(store: { tasks: TaskDetail[] }, streams: {
-  plan?: (body: { request_id: string; goal: string; model_profile_id?: string }, signal: AbortSignal) => Promise<Response>;
+  plan?: (body: { request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string }, signal: AbortSignal) => Promise<Response>;
   run?: (id: string, body: { sources: ConfirmedSource[]; model_profile_id?: string }, signal: AbortSignal) => Promise<Response>;
-} = {}): TaskDeps {
+} = {}, roleDeps: Partial<RoleDeps> = {}): TaskDeps {
   return {
+    listRolePresets: unexpectedRoleCall, createRolePreset: unexpectedRoleCall,
+    updateRolePreset: unexpectedRoleCall, deleteRolePreset: unexpectedRoleCall,
+    ...roleDeps,
     listTasks: async () => store.tasks,
     getTask: async (id) => {
       const found = store.tasks.find((item) => item.id === id);
@@ -374,4 +402,164 @@ test("stop flags a stale view when the cancel never lands, and reload clears it"
   await flow.reload("t1");
   expect(flow.view()).toMatchObject({ phase: "idle", stale: false });
   expect(flow.view().task?.status).toBe("cancelled");
+});
+
+test("the selected role rides only on the plan request; the default and run carry none", async () => {
+  const store = { tasks: [] as TaskDetail[] };
+  const planBodies: unknown[] = [];
+  const runBodies: unknown[] = [];
+  const deps = storeDeps(store, {
+    plan: async (body) => {
+      planBodies.push(body);
+      const id = `t${planBodies.length}`;
+      store.tasks.push(task(id, { request_id: body.request_id }));
+      return sse(`event: started\r\ndata: {"id":"${id}"}\r\n\r\nevent: completed\r\ndata: {"id":"${id}"}\r\n\r\n`);
+    },
+    run: async (_id, body) => {
+      runBodies.push(body);
+      store.tasks[1] = task("t2", { status: "completed", result: "输出", steps: [step(1, { status: "completed", output: "输出" })] });
+      return sse('event: started\r\ndata: {"id":"t2"}\r\n\r\nevent: completed\r\ndata: {"id":"t2"}\r\n\r\n');
+    },
+  }, roleStore([role("r1", "求职顾问")]));
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadRoles();
+  expect(flow.view()).toMatchObject({ roles: [{ id: "r1", name: "求职顾问" }], roleId: "", rolesError: undefined });
+  // 默认「不使用角色预设」：请求体里根本没有这个键，而不是空值。
+  await flow.plan("整理验收记录");
+  expect(planBodies[0]).toEqual({ request_id: expect.any(String), goal: "整理验收记录" });
+  flow.selectRole("r1");
+  await flow.plan("换个目标");
+  expect(planBodies[1]).toEqual({ request_id: expect.any(String), goal: "换个目标", role_preset_id: "r1" });
+  await flow.run([SOURCE]);
+  // 执行读取服务端保存的快照，页面不再传角色。
+  expect(runBodies).toEqual([{ sources: [SOURCE] }]);
+});
+
+test("a deleted selection resets to the default, reloads roles and shows the message without a task", async () => {
+  const store = { tasks: [] as TaskDetail[] };
+  const roles = roleStore([role("r1", "求职顾问")]);
+  const deps = storeDeps(store, {
+    plan: async () => {
+      await roles.deleteRolePreset("r1"); // 另一个窗口已删除该角色
+      return httpError(404, "role_preset_not_found", "所选角色预设已不存在，请重新选择。");
+    },
+  }, roles);
+  deps.getTask = vi.fn(deps.getTask);
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadRoles();
+  flow.selectRole("r1");
+  await flow.plan("整理验收记录");
+  expect(flow.view()).toMatchObject({
+    phase: "idle", busy: false, task: undefined, tasks: [], roleId: "", roles: [], error: "所选角色已删除，请重新选择。",
+  });
+  expect(roles.listRolePresets).toHaveBeenCalledTimes(2);
+  expect(deps.getTask).not.toHaveBeenCalled();
+});
+
+test("an unrelated rejection keeps the selection and shows the server message", async () => {
+  const roles = roleStore([role("r1")]);
+  const deps = storeDeps({ tasks: [] }, {
+    plan: async () => httpError(404, "other", "找不到该任务"),
+  }, roles);
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadRoles();
+  flow.selectRole("r1");
+  await flow.plan("整理验收记录");
+  expect(flow.view()).toMatchObject({ phase: "idle", roleId: "r1", error: "找不到该任务", rolesError: undefined });
+  expect(roles.listRolePresets).toHaveBeenCalledTimes(1);
+});
+
+test("open() without id resets the role; selectRole is locked while a plan or run is in flight", async () => {
+  const store = { tasks: [] as TaskDetail[] };
+  let release!: () => void;
+  const deps = storeDeps(store, {
+    plan: () => new Promise((resolve) => {
+      release = () => {
+        store.tasks.push(task("t1"));
+        resolve(sse('event: started\r\ndata: {"id":"t1"}\r\n\r\nevent: completed\r\ndata: {"id":"t1"}\r\n\r\n'));
+      };
+    }),
+  }, roleStore([role("r1"), role("r2")]));
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadRoles();
+  flow.selectRole("r1");
+  // 新建任务、放弃和「重新发起」都经由 open() 回到表单：角色回到「不使用角色预设」。
+  await flow.open();
+  expect(flow.view().roleId).toBe("");
+  flow.selectRole("r1");
+  const planning = flow.plan("整理验收记录");
+  expect(flow.view().busy).toBe(true);
+  flow.selectRole("r2");
+  expect(flow.view().roleId).toBe("r1");
+  release();
+  await planning;
+  expect(flow.view().phase).toBe("ready");
+});
+
+test("a failed role list load reports rolesError and the default plan still works", async () => {
+  const planBodies: unknown[] = [];
+  const store = { tasks: [] as TaskDetail[] };
+  const deps = storeDeps(store, {
+    plan: async (body) => {
+      planBodies.push(body);
+      store.tasks.push(task("t1", { request_id: body.request_id }));
+      return sse('event: started\r\ndata: {"id":"t1"}\r\n\r\nevent: completed\r\ndata: {"id":"t1"}\r\n\r\n');
+    },
+  }, {
+    listRolePresets: vi.fn()
+      .mockResolvedValueOnce([role("r1", "求职顾问")])
+      .mockRejectedValueOnce(new Error("连接失败")),
+  });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadRoles();
+  await flow.loadRoles();
+  // 读取失败时清空旧列表，避免继续选到已删除的角色。
+  expect(flow.view()).toMatchObject({ roles: [], roleId: "", rolesError: "连接失败" });
+  await flow.plan("整理验收记录");
+  expect(planBodies).toEqual([{ request_id: expect.any(String), goal: "整理验收记录" }]);
+  expect(flow.view().phase).toBe("ready");
+});
+
+test("create selects the new role, edit keeps the selection, deleting the selected role returns to the default", async () => {
+  const roles = roleStore([role("r1", "求职顾问"), role("r2", "验收编辑")]);
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, roles), () => {});
+  await flow.loadRoles();
+  flow.editRole();
+  flow.setRoleForm({ name: " 选购顾问 ", instructions: " 对比参数 " });
+  await flow.saveRole();
+  expect(roles.createRolePreset).toHaveBeenCalledWith({ name: "选购顾问", instructions: "对比参数" });
+  expect(flow.view()).toMatchObject({ roleId: "r3", roleForm: undefined, roleError: undefined, roleNotice: "已保存角色「选购顾问」。" });
+  expect(flow.view().roles.map(({ name }) => name)).toEqual(["选购顾问", "求职顾问", "验收编辑"]);
+  // 编辑的是未选中的角色：编辑保留选中项，而不是改为刚保存的那一个。
+  flow.selectRole("r3");
+  flow.editRole(flow.view().roles[1]);
+  flow.setRoleForm({ name: "求职导师" });
+  await flow.saveRole();
+  expect(flow.view().roleId).toBe("r3");
+  expect(flow.view().roles.map(({ name }) => name)).toEqual(["选购顾问", "求职导师", "验收编辑"]);
+  await flow.deleteRole("r1");
+  expect(flow.view().roleId).toBe("r3");
+  await flow.deleteRole("r3");
+  expect(flow.view()).toMatchObject({ roleId: "", roleNotice: "已删除角色「选购顾问」。" });
+  expect(flow.view().roles.map(({ name }) => name)).toEqual(["验收编辑"]);
+});
+
+test("a failed save keeps the form values and shows the server message; blank fields never reach the API", async () => {
+  const roles = roleStore([role("r1", "求职顾问")]);
+  vi.mocked(roles.createRolePreset).mockRejectedValueOnce(new Error("角色名称已存在。"));
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, roles), () => {});
+  await flow.loadRoles();
+  flow.editRole();
+  flow.setRoleForm({ name: "求职顾问", instructions: "比对岗位与简历" });
+  await flow.saveRole();
+  expect(flow.view()).toMatchObject({
+    roleForm: { name: "求职顾问", instructions: "比对岗位与简历" }, roleError: "角色名称已存在。", roleSaving: false, roleId: "",
+  });
+  flow.editRole();
+  flow.setRoleForm({ name: "  ", instructions: "比对" });
+  await flow.saveRole();
+  expect(flow.view().roleError).toBe("名称和指令都必填。");
+  expect(roles.createRolePreset).toHaveBeenCalledTimes(1);
+  flow.closeRoleForm();
+  expect(flow.view()).toMatchObject({ roleForm: undefined, roleError: undefined });
 });
