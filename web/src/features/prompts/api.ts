@@ -34,10 +34,10 @@ export const CHAT_HANDOFF_KEY = "mini-paw:chat-handoff";
 
 // Writing side of the chat handoff: ChatPage peeks mini-paw:chat-draft on its
 // first frame and drains it (plus this notice flag) in its boot effect.
-export function bringToChat(content: string): void {
+export function bringToChat(content: string, notice = "1"): void {
   try {
     sessionStorage.setItem(CHAT_DRAFT_KEY, content);
-    sessionStorage.setItem(CHAT_HANDOFF_KEY, "1");
+    sessionStorage.setItem(CHAT_HANDOFF_KEY, notice);
   } catch { /* storage unavailable */ }
   location.hash = "/chat";
 }

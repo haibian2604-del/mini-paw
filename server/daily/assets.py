@@ -3,6 +3,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+from typing import Literal
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
 from fastapi import APIRouter, HTTPException, Request
@@ -14,6 +15,59 @@ from server.storage.db import connect
 router = APIRouter(prefix="/api")
 
 
+def asset_record(row):
+    return {**dict(row), "tags": json.loads(row["tags"])}
+
+
+def clean_tags(tags: list[str]) -> list[str]:
+    return list(dict.fromkeys(tag.strip() for tag in tags if tag.strip()))
+
+
+class SnippetInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=120)
+    language: str = Field(min_length=1, max_length=40)
+    tags: list[str] = Field(default_factory=list, max_length=10)
+    code: str = Field(min_length=1, max_length=20000)
+    note: str = Field(default="", max_length=2000)
+
+    @field_validator("title", "language", "code")
+    @classmethod
+    def nonblank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Empty field")
+        return value
+
+
+def insert_snippet(db, id: str, data: SnippetInput, stamp: str):
+    db.execute(
+        "INSERT OR IGNORE INTO snippets VALUES(?,?,?,?,?,?,?)",
+        (id, data.title.strip(), data.language.strip(), json.dumps(clean_tags(data.tags), ensure_ascii=False),
+         data.code, data.note.strip(), stamp),
+    )
+
+
+@router.get("/snippets")
+def snippets(request: Request):
+    with closing(connect(request.app.state.db_path)) as db:
+        return {"items": [asset_record(row) for row in db.execute("SELECT * FROM snippets ORDER BY created_at DESC,id")]}
+
+
+@router.post("/snippets")
+def save_snippet(data: SnippetInput, request: Request):
+    id = str(uuid4())
+    with closing(connect(request.app.state.db_path)) as db, db:
+        insert_snippet(db, id, data, datetime.now(timezone.utc).isoformat())
+    return {"id": id}
+
+
+@router.delete("/snippets/{id}")
+def delete_snippet(id: str, request: Request):
+    with closing(connect(request.app.state.db_path)) as db, db:
+        db.execute("DELETE FROM snippets WHERE id=?", (id,))
+    return {"status": "ok"}
+
+
 class BookmarkInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=1, max_length=1000)
@@ -21,12 +75,23 @@ class BookmarkInput(BaseModel):
     source: str = Field(default="", max_length=500)
     url: str | None = Field(default=None, max_length=4000)
 
+    tags: list[str] | None = Field(default=None, max_length=10)
+    note: str | None = Field(default=None, max_length=2000)
+    origin: Literal["daily", "github", "web"] | None = None
+
     @field_validator("url")
     @classmethod
     def valid_url(cls, value):
-        if value is not None and sanitize_url(value) is None:
+        if value is None:
+            return None
+        value = value.strip()
+        try:
+            safe = sanitize_url(value)
+        except ValueError:
+            safe = None
+        if safe is None or any(char.isspace() or ord(char) < 32 or char == chr(92) for char in value):
             raise ValueError("Invalid URL")
-        return value
+        return safe
 
     @field_validator("title")
     @classmethod
@@ -43,7 +108,7 @@ def bookmark_key(data: BookmarkInput):
 @router.get("/collections")
 def collections(request: Request):
     with closing(connect(request.app.state.db_path)) as db:
-        return {"items": [dict(row) for row in db.execute("SELECT * FROM bookmarks ORDER BY created_at DESC,key")]}
+        return {"items": [asset_record(row) for row in db.execute("SELECT * FROM bookmarks ORDER BY created_at DESC,key")]}
 
 
 @router.put("/collections")
@@ -52,9 +117,16 @@ def save_bookmark(data: BookmarkInput, request: Request):
     now = datetime.now(timezone.utc).isoformat()
     with closing(connect(request.app.state.db_path)) as db, db:
         db.execute(
-            """INSERT INTO bookmarks(key,title,summary,url,source,created_at) VALUES(?,?,?,?,?,?)
-               ON CONFLICT(key) DO UPDATE SET title=excluded.title,summary=excluded.summary,source=excluded.source""",
-            (key, data.title, data.summary, data.url, data.source, now),
+            """INSERT INTO bookmarks(key,title,summary,url,source,created_at,tags,note,origin)
+               VALUES(?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(key) DO UPDATE SET title=excluded.title,
+                 summary=CASE WHEN excluded.summary='' THEN bookmarks.summary ELSE excluded.summary END,
+                 source=excluded.source, origin=excluded.origin,
+                 tags=COALESCE(?,bookmarks.tags), note=COALESCE(?,bookmarks.note)""",
+            (key, data.title, data.summary, data.url, data.source, now,
+             json.dumps(clean_tags(data.tags or []), ensure_ascii=False), data.note or "",
+             data.origin or ("github" if data.source == "GitHub" else "daily"),
+             None if data.tags is None else json.dumps(clean_tags(data.tags), ensure_ascii=False), data.note),
         )
     return {"key": key}
 
@@ -63,6 +135,26 @@ def save_bookmark(data: BookmarkInput, request: Request):
 def delete_bookmark(key: str, request: Request):
     with closing(connect(request.app.state.db_path)) as db, db:
         db.execute("DELETE FROM bookmarks WHERE key=?", (key,))
+    return {"status": "ok"}
+
+
+@router.post("/collections/import-examples")
+def import_collection_examples(request: Request):
+    stamp = datetime.now(timezone.utc).isoformat()
+    snippet = SnippetInput(title="读取 JSON 文件", language="Python", tags=["示例", "文件处理"],
+                           code='import json\nfrom pathlib import Path\n\ndata = json.loads(Path("data.json").read_text(encoding="utf-8"))',
+                           note="用 UTF-8 读取本机 JSON 配置。")
+    bookmark = BookmarkInput(title="Python 标准库文档", url="https://docs.python.org/3/library/",
+                             source="Python 文档", origin="web", tags=["示例", "参考"],
+                             note="查找 Python 内置模块与常用 API。")
+    with closing(connect(request.app.state.db_path)) as db, db:
+        insert_snippet(db, "example-json", snippet, stamp)
+        db.execute(
+            """INSERT OR IGNORE INTO bookmarks(key,title,summary,url,source,created_at,tags,note,origin)
+               VALUES(?,?,'',?,?,?,?,?,?)""",
+            (bookmark_key(bookmark), bookmark.title, bookmark.url, bookmark.source, stamp,
+             json.dumps(bookmark.tags, ensure_ascii=False), bookmark.note, bookmark.origin),
+        )
     return {"status": "ok"}
 
 

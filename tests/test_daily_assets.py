@@ -58,3 +58,33 @@ def test_news_assets_persist_and_completed_chat_transfers_once(tmp_path):
         assert client.get("/api/collections").json()["items"][0]["key"] == key
         assert client.delete(f"/api/collections/{key}", headers=ORIGIN).status_code == 200
         assert client.get("/api/collections").json()["items"] == []
+
+
+def test_collection_workbench_preserves_notes_and_imports_examples_once(tmp_path):
+    source = tmp_path / "sources"
+    source.mkdir()
+    settings = Settings(source_dir=source, data_dir=tmp_path / "data")
+    with TestClient(create_app(settings), base_url=ORIGIN["Origin"], headers=ORIGIN) as client:
+        code = '  print("hello")\n'
+        snippet = {"title": "Quick check", "language": "Python", "code": code, "tags": [" demo ", "demo"], "note": "Local"}
+        assert client.post("/api/snippets", json=snippet | {"code": "   "}).status_code == 422
+        created = client.post("/api/snippets", json=snippet)
+        assert created.status_code == 200
+        item = client.get("/api/snippets").json()["items"][0]
+        assert (item["code"], item["tags"], item["note"]) == (code, ["demo"], "Local")
+        assert client.delete(f"/api/snippets/{created.json()['id']}").status_code == 200
+
+        repo = {"title": "example/repo", "url": "https://github.com/example/repo", "source": "GitHub"}
+        for url in ("https://[", "javascript:alert(1)", "https://bad host/"):
+            assert client.put("/api/collections", json=repo | {"url": url}).status_code == 422
+        saved = client.put("/api/collections", json=repo | {"note": "Read later", "tags": ["demo"]})
+        assert saved.status_code == 200
+        assert client.put("/api/collections", json=repo | {"summary": "Updated"}).json() == saved.json()
+        bookmark = client.get("/api/collections").json()["items"][0]
+        assert (bookmark["origin"], bookmark["note"], bookmark["tags"], bookmark["summary"]) == (
+            "github", "Read later", ["demo"], "Updated",
+        )
+        for _ in range(2):
+            assert client.post("/api/collections/import-examples").status_code == 200
+        assert len(client.get("/api/snippets").json()["items"]) == 1
+        assert len(client.get("/api/collections").json()["items"]) == 2

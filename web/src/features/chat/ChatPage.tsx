@@ -197,9 +197,10 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
       // The value is already captured by the memo; drain the keys exactly once.
       try {
         sessionStorage.removeItem(api.CHAT_DRAFT_KEY);
-        if (sessionStorage.getItem(CHAT_HANDOFF_KEY) === "1") {
+        const handoffNotice = sessionStorage.getItem(CHAT_HANDOFF_KEY);
+        if (handoffNotice) {
           sessionStorage.removeItem(CHAT_HANDOFF_KEY);
-          setNotice("已带入模板，请确认后发送。");
+          setNotice(handoffNotice === "1" ? "已带入模板，请确认后发送。" : handoffNotice);
         }
       } catch { /* storage unavailable */ }
     }
