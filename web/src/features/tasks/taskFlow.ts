@@ -194,6 +194,9 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   async function deleteRole(id: string) {
     roleError = undefined;
     roleNotice = undefined;
+    // 请求在途中就锁住按钮（确认框按 roleSaving 禁用），双击「删除」不会发出第二个请求。
+    roleSaving = true;
+    notify();
     try {
       await deps.deleteRolePreset(id);
       const removed = roles.find((role) => role.id === id);
@@ -202,8 +205,10 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       roleNotice = `已删除角色「${removed?.name}」。`;
     } catch (err) {
       roleError = err instanceof Error ? err.message : "删除失败，请重试。";
+    } finally {
+      roleSaving = false;
+      notify();
     }
-    notify();
   }
 
   async function open(id?: string) {

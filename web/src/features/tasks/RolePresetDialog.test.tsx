@@ -32,9 +32,11 @@ test("the form labels both fields, caps their length and warns about secrets", (
   expect(html).toMatch(/名称<input[^>]*\bmaxLength="60"/);
   expect(html).toMatch(/指令<textarea[^>]*\bmaxLength="4000"/);
   expect(html).toContain("请勿在指令中填写密钥或敏感信息，模型可能在输出中复述指令。");
-  // 校验只由控制器做：浏览器原生气泡与 required 都不要，用户只看到一条提示。
+  // 校验只由控制器做：浏览器原生气泡与原生 required 都不要，用户只看到一条提示；
+  // 读屏器仍要知道两项必填。
   expect(html).toMatch(/<form[^>]*\bnoValidate=""/);
-  expect(html).not.toContain('required="');
+  expect(html).not.toMatch(/(?<!-)required="/);
+  expect(fields(html)).toEqual([expect.stringContaining('aria-required="true"'), expect.stringContaining('aria-required="true"')]);
   expect(enabledButtons(html)).toEqual(["保存", "取消"]);
 });
 

@@ -545,6 +545,25 @@ test("create selects the new role, edit keeps the selection, deleting the select
   expect(flow.view().roles.map(({ name }) => name)).toEqual(["验收编辑"]);
 });
 
+test("a delete in flight sets roleSaving until the request settles", async () => {
+  let release!: () => void;
+  const deleteRolePreset = vi.fn(() => new Promise<void>((resolve) => { release = resolve; }));
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, {
+    listRolePresets: vi.fn(async () => [role("r1", "求职顾问")]), deleteRolePreset,
+  }), () => {});
+  await flow.loadRoles();
+  const deleting = flow.deleteRole("r1");
+  // 确认框的「删除」靠 roleSaving 禁用：请求在途中时它必须已经是 true，双击才不会发出第二个 DELETE。
+  expect(flow.view().roleSaving).toBe(true);
+  release();
+  await deleting;
+  expect(flow.view()).toMatchObject({ roleSaving: false, roles: [], roleError: undefined, roleNotice: "已删除角色「求职顾问」。" });
+  // 失败也要解锁，否则整个角色面板会一直禁用。
+  deleteRolePreset.mockRejectedValueOnce(new Error("找不到该角色预设"));
+  await flow.deleteRole("r1");
+  expect(flow.view()).toMatchObject({ roleSaving: false, roleError: "找不到该角色预设" });
+});
+
 test("closing the form while a save is pending still keeps the saved role", async () => {
   let release!: () => void;
   const createRolePreset = vi.fn(() => new Promise<RolePreset>((resolve) => {

@@ -42,11 +42,19 @@ test("preview shows the example task under review with disabled controls and nev
   expect(html).toContain("对比两款静音机箱并给出选购建议");
   expect(html).toContain("审阅步骤");
   expect(html).toContain("开始执行");
-  expect(html).toContain(DISCLOSURE);
+  // 审阅页的披露随任务走：带角色快照的任务，计划阶段也发送了角色指令。
+  expect(html).toContain(ROLE_DISCLOSURE);
+  expect(html).not.toContain(DISCLOSURE);
   // 示例任务带角色快照：审阅页显示「角色 · 名称」。
   expect(html).toContain("角色 · 选购顾问");
   expect(html).toContain('disabled=""');
   expect(html).not.toContain('type="submit"');
+  // 不带角色的任务仍用普通披露。
+  const plain = renderToStaticMarkup(
+    <TaskStage view={{ tasks: [], task: detail({ role_name: null }), phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false, roles: [], roleId: "", roleSaving: false }} preview={false} />,
+  );
+  expect(plain).toContain(`${DISCLOSURE}。`);
+  expect(plain).not.toContain(ROLE_DISCLOSURE);
 });
 
 test("real mode builds the flow once and offers the role select and management entry", () => {

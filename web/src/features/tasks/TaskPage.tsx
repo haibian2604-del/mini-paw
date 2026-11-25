@@ -226,7 +226,8 @@ export function TaskStage({ view, preview, actions }: {
               </Button>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">{DISCLOSURE}。</p>
+          {/* ROLE_DISCLOSURE 自带句号；带角色快照的任务在计划阶段也发送了角色指令。 */}
+          <p className="text-xs text-muted-foreground">{task.role_name ? ROLE_DISCLOSURE : `${DISCLOSURE}。`}</p>
         </section>
       )}
       {phase === "running" && task && (

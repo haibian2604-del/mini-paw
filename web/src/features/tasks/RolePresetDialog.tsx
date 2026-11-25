@@ -40,11 +40,11 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
           onSubmit={(event) => { event.preventDefault(); void actions.save(); }}>
           <h3 className="pane-title">{roleForm.id ? "编辑角色" : "新建角色"}</h3>
           <label className="grid gap-1.5 text-sm font-medium">名称
-            <Input value={roleForm.name} maxLength={60} disabled={disabled}
+            <Input value={roleForm.name} maxLength={60} disabled={disabled} aria-required="true"
               onChange={(event) => actions.change({ name: event.target.value })} />
           </label>
           <label className="grid gap-1.5 text-sm font-medium">指令
-            <Textarea rows={6} value={roleForm.instructions} maxLength={4000} disabled={disabled}
+            <Textarea rows={6} value={roleForm.instructions} maxLength={4000} disabled={disabled} aria-required="true"
               onChange={(event) => actions.change({ instructions: event.target.value })} />
           </label>
           <p className="text-xs text-muted-foreground">{WARNING}</p>
