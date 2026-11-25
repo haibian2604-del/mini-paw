@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Reminders } from "@/features/reminders/Reminders";
 import { ResumeSuggestions } from "./ResumeSuggestions";
+import { JobBoard } from "./JobBoard";
 import { Applications } from "./Applications";
 import { api, changedFields, mergePristineFields, statuses, useLoad, type Document, type Job, type JobDetail, type ResumeVersion } from "./api";
 
@@ -102,31 +103,7 @@ function JobDocuments({ job, onSaved }: { job: JobDetail; onSaved: () => void })
 }
 
 export function Jobs({ id }: { id?: string }) {
-  const [status, setStatus] = useState("");
-  const list = useLoad<{ items: Job[] }>(`/api/jobs${status ? "?status=" + status : ""}`);
-  if (id) return <JobPage key={id} id={id} />;
-  return (
-    <div className="work-grid">
-      <section className="work-pane space-y-4">
-        <div className="pane-heading"><h2 className="pane-title">岗位列表</h2>
-          <label className="text-sm">状态<ChoiceSelect className="ml-2 inline-flex w-32 align-middle" value={status} onValueChange={setStatus}
-            items={[{ value: "", label: "全部" }, ...Object.entries(statuses).map(([value, label]) => ({ value, label }))]} /></label>
-        </div>
-        {list.error && <p role="alert">{list.error} <Button onClick={list.refresh}><RefreshCw aria-hidden="true" />重试</Button></p>}
-        {!list.data && !list.error && <p role="status">正在读取岗位…</p>}
-        {list.data?.items.length === 0 && <p className="text-muted-foreground">暂无匹配岗位。</p>}
-        <ul className="divide-y">{list.data?.items.map((job) => (
-          <li className="flex justify-between gap-3 py-3" key={job.id}>
-            <div className="min-w-0"><a className="work-link wrap-anywhere" href={`#/jobs/${job.id}`}>{job.title}</a><p className="text-sm text-muted-foreground wrap-anywhere">{job.company}</p></div>
-            <span className="work-tag self-start">{statuses[job.status]}</span>
-          </li>
-        ))}</ul>
-      </section>
-      <section className="work-pane space-y-4"><h2 className="pane-title">登记岗位</h2>
-        <JobForm onSaved={(job) => { window.location.hash = `/jobs/${job.id}`; }} />
-      </section>
-    </div>
-  );
+  return id ? <JobPage key={id} id={id} /> : <JobBoard />;
 }
 
 export function JobPage({ id }: { id: string }) {

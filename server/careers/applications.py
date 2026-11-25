@@ -36,7 +36,7 @@ def create_application(id: str, data: ApplicationInput, request: Request):
     }
     try:
         with closing(connect(request.app.state.db_path)) as connection, connection:
-            if connection.execute("SELECT 1 FROM jobs WHERE id=?", (id,)).fetchone() is None:
+            if connection.execute("SELECT 1 FROM jobs WHERE id=? AND deleted=0", (id,)).fetchone() is None:
                 raise HTTPException(404, "找不到岗位")
             resume = connection.execute("SELECT label FROM resume_versions WHERE id=?", (data.resume_version_id,)).fetchone()
             if resume is None:

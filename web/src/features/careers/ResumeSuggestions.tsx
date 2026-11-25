@@ -11,7 +11,7 @@ export function ResumeSuggestions({ job, versions, onCreated }: {
   job: Job; versions: ResumeOptions; onCreated: (version: ResumeVersion) => void;
 }) {
   const [versionId, setVersionId] = useState(() => {
-    try { return sessionStorage.getItem(`mini-paw:resume-match:${job.id}`) ?? ""; }
+    try { return sessionStorage.getItem(`mini-paw:resume-match:${job.id}`) ?? job.tracked_resume_id ?? job.latest_resume_id ?? ""; }
     catch { return ""; }
   });
   useEffect(() => {

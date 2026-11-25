@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type Document = { id: string; relative_path: string; tags: string[]; available: boolean };
-export type JobStatus = "to_apply" | "applied" | "interviewing" | "offer" | "closed";
+export type JobStatus = "to_apply" | "applied" | "interviewing" | "offer" | "closed" | "rejected";
 export type Job = {
   id: string; company: string; title: string; url: string;
   description: string; status: JobStatus; notes: string;
+  channel?: string; tags?: string[]; tracked_resume_id?: string | null;
+  submitted_at?: string | null; interview_at?: string | null; resume_label?: string | null; latest_resume_id?: string | null;
 };
 export type ResumeVersion = {
   id: string; label: string; format: "pdf" | "md" | "html"; created_at: string;
@@ -18,7 +20,7 @@ export type ResumePreviewData = { text: string; truncated: boolean };
 export type Application = { id: string; job_id: string; resume_version_id: string; resume_label: string; submitted_at: string; notes: string; file_url: string };
 export type JobDetail = Job & { documents: Document[]; applications: Application[]; reminders: { id: string; kind: string; due_at: string; completed_at: string | null }[] };
 export const statuses: Record<JobStatus, string> = {
-  to_apply: "待投递", applied: "已投递", interviewing: "面试", offer: "录用", closed: "结束",
+  to_apply: "待投递", applied: "已投递", interviewing: "面试中", offer: "Offer", rejected: "未通过", closed: "已结束",
 };
 
 export async function api<T>(url: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {

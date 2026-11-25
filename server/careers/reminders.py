@@ -56,7 +56,7 @@ def list_reminders(request: Request):
     with closing(connect(request.app.state.db_path)) as connection:
         rows = connection.execute(
             """SELECT r.*,j.company,j.title FROM reminders r JOIN jobs j ON j.id=r.job_id
-               WHERE completed_at IS NULL ORDER BY due_at,r.id"""
+               WHERE completed_at IS NULL AND j.deleted=0 ORDER BY due_at,r.id"""
         ).fetchall()
     return {"items": [encode(row, now) for row in rows]}
 
@@ -68,7 +68,7 @@ def create(job_id: str, data: ReminderInput, request: Request):
         "due_at": normalize_time(data.due_at), "completed_at": None,
     }
     with closing(connect(request.app.state.db_path)) as connection, connection:
-        if connection.execute("SELECT 1 FROM jobs WHERE id=?", (job_id,)).fetchone() is None:
+        if connection.execute("SELECT 1 FROM jobs WHERE id=? AND deleted=0", (job_id,)).fetchone() is None:
             raise HTTPException(404, "找不到岗位")
         connection.execute(
             "INSERT INTO reminders (id,job_id,kind,due_at,completed_at) VALUES (:id,:job_id,:kind,:due_at,:completed_at)",

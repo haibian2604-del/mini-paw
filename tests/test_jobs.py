@@ -75,3 +75,46 @@ def test_document_patch_preserves_concurrent_fields(workspace, monkeypatch):
     client.patch("/api/documents/" + doc["id"], json={"tags": ["CV"]})
     result = client.get("/api/documents").json()["items"][0]
     assert result["relative_path"] == "job.md" and result["tags"] == ["CV"]
+
+
+def test_tracking_metadata_updates_reminders_and_preserves_legacy_closed(workspace):
+    _, client = workspace
+    payload = {
+        "company": "Acme", "title": "Agent Engineer", "channel": "官网",
+        "tags": ["AI Agent", "AI Agent"], "submitted_at": "2026-11-25T10:00:00+08:00",
+        "interview_at": "2026-11-26T10:00:00+08:00",
+    }
+    response = client.post("/api/jobs", json=payload)
+    assert response.status_code == 200
+    job = response.json()
+    assert job["status"] == "applied"
+    assert job["tags"] == ["AI Agent"]
+    url = f"/api/jobs/{job['id']}"
+    assert client.patch(url, json={"status": "rejected", "interview_at": "2026-11-27T10:00:00+08:00"}).status_code == 200
+    assert len(client.get("/api/reminders").json()["items"]) == 1
+    assert client.get("/api/jobs?status=rejected").json()["items"][0]["id"] == job["id"]
+    assert client.get("/api/jobs?status=closed").json()["items"] == []
+    assert client.patch(url, json={"tracked_resume_id": "missing"}).status_code == 404
+    assert client.delete(url).status_code == 200
+    assert client.get(url).status_code == 404
+    assert client.get("/api/reminders").json()["items"] == []
+
+
+def test_changing_tracked_resume_keeps_original_application_snapshot(workspace):
+    root, client = workspace
+    (root / "second.md").write_text("# Second resume")
+    first, second = [
+        client.post("/api/resume-versions", json={"label": name, "document_id":
+            client.post("/api/documents", json={"relative_path": name}).json()["id"]}).json()
+        for name in ("resume.md", "second.md")
+    ]
+    job = client.post("/api/jobs", json={"company": "Acme", "title": "Engineer"}).json()
+    url = f"/api/jobs/{job['id']}"
+    response = client.patch(url, json={"tracked_resume_id": first["id"], "submitted_at": "2026-11-25T12:00:00+08:00"})
+    assert response.json()["status"] == "applied"
+    assert client.patch(url, json={"tracked_resume_id": second["id"]}).status_code == 200
+    detail = client.get(url).json()
+    assert detail["tracked_resume_id"] == second["id"]
+    assert [item["resume_version_id"] for item in detail["applications"]] == [first["id"]]
+    assert client.delete(f"/api/resume-versions/{second['id']}").status_code == 200
+    assert client.get(url).json()["resume_label"] == first["label"]
