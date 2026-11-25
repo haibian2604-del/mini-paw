@@ -12,7 +12,8 @@ vi.mock("./trendingView", async (importOriginal) => {
 });
 
 const createView = vi.mocked(createTrendingView);
-beforeEach(() => createView.mockClear());
+// 用块体：箭头函数简写会返回 mock 本身，Vitest 5 会把它当成每个用例后的清理函数再调一次。
+beforeEach(() => { createView.mockClear(); });
 
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
 const pressedButtons = (html: string) => [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)]
