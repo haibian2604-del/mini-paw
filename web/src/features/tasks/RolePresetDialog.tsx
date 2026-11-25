@@ -20,38 +20,37 @@ export type RoleActions = {
 
 const WARNING = "请勿在指令中填写密钥或敏感信息，模型可能在输出中复述指令。";
 
-// 没有 actions 即只读（预览模式）：输入与会改动数据的按钮全部禁用。
-export function RolePresetPanel({ view, actions }: { view: TaskView; actions?: RoleActions }) {
+export function RolePresetPanel({ view, actions }: { view: TaskView; actions: RoleActions }) {
   const { roles, rolesError, roleForm, roleError, roleNotice, roleSaving } = view;
-  const disabled = !actions || roleSaving;
+  const disabled = roleSaving;
   const [pendingDelete, setPendingDelete] = useState<RolePreset>();
   return (
     <div className="space-y-3">
       {rolesError && (
         <Alert variant="destructive">
           <AlertDescription>无法读取角色预设。{rolesError}
-            {actions && <Button className="ml-2" variant="outline" size="sm" onClick={actions.retry}>重试</Button>}
+            <Button className="ml-2" variant="outline" size="sm" onClick={actions.retry}>重试</Button>
           </AlertDescription>
         </Alert>
       )}
       {roleError && <p role="alert" className="text-sm text-destructive">{roleError}</p>}
       {roleNotice && <p role="status" className="text-sm text-muted-foreground">{roleNotice}</p>}
       {roleForm ? (
-        <form className="space-y-3" aria-label={roleForm.id ? "编辑角色" : "新建角色"}
-          onSubmit={(event) => { event.preventDefault(); void actions?.save(); }}>
+        <form className="space-y-3" aria-label={roleForm.id ? "编辑角色" : "新建角色"} noValidate
+          onSubmit={(event) => { event.preventDefault(); void actions.save(); }}>
           <h3 className="pane-title">{roleForm.id ? "编辑角色" : "新建角色"}</h3>
           <label className="grid gap-1.5 text-sm font-medium">名称
-            <Input value={roleForm.name} maxLength={60} required disabled={disabled}
-              onChange={(event) => actions?.change({ name: event.target.value })} />
+            <Input value={roleForm.name} maxLength={60} disabled={disabled}
+              onChange={(event) => actions.change({ name: event.target.value })} />
           </label>
           <label className="grid gap-1.5 text-sm font-medium">指令
-            <Textarea rows={6} value={roleForm.instructions} maxLength={4000} required disabled={disabled}
-              onChange={(event) => actions?.change({ instructions: event.target.value })} />
+            <Textarea rows={6} value={roleForm.instructions} maxLength={4000} disabled={disabled}
+              onChange={(event) => actions.change({ instructions: event.target.value })} />
           </label>
           <p className="text-xs text-muted-foreground">{WARNING}</p>
           <div className="flex gap-2">
             <Button type="submit" disabled={disabled}>{roleSaving ? "保存中…" : "保存"}</Button>
-            <Button type="button" variant="outline" disabled={disabled} onClick={actions?.cancel}>取消</Button>
+            <Button type="button" variant="outline" disabled={disabled} onClick={actions.cancel}>取消</Button>
           </div>
         </form>
       ) : (
@@ -63,7 +62,7 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions?: R
                 <p className="line-clamp-2 text-sm text-muted-foreground wrap-anywhere">{role.instructions}</p>
                 <div className="flex gap-1">
                   <Button variant="ghost" size="sm" disabled={disabled} aria-label={`编辑角色：${role.name}`}
-                    onClick={() => actions?.edit(role)}><Pencil />编辑</Button>
+                    onClick={() => actions.edit(role)}><Pencil />编辑</Button>
                   <Button variant="ghost" size="sm" disabled={disabled} aria-label={`删除角色：${role.name}`} aria-haspopup="dialog"
                     onClick={() => setPendingDelete(role)}><Trash2 />删除</Button>
                 </div>
@@ -71,7 +70,7 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions?: R
             ))}
             {!roles.length && !rolesError && <li className="text-sm text-muted-foreground">还没有角色预设。</li>}
           </ul>
-          <div><Button size="sm" disabled={disabled} onClick={actions?.create}><Plus />新建角色</Button></div>
+          <div><Button size="sm" disabled={disabled} onClick={actions.create}><Plus />新建角色</Button></div>
         </>
       )}
       {pendingDelete && (
@@ -84,7 +83,7 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions?: R
             <DialogFooter>
               <Button variant="outline" disabled={roleSaving} onClick={() => setPendingDelete(undefined)}>取消</Button>
               <Button variant="destructive" disabled={roleSaving}
-                onClick={() => { void actions?.remove(pendingDelete.id).then(() => setPendingDelete(undefined)); }}>删除</Button>
+                onClick={() => { void actions.remove(pendingDelete.id).then(() => setPendingDelete(undefined)); }}>删除</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

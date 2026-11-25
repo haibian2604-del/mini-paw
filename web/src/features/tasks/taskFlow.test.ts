@@ -512,8 +512,9 @@ test("a failed role list load reports rolesError and the default plan still work
   });
   const flow = createTaskFlow(deps, () => {});
   await flow.loadRoles();
+  flow.selectRole("r1");
   await flow.loadRoles();
-  // 读取失败时清空旧列表，避免继续选到已删除的角色。
+  // 读取失败时清空旧列表，已选项随之复位，避免继续选到已删除的角色。
   expect(flow.view()).toMatchObject({ roles: [], roleId: "", rolesError: "连接失败" });
   await flow.plan("整理验收记录");
   expect(planBodies).toEqual([{ request_id: expect.any(String), goal: "整理验收记录" }]);
@@ -542,6 +543,34 @@ test("create selects the new role, edit keeps the selection, deleting the select
   await flow.deleteRole("r3");
   expect(flow.view()).toMatchObject({ roleId: "", roleNotice: "已删除角色「选购顾问」。" });
   expect(flow.view().roles.map(({ name }) => name)).toEqual(["验收编辑"]);
+});
+
+test("closing the form while a save is pending still keeps the saved role", async () => {
+  let release!: () => void;
+  const createRolePreset = vi.fn(() => new Promise<RolePreset>((resolve) => {
+    release = () => resolve(role("r2", "选购顾问", "对比参数"));
+  }));
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, {
+    listRolePresets: vi.fn(async () => [role("r1", "求职顾问")]), createRolePreset,
+  }), () => {});
+  await flow.loadRoles();
+  flow.editRole();
+  flow.setRoleForm({ name: "选购顾问", instructions: "对比参数" });
+  const saving = flow.saveRole();
+  expect(flow.view().roleSaving).toBe(true);
+  // Esc / 点击遮罩 / 右上角 X：弹窗一关就 closeRoleForm()，而此时请求还在途中。
+  flow.closeRoleForm();
+  expect(flow.view().roleForm).toBeUndefined();
+  release();
+  await saving;
+  expect(flow.view().roles.map(({ id }) => id)).toEqual(["r2", "r1"]);
+  expect(flow.view().roleId).toBe("r2");
+  expect(flow.view().roleError).toBeUndefined();
+  expect(flow.view().roleSaving).toBe(false);
+  // 保存成功的提示留在列表里；下次关闭弹窗时清掉，不会在重新打开后残留。
+  expect(flow.view().roleNotice).toBe("已保存角色「选购顾问」。");
+  flow.closeRoleForm();
+  expect(flow.view().roleNotice).toBeUndefined();
 });
 
 test("a failed save keeps the form values and shows the server message; blank fields never reach the API", async () => {

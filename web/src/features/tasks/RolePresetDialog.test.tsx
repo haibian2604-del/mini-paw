@@ -13,25 +13,9 @@ const actions = (): RoleActions => ({
   save: vi.fn(async () => {}), remove: vi.fn(async () => {}),
 });
 const text = (html: string) => html.replace(/<svg.*?<\/svg>/gs, "");
-// 没有 disabled 的按钮才是可点的：预览/只读模式下必须一个都没有。
+// 没有 disabled 的按钮才是可点的。
 const enabledButtons = (html: string) => [...text(html).matchAll(/<button(?![^>]*\bdisabled=")[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
 const fields = (html: string) => html.match(/<(?:input|textarea)\b[^>]*>/g) ?? [];
-
-test("without actions the list is read-only: example roles are shown and nothing can be changed", () => {
-  const html = renderToStaticMarkup(<RolePresetPanel view={view()} />);
-  expect(html).toContain("求职顾问");
-  expect(html).toContain("选购顾问");
-  expect(fields(html)).toEqual([]);
-  expect(enabledButtons(html)).toEqual([]);
-  expect(html.match(/<button/g)).toHaveLength(5); // 编辑 ×2、删除 ×2、新建角色，全部禁用
-});
-
-test("without actions the open form keeps its inputs disabled", () => {
-  const html = renderToStaticMarkup(<RolePresetPanel view={view({ roleForm: { name: "求职顾问", instructions: "比对" } })} />);
-  expect(fields(html)).toHaveLength(2);
-  expect(fields(html).every((tag) => /\bdisabled="/.test(tag))).toBe(true);
-  expect(enabledButtons(html)).toEqual([]);
-});
 
 test("with actions the list offers create, edit and delete with named buttons", () => {
   const html = renderToStaticMarkup(<RolePresetPanel view={view()} actions={actions()} />);
@@ -48,6 +32,9 @@ test("the form labels both fields, caps their length and warns about secrets", (
   expect(html).toMatch(/名称<input[^>]*\bmaxLength="60"/);
   expect(html).toMatch(/指令<textarea[^>]*\bmaxLength="4000"/);
   expect(html).toContain("请勿在指令中填写密钥或敏感信息，模型可能在输出中复述指令。");
+  // 校验只由控制器做：浏览器原生气泡与 required 都不要，用户只看到一条提示。
+  expect(html).toMatch(/<form[^>]*\bnoValidate=""/);
+  expect(html).not.toContain('required="');
   expect(enabledButtons(html)).toEqual(["保存", "取消"]);
 });
 

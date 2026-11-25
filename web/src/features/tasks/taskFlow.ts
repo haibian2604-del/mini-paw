@@ -132,6 +132,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       roles = [];
       rolesError = err instanceof Error ? err.message : "无法读取角色预设。";
     }
+    // 已选项不在最新列表里就复位，保证 roleId 总是来自 roles。
+    if (!roles.some((role) => role.id === roleId)) roleId = "";
     notify();
   }
 
@@ -158,23 +160,26 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   function closeRoleForm() {
     roleForm = undefined;
     roleError = undefined;
+    roleNotice = undefined;
     notify();
   }
 
   async function saveRole() {
     if (!roleForm || roleSaving) return;
-    const name = roleForm.name.trim();
-    const instructions = roleForm.instructions.trim();
+    // 弹窗在保存途中被关掉会清空 roleForm：先拍快照，保存结果不依赖表单是否还开着。
+    const draft = roleForm;
+    const name = draft.name.trim();
+    const instructions = draft.instructions.trim();
     if (!name || !instructions) { roleError = "名称和指令都必填。"; notify(); return; }
     roleSaving = true;
     roleError = undefined;
     notify();
     try {
       const input = { name, instructions };
-      const saved = roleForm.id ? await deps.updateRolePreset(roleForm.id, input) : await deps.createRolePreset(input);
-      roles = roleForm.id ? roles.map((role) => (role.id === saved.id ? saved : role)) : [saved, ...roles];
+      const saved = draft.id ? await deps.updateRolePreset(draft.id, input) : await deps.createRolePreset(input);
+      roles = draft.id ? roles.map((role) => (role.id === saved.id ? saved : role)) : [saved, ...roles];
       // 新建后选中该角色；编辑不改变已选项。
-      if (!roleForm.id) roleId = saved.id;
+      if (!draft.id) roleId = saved.id;
       roleNotice = `已保存角色「${saved.name}」。`;
       roleForm = undefined;
     } catch (err) {

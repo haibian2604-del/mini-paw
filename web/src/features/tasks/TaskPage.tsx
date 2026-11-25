@@ -15,7 +15,7 @@ import { useLoad } from "@/features/careers/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { ModelSettings } from "@/features/settings/SettingsPage";
 import { AssistantHeader } from "@/features/workspace/assistantTabs";
-import { exampleRolePresets, exampleTasks } from "@/features/workspace/examples";
+import { exampleTasks } from "@/features/workspace/examples";
 import * as api from "./api";
 import type { Task, TaskStep } from "./api";
 import { RolePresetDialog, type RoleActions } from "./RolePresetDialog";
@@ -460,7 +460,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
 
   const displayed: TaskView = view ?? {
     tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false,
-    roles: exampleRolePresets, roleId: "", roleSaving: false,
+    roles: [], roleId: "", roleSaving: false,
   };
   const title = displayed.task?.goal ?? headings[displayed.phase];
 
