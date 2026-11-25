@@ -7,7 +7,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from server.documents.files import SourceError, resolve_source
+from server.documents.files import SourceError, resolve_source, source_chunks
 from server.documents.repository import decode_document, get_document
 from server.storage.db import connect
 
@@ -62,9 +62,11 @@ def list_documents(request: Request, q: str = "", tag: str | None = None):
 
 
 @router.post("")
-def register(data: DocumentInput, request: Request):
+def register(data: DocumentInput, request: Request, verify_chunks: bool = False):
     state = request.app.state
     metadata = resolve_source(state.settings.source_dir, data.relative_path)
+    if verify_chunks and not source_chunks(state.settings.source_dir, metadata["name"])["items"]:
+        raise HTTPException(422, "文件中没有可选文字片段")
     id = str(uuid4())
     try:
         with closing(connect(state.db_path)) as connection, connection:
@@ -93,3 +95,12 @@ def update(id: str, data: DocumentPatch, request: Request):
     except sqlite3.IntegrityError:
         raise HTTPException(409, "该路径已被其他资料使用") from None
     return available_document(state.settings.source_dir, get_document(state.db_path, id))
+
+
+@router.get("/{id}/chunks")
+def chunks(id: str, request: Request):
+    state = request.app.state
+    document = get_document(state.db_path, id)
+    if document is None:
+        raise HTTPException(404, "找不到资料")
+    return source_chunks(state.settings.source_dir, document["relative_path"])

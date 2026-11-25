@@ -137,7 +137,7 @@ function ChatSourceDialog({ sources = [], preview = false, disabled, onConfirm }
 
 type StopConfirm = { kind: "open"; id: string } | { kind: "leave"; hash: string };
 
-export function ChatPage({ preview }: { preview: boolean }) {
+export function ChatPage({ preview, initialSources }: { preview: boolean; initialSources?: ChatSource[] }) {
   const { data: modelSettings } = useLoad<ModelSettings>(preview ? undefined : "/api/settings");
   const [modelProfileId, setModelProfileId] = useState("default");
   const [, force] = useReducer((count: number) => count + 1, 0);
@@ -155,8 +155,9 @@ export function ChatPage({ preview }: { preview: boolean }) {
     };
     const session = createChatSession(deps, force);
     if (handoff) session.setDraft(handoff);
+    if (initialSources?.length) session.setSources(initialSources);
     return { session, handoff };
-  }, [preview]);
+  }, [preview, initialSources]);
   const view = chat?.session.view();
   const [notice, setNotice] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ChatSession | null>(null);
@@ -190,7 +191,7 @@ export function ChatPage({ preview }: { preview: boolean }) {
       } catch { /* storage unavailable */ }
     }
     const boot = chat.handoff
-      ? chat.session.create().catch(() => setNotice("无法新建会话，请重试。"))
+      ? chat.session.create().then(() => { if (initialSources?.length) chat.session.setSources(initialSources); }).catch(() => setNotice("无法新建会话，请重试。"))
       : chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
     void boot.finally(() => setLoaded(true));
     return () => chat.session.stop();

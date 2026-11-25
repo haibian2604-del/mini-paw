@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, FileText, RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
@@ -10,16 +10,15 @@ import { useLoad } from "@/features/careers/api";
 import { NewsTodoList } from "@/features/daily/NewsTodoList";
 import { DailyPage } from "@/features/daily/DailyPage";
 import { PromptPage } from "@/features/prompts/PromptPage";
-import { DocumentCatalog } from "@/features/documents/DocumentCatalog";
 import { Reminders } from "@/features/reminders/Reminders";
-import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
-import { exampleDocuments } from "@/features/workspace/examples";
+import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { TaskPage } from "@/features/tasks/TaskPage";
 import { TrackingActivity } from "@/features/trending/TrackingActivity";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { assistantBase, isAssistantPath } from "@/features/workspace/assistantTabs";
 import { getPage, navigation } from "@/features/workspace/navigation";
 
+const DocumentsPage = lazy(() => import("@/features/documents/DocumentsPage").then(({ DocumentsPage }) => ({ default: DocumentsPage })));
 const TrendingPage = lazy(() => import("@/features/trending/TrendingPage").then(({ TrendingPage }) => ({ default: TrendingPage })));
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
 const Jobs = lazy(() => import("@/features/careers/Jobs").then(({ Jobs }) => ({ default: Jobs })));
@@ -72,6 +71,7 @@ export default function App() {
     } catch { /* Storage may be unavailable in this browser. */ }
   }
 
+  const [chatSources, setChatSources] = useState<ConfirmedSource[]>();
   const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
   const history = useBriefHistory(path, preview);
   const { briefs, brief } = history;
@@ -80,6 +80,7 @@ export default function App() {
 
   useEffect(() => {
     if (previousPath.current !== path) {
+      if (previousPath.current === "/chat") setChatSources(undefined);
       heading.current?.focus();
       previousPath.current = path;
     }
@@ -116,13 +117,13 @@ export default function App() {
         </nav>
         <p className="work-local">本地工作区</p>
       </aside>
-      <div className={path === "/" ? "work-surface dashboard-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/jobs/resumes" || path === "/connections/trending") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/jobs/resumes" || path === "/connections/trending") ? "prompt-surface" : "settings-surface"}` : path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
+      <div className={path === "/" ? "work-surface dashboard-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? "prompt-surface" : "settings-surface"}` : path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
         {!assistant && <header className="work-bar">
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
         </header>}
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
-          <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/jobs/resumes" || path === "/connections/trending") ? "sr-only" : "work-intro"}>
+          <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
@@ -149,19 +150,12 @@ export default function App() {
             {history.listError && <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}><RefreshCw aria-hidden="true" />重试</Button></p>}
             <Dashboard briefs={briefs} preview={preview} />
           </>}
-          {path === "/documents" && (
-            <>
-              <SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={setConfirmed} />
-              {!preview && <DocumentCatalog />}
-              {confirmed.length > 0 && (
-                <section className="work-pane mt-4 flex flex-wrap items-center justify-between gap-4">
-                  <p role="status">已确认 {confirmed.length} 份片段</p>
-                  <a className={buttonVariants()} href="#/briefs/new"><FileText aria-hidden="true" />新建简报</a>
-                </section>
-              )}
-            </>
-          )}
-          {path === "/chat" && <ChatPage preview={preview} />}
+          {path === "/documents" && <DocumentsPage preview={preview} onContinue={(target, sources) => {
+            if (target === "brief") setConfirmed(sources);
+            else setChatSources(sources);
+            location.hash = target === "brief" ? "/briefs/new" : "/chat";
+          }} />}
+          {path === "/chat" && <ChatPage preview={preview} initialSources={chatSources} />}
           {path === "/task" && <TaskPage preview={preview} />}
           {path === "/daily" && <DailyPage preview={preview} />}
           {path === "/connections/trending" && <TrendingPage preview={preview} />}

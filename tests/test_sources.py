@@ -57,7 +57,7 @@ def test_previews_pdf_and_markdown_in_selection_order(workspace):
     (source / "directory.md").mkdir()
     (source / "alias.pdf").symlink_to(pdf)
     assert client.get("/api/sources").json() == {
-        "items": [{"name": pdf.name, "format": "pdf", "updated_at": pdf.stat().st_mtime}, {"name": markdown.name, "format": "md", "updated_at": markdown.stat().st_mtime}]
+        "items": [{"name": pdf.name, "format": "pdf", "updated_at": pdf.stat().st_mtime, "size": pdf.stat().st_size}, {"name": markdown.name, "format": "md", "updated_at": markdown.stat().st_mtime, "size": markdown.stat().st_size}]
     }
     response = preview(client, [markdown.name, pdf.name])
     assert response.status_code == 200
@@ -163,3 +163,18 @@ def test_dashboard_import_is_exclusive_and_validated(workspace):
     assert upload("large.md", b"a" * (10 * 1024 * 1024 + 1)).status_code == 413
     assert upload("valid.md", b"a" * (129 * 1024)).status_code == 200
     assert not (source / "large.md").exists()
+
+
+def test_verified_archive_exposes_later_chunks_without_changing_legacy_preview(workspace):
+    root, client = workspace
+    (root / "long.md").write_text("甲" * 4000 + "后半部分")
+    (root / "empty.md").write_text("   ")
+    headers = {"Origin": ORIGIN}
+    response = client.post("/api/documents?verify_chunks=true", headers=headers, json={"relative_path": "long.md"})
+    assert response.status_code == 200
+    id = response.json()["id"]
+    result = client.get(f"/api/documents/{id}/chunks").json()
+    assert result["items"][1] == {"index": 2, "text": "后半部分", "characters": 4}
+    assert preview(client, ["long.md"]).json()["items"][0]["truncated"]
+    assert client.post("/api/documents?verify_chunks=true", headers=headers, json={"relative_path": "empty.md"}).status_code == 422
+    assert len(client.get("/api/documents").json()["items"]) == 1

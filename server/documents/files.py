@@ -30,6 +30,7 @@ class Source(TypedDict):
     name: str
     format: Literal["pdf", "md"]
     updated_at: float
+    size: int
 
 
 class SourceExcerpt(TypedDict):
@@ -76,7 +77,7 @@ def source_metadata(directory: int, name: str) -> Source:
     info = os.stat(name, dir_fd=directory, follow_symlinks=False)
     if not stat.S_ISREG(info.st_mode) or not os.access(name, os.R_OK, dir_fd=directory):
         raise SourceError("source_unreadable", name)
-    return {"name": name, "format": format_name, "updated_at": info.st_mtime}
+    return {"name": name, "format": format_name, "updated_at": info.st_mtime, "size": info.st_size}
 
 
 def list_sources(root: Path) -> list[Source]:
@@ -116,10 +117,10 @@ def read_source(directory: int, name: str) -> bytes:
         return data
 
 
-def extract_pdf(data: bytes, name: str) -> str:
+def extract_pdf(data: bytes, name: str, limit: int = MAX_CHARS) -> str:
     try:
         result = subprocess.run(
-            [sys.executable, str(PDF_WORKER), str(MAX_CHARS)],
+            [sys.executable, str(PDF_WORKER), str(limit)],
             input=data,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -162,3 +163,29 @@ def preview_sources(root: Path, names: list[str]) -> list[SourceExcerpt]:
     except OSError:
         raise SourceError("source_unreadable") from None
     return items
+
+
+CHUNK_TEXT_LIMIT = MAX_CHARS * 16
+
+
+def source_chunks(root: Path, name: str) -> dict:
+    format_name = source_format(name)
+    try:
+        with open_directory(root) as directory:
+            data = read_source(directory, name)
+    except OSError:
+        raise SourceError("source_unreadable", name) from None
+    if format_name == "pdf":
+        text = extract_pdf(data, name, CHUNK_TEXT_LIMIT)
+    else:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise SourceError("invalid_utf8", name) from None
+    bounded = text[:CHUNK_TEXT_LIMIT]
+    chunks = [
+        {"index": offset // MAX_CHARS + 1, "text": piece, "characters": len(piece)}
+        for offset in range(0, len(bounded), MAX_CHARS)
+        if (piece := bounded[offset:offset + MAX_CHARS]).strip()
+    ]
+    return {"items": chunks, "truncated": len(text) > CHUNK_TEXT_LIMIT}

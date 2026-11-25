@@ -345,7 +345,7 @@
 .resume-format-pdf { color: #9f3129; background: #faeae5; }
 .resume-format-html { color: #864822; background: #f8eddf; }
 .resume-format-md { color: #32566b; background: #e7eff2; }
-.work-sidebar > nav { padding-top: 3px; scroll-padding-top: 3px; }
+.work-sidebar > nav { padding-block: 4px; scroll-padding-block: 4px; }
 @media print {
   body:has(.resume-print) * { visibility: hidden; }
   body .resume-print, body .resume-print * { visibility: visible; }
