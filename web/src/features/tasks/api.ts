@@ -15,10 +15,12 @@ export type RolePreset = {
   id: string;
   name: string;
   instructions: string;
+  tag?: string;
+  isDefault?: boolean;
   created_at: string;
   updated_at: string;
 };
-export type RolePresetInput = { name: string; instructions: string };
+export type RolePresetInput = { name: string; instructions: string; tag?: string; isDefault?: boolean };
 
 export type Task = {
   id: string;
@@ -43,7 +45,8 @@ export type Task = {
 export type TaskDetail = Task & { steps: TaskStep[] };
 
 export type PlanRequest = { request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string };
-export type RunRequest = { sources: ConfirmedSource[]; step_ids?: string[]; model_profile_id?: string };
+export type StepEdit = Pick<TaskStep, "id" | "title" | "description">;
+export type RunRequest = { sources: ConfirmedSource[]; step_ids?: string[]; step_edits?: StepEdit[]; model_profile_id?: string };
 
 async function readJson<T>(url: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(url, {

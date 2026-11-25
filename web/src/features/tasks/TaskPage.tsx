@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import { Download, Play, Plus, Square } from "lucide-react";
 import Markdown from "react-markdown";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -17,7 +18,7 @@ import type { ModelSettings } from "@/features/settings/SettingsPage";
 import { AssistantHeader } from "@/features/workspace/assistantTabs";
 import { exampleTasks } from "@/features/workspace/examples";
 import * as api from "./api";
-import type { Task, TaskStep } from "./api";
+import type { StepEdit, Task, TaskStep } from "./api";
 import { RolePresetDialog, type RoleActions } from "./RolePresetDialog";
 import { createTaskFlow, type TaskDeps, type TaskView } from "./taskFlow";
 import { readTaskEvents } from "./taskStream";
@@ -58,12 +59,13 @@ export function TaskStepList({ steps, activeStep, outputs = {}, review }: {
   steps: TaskStep[];
   activeStep?: number;
   outputs?: Record<number, string>;
-  review?: { excluded: string[]; toggle: (id: string) => void; disabled: boolean };
+  review?: { edits: Record<string, StepEdit>; edit: (step: StepEdit) => void; excluded: string[]; toggle: (id: string) => void; disabled: boolean };
 }) {
   if (!steps.length) return <p className="text-muted-foreground">计划还没有步骤。</p>;
   return (
     <ol className="space-y-3" aria-label="任务步骤">
       {steps.map((step) => {
+        const edited = review?.edits[step.id] ?? step;
         const output = outputs[step.step_index] ?? step.output;
         return (
           <li key={step.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border p-3 aria-[current=step]:border-primary"
@@ -74,11 +76,20 @@ export function TaskStepList({ steps, activeStep, outputs = {}, review }: {
                 <h3 className="flex items-center gap-2 font-semibold wrap-anywhere">
                   {review && <Checkbox aria-label={`执行步骤：${step.title}`} checked={!review.excluded.includes(step.id)}
                     disabled={review.disabled} onCheckedChange={() => review.toggle(step.id)} />}
-                  {step.title}
+                  {edited.title}
                 </h3>
                 <span className="work-tag">{step.step_index === activeStep ? "执行中" : stepLabels[step.status]}</span>
               </div>
-              <p className="text-sm text-muted-foreground wrap-anywhere">{step.description}</p>
+              <p className="text-sm text-muted-foreground wrap-anywhere">{edited.description}</p>
+              {review && !review.disabled && <details className="space-y-2 text-sm">
+                <summary className="cursor-pointer text-primary">编辑步骤</summary>
+                <label className="grid gap-1">步骤标题
+                  <Input maxLength={120} value={edited.title} onChange={(event) => review.edit({ ...edited, title: event.target.value })} />
+                </label>
+                <label className="grid gap-1">预期动作
+                  <Textarea maxLength={2000} value={edited.description} onChange={(event) => review.edit({ ...edited, description: event.target.value })} />
+                </label>
+              </details>}
               {output && <SafeMarkdown text={output} />}
             </div>
           </li>
@@ -120,6 +131,9 @@ type StageActions = {
   setGoal: (goal: string) => void;
   sources: ConfirmedSource[];
   setSources: (sources: ConfirmedSource[]) => void;
+  edits: Record<string, StepEdit>;
+  editStep: (step: StepEdit) => void;
+  selectRole: (id: string) => void;
   excluded: string[];
   toggleStep: (id: string) => void;
   plan: () => void;
@@ -142,6 +156,7 @@ export function TaskStage({ view, preview, actions }: {
 }) {
   const { task, phase } = view;
   const disabled = !actions;
+  const selectedRole = view.roles.find(({ id }) => id === view.roleId);
   const current = phase === "ready" ? (actions?.sources.length ? 1 : 0) : phase === "running" || phase === "done" ? 2 : 0;
   return (
     <>
@@ -157,6 +172,24 @@ export function TaskStage({ view, preview, actions }: {
       </ol>}
       {phase === "idle" && !task && (
         <section className="work-pane task-goal-pane space-y-3" aria-label="新建任务">
+          <div className="flex flex-wrap items-start justify-between gap-2 rounded-2xl border bg-white p-3">
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-2 font-medium">
+                {selectedRole?.name ?? "不使用角色预设"}
+                {selectedRole?.tag && <span className="work-tag">{selectedRole.tag}</span>}
+              </p>
+              {selectedRole && <details className="mt-1 text-sm text-muted-foreground">
+                <summary className="cursor-pointer">查看角色指令</summary>
+                <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{selectedRole.instructions}</p>
+              </details>}
+            </div>
+            {actions && <div className="flex gap-1">
+              <Button size="sm" variant="outline" onClick={() => document.querySelector<HTMLButtonElement>('button[aria-label="角色预设"]')?.click()}>
+                {selectedRole ? "更换" : "选用角色"}
+              </Button>
+              {selectedRole && <Button size="sm" variant="ghost" onClick={() => actions.selectRole("")}>清除</Button>}
+            </div>}
+          </div>
           <form id="task-plan-form" onSubmit={(event) => { event.preventDefault(); actions?.plan(); }}>
             <label className="block">
               <span className="sr-only">任务目标</span>
@@ -181,7 +214,12 @@ export function TaskStage({ view, preview, actions }: {
       )}
       {phase === "idle" && !task && <section className="space-y-3" aria-label="推荐任务工作流模板">
         <h3 className="pane-title">推荐任务工作流模板</h3>
-        <WorkflowCards onUse={(goal) => { actions?.setGoal(goal); document.getElementById("task-goal")?.focus(); }} />
+        <WorkflowCards onUse={(goal, tag) => {
+          actions?.setGoal(goal);
+          const recommended = view.roles.find((role) => role.tag === tag);
+          if (recommended) actions?.selectRole(recommended.id);
+          document.getElementById("task-goal")?.focus();
+        }} />
       </section>}
       {phase === "planning" && (
         <section className="work-pane space-y-3" aria-label="正在生成计划">
@@ -203,7 +241,7 @@ export function TaskStage({ view, preview, actions }: {
             <TaskRole name={task.role_name} />
             <h3 className="pane-title">执行计划</h3>
             <TaskStepList steps={task.steps} review={{
-              excluded: actions?.excluded ?? [], toggle: actions?.toggleStep ?? (() => {}), disabled,
+              edits: actions?.edits ?? {}, edit: actions?.editStep ?? (() => {}), excluded: actions?.excluded ?? [], toggle: actions?.toggleStep ?? (() => {}), disabled,
             }} />
             {/* 此处 task.model_id 仍是规划时记录的模型；执行会用 start_run 覆写为实际模型。 */}
             <p className="text-sm text-muted-foreground">计划模型 · {task.model_id}</p>
@@ -221,7 +259,7 @@ export function TaskStage({ view, preview, actions }: {
             </span>
             <div className="ml-auto flex flex-wrap gap-2">
               <Button type="button" variant="outline" disabled={disabled} onClick={actions?.abandon}>放弃</Button>
-              <Button type="button" disabled={disabled || !actions?.sources.length || actions.excluded.length === task.steps.length} onClick={actions?.run}>
+              <Button type="button" disabled={disabled || !actions?.sources.length || actions.excluded.length === task.steps.length || Object.values(actions.edits).some((step) => !actions.excluded.includes(step.id) && (!step.title.trim() || !step.description.trim()))} onClick={actions?.run}>
                 <Play aria-hidden="true" />确认资料并开始执行
               </Button>
             </div>
@@ -310,6 +348,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
   } satisfies TaskDeps, force), [preview]);
   const view = flow?.view();
   const [goal, setGoal] = useState("");
+  const [edits, setEdits] = useState<Record<string, StepEdit>>({});
   const [excluded, setExcluded] = useState<string[]>([]);
   const [sources, setSources] = useState<ConfirmedSource[]>([]);
   const [modelProfileId, setModelProfileId] = useState("default");
@@ -368,6 +407,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
     if (!flow || !view || view.busy || !goal.trim()) return;
     setNotice("");
     setExcluded([]);
+    setEdits({});
     track(flow.plan(goal, modelProfileId === "default" ? undefined : modelProfileId).then(() => {
       if (flow.view().phase !== "idle") setGoal("");
     }));
@@ -378,7 +418,9 @@ export function TaskPage({ preview }: { preview: boolean }) {
     const stepIds = view.task.steps.filter(({ id }) => !excluded.includes(id)).map(({ id }) => id);
     if (!stepIds.length) return;
     setNotice("");
-    track(flow.run(sources, stepIds));
+    const updates = Object.values(edits).filter(({ id }) => stepIds.includes(id));
+    if (updates.some(({ title, description }) => !title.trim() || !description.trim())) return;
+    track(flow.run(sources, stepIds, updates));
   }
 
   // ponytail: settle() waits for the aborted stream's task re-read so a follow-up
@@ -391,7 +433,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
   }
 
   async function openTask(id?: string) {
-    if (!flow || !view || id === view.task?.id) return;
+    if (!flow || !view || (id !== undefined && id === view.task?.id)) return;
     if (flow.view().busy) {
       setConfirm({ kind: "open", id });
       return;
@@ -399,6 +441,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
     setNotice("");
     setSources([]);
     setExcluded([]);
+    setEdits({});
     try {
       await flow.open(id);
     } catch {
@@ -425,7 +468,9 @@ export function TaskPage({ preview }: { preview: boolean }) {
   }
 
   const actions: StageActions | undefined = flow && view ? {
-    goal, setGoal, sources, setSources, excluded,
+    goal, setGoal, sources, setSources, excluded, edits,
+    editStep: ({ id, title, description }) => setEdits((previous) => ({ ...previous, [id]: { id, title, description } })),
+    selectRole: flow.selectRole,
     toggleStep: (id) => setExcluded((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]),
     plan: beginPlan,
     run: beginRun,
@@ -440,7 +485,9 @@ export function TaskPage({ preview }: { preview: boolean }) {
   } : undefined;
 
   // 角色管理只改本机预设；失败时控制器保留表单内容并给出服务端消息。
+  const displayedCanSelect = !view?.task && !view?.busy;
   const roleActions: RoleActions | undefined = flow ? {
+    select: displayedCanSelect ? flow.selectRole : undefined,
     retry: () => void flow.loadRoles(),
     create: () => flow.editRole(),
     edit: flow.editRole,
@@ -475,8 +522,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
             disabled={!flow || displayed.busy}
             items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...(view?.roles ?? []).map(({ id, name }) => ({ value: id, label: name }))]}
             onValueChange={(id) => flow?.selectRole(id === NO_ROLE ? "" : id)} />
-          {view && roleActions && <RolePresetDialog view={view} actions={roleActions} disabled={displayed.busy} />}
         </>}
+        {view && roleActions && <RolePresetDialog view={view} actions={roleActions} disabled={displayed.busy} />}
         <Button variant="outline" size="sm" disabled={!actions || displayed.busy} onClick={() => {
           setGoal("");
           void openTask();

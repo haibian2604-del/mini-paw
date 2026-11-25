@@ -106,7 +106,7 @@ def test_upgrade_from_v4_preserves_existing_data(tmp_path):
     migrate(path)
     migrate(path)  # 幂等
     with closing(connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
         assert tuple(connection.execute("SELECT * FROM brief_runs").fetchone()) == old
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"tasks", "task_steps"} <= tables
@@ -793,7 +793,10 @@ def test_run_executes_only_reviewed_steps_and_can_save_deliverable(tmp_path):
             assert client.post(path, json=RUN_BODY | {"step_ids": invalid}).status_code == 422
             assert repo.get_task(db, task["id"])["status"] == "awaiting_confirmation"
         client.app.state.model_stream = model
-        assert client.post(path, json=RUN_BODY | {"step_ids": [choose]}).status_code == 200
+        edit = {"id": choose, "title": "核对验收结论", "description": "列出已核对的证据"}
+        assert client.post(path, json=RUN_BODY | {"step_ids": [choose], "step_edits": [edit]}).status_code == 200
+        assert received[0]["step"]["title"] == edit["title"]
+        assert received[0]["step"]["description"] == edit["description"]
         assert [call["step"]["index"] for call in received] == [2]
         assert [step["id"] for step in repo.get_task(db, task["id"])["steps"]] == [choose]
 

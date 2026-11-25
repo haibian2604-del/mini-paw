@@ -611,3 +611,15 @@ test("a failed save keeps the form values and shows the server message; blank fi
   flow.closeRoleForm();
   expect(flow.view()).toMatchObject({ roleForm: undefined, roleError: undefined });
 });
+
+test("Agent applies the default to a new task and respects an explicit clear", async () => {
+  const deps = storeDeps({ tasks: [] }, {}, roleStore([{ ...role("r1"), isDefault: true }]));
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadRoles();
+  expect(flow.view().roleId).toBe("r1");
+  flow.selectRole("");
+  await flow.loadRoles();
+  expect(flow.view().roleId).toBe("");
+  await flow.open();
+  expect(flow.view().roleId).toBe("r1");
+});

@@ -1,5 +1,5 @@
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
-import type { PlanRequest, RolePreset, RolePresetInput, RunRequest, Task, TaskDetail, TaskStatus } from "./api";
+import type { PlanRequest, RolePreset, RolePresetInput, RunRequest, StepEdit, Task, TaskDetail, TaskStatus } from "./api";
 import type { readTaskEvents } from "./taskStream";
 
 export type TaskDeps = {
@@ -18,7 +18,7 @@ export type TaskDeps = {
 export type TaskPhase = "idle" | "planning" | "ready" | "running" | "done";
 
 // 管理弹窗里正在编辑的表单；id 为空表示新建。
-export type RoleForm = { id?: string; name: string; instructions: string };
+export type RoleForm = RolePresetInput & { id?: string };
 
 const ROLE_GONE = "所选角色已删除，请重新选择。";
 
@@ -72,6 +72,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let roles: RolePreset[] = [];
   let rolesError: string | undefined;
   let roleId = "";
+  let roleChosen = false;
   let roleForm: RoleForm | undefined;
   let roleError: string | undefined;
   let roleNotice: string | undefined;
@@ -133,19 +134,21 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       rolesError = err instanceof Error ? err.message : "无法读取角色预设。";
     }
     // 已选项不在最新列表里就复位，保证 roleId 总是来自 roles。
-    if (!roles.some((role) => role.id === roleId)) roleId = "";
+    if (!roleChosen) roleId = roles.find((role) => role.isDefault)?.id ?? "";
+    else if (!roles.some((role) => role.id === roleId)) roleId = "";
     notify();
   }
 
   function selectRole(id: string) {
     // 生成计划和执行期间锁定角色变更。
     if (abort) return;
+    roleChosen = true;
     roleId = id;
     notify();
   }
 
   function editRole(role?: RolePreset) {
-    roleForm = role ? { id: role.id, name: role.name, instructions: role.instructions } : { name: "", instructions: "" };
+    roleForm = role ? { id: role.id, name: role.name, instructions: role.instructions, tag: role.tag ?? "", isDefault: role.isDefault ?? false } : { name: "", instructions: "", tag: "", isDefault: false };
     roleError = undefined;
     roleNotice = undefined;
     notify();
@@ -175,11 +178,13 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     roleError = undefined;
     notify();
     try {
-      const input = { name, instructions };
+      const input = { name, instructions, ...(draft.tag?.trim() && { tag: draft.tag.trim() }), ...(draft.isDefault && { isDefault: true }) };
+      if (draft.id) Object.assign(input, { tag: draft.tag?.trim() ?? "", isDefault: draft.isDefault ?? false });
       const saved = draft.id ? await deps.updateRolePreset(draft.id, input) : await deps.createRolePreset(input);
+      if (saved.isDefault) roles = roles.map((role) => ({ ...role, isDefault: false }));
       roles = draft.id ? roles.map((role) => (role.id === saved.id ? saved : role)) : [saved, ...roles];
       // 新建后选中该角色；编辑不改变已选项。
-      if (!draft.id) roleId = saved.id;
+      if (!draft.id) { roleChosen = true; roleId = saved.id; }
       roleNotice = `已保存角色「${saved.name}」。`;
       roleForm = undefined;
     } catch (err) {
@@ -215,8 +220,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     task = id === undefined ? undefined : await deps.getTask(id);
     phase = task ? phaseOf(task.status) : "idle";
     reset();
-    // 新建任务、放弃和「重新发起」都回到表单：角色回到「不使用角色预设」。
-    roleId = "";
+    roleChosen = false;
+    roleId = task ? "" : roles.find((role) => role.isDefault)?.id ?? "";
     notify();
   }
 
@@ -272,12 +277,13 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     }
   }
 
-  async function run(sources: ConfirmedSource[], stepIds?: string[]) {
+  async function run(sources: ConfirmedSource[], stepIds?: string[], edits?: StepEdit[]) {
     if (abort || !task || task.status !== "awaiting_confirmation") return;
     const id = task.id;
     // 档案由后端按任务记录回退，历史打开的任务才会沿用规划时的选择。
     const request: RunRequest = { sources };
     if (stepIds) request.step_ids = stepIds;
+    if (edits?.length) request.step_edits = edits;
     reset();
     phase = "running";
     abort = new AbortController();
@@ -292,7 +298,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
           continue;
         }
         if (event.type === "started" && stepIds && task) {
-          task = { ...task, steps: task.steps.filter(({ id }) => stepIds.includes(id)) };
+          task = { ...task, steps: task.steps.filter(({ id }) => stepIds.includes(id)).map((step) => ({ ...step, ...edits?.find(({ id }) => id === step.id) })) };
         }
         if (event.type === "step_started") activeStep = event.step_index;
         if (event.type === "step_completed" && task) {

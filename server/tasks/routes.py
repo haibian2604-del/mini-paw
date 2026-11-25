@@ -69,8 +69,22 @@ async def plan(selection: PlanRequest, request: Request):
         raise
 
 
+class StepEdit(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("title", "description")
+    @classmethod
+    def nonblank(cls, text: str) -> str:
+        if not text.strip():
+            raise ValueError("Empty step")
+        return text.strip()
+
+
 class RunRequest(BaseModel):
     sources: list[ConfirmedSource] = Field(min_length=1, max_length=4)
+    step_edits: list[StepEdit] = Field(default_factory=list, max_length=3)
     step_ids: list[str] | None = Field(default=None, min_length=1, max_length=3)
     model_profile_id: str | None = Field(default=None, min_length=1, max_length=64)
 
@@ -95,6 +109,9 @@ async def run(task_id: str, selection: RunRequest, request: Request):
     ids = selection.step_ids
     if ids is not None and (len(set(ids)) != len(ids) or not set(ids) <= {step["id"] for step in task["steps"]}):
         raise HTTPException(422, "请选择当前计划中的有效步骤")
+    edited = {step.id for step in selection.step_edits}
+    if len(edited) != len(selection.step_edits) or not edited <= set(ids or [step["id"] for step in task["steps"]]):
+        raise HTTPException(422, "只能编辑本次执行的步骤")
     # 请求未指定档案时用任务上记录的那一个：历史打开的任务也要按原档案执行。
     settings = resolve_chat_model(request, selection.model_profile_id or task["model_profile_id"])
     if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
@@ -102,7 +119,7 @@ async def run(task_id: str, selection: RunRequest, request: Request):
     if state.generation_busy:
         return JSONResponse({"error": {"code": "generation_busy", "message": "已有生成正在进行，请稍后重试。"}}, status_code=409)
     sources = [source.model_dump() for source in selection.sources]
-    if start_run(state.db_path, task_id, [source["name"] for source in sources], settings.model_id, ids) != "started":
+    if start_run(state.db_path, task_id, [source["name"] for source in sources], settings.model_id, ids, [step.model_dump() for step in selection.step_edits]) != "started":
         return JSONResponse(not_ready, status_code=409)
 
     # Check and assignment have no await between them in the single-process server.
@@ -125,6 +142,8 @@ def _clean(text: str, limit: int) -> str:
 class PresetRequest(BaseModel):
     name: str
     instructions: str
+    tag: str | None = Field(default=None, max_length=40)
+    isDefault: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -158,7 +177,7 @@ def role_presets(request: Request):
 @router.post("/role-presets")
 def create_role_preset(payload: PresetRequest, request: Request):
     try:
-        preset = create_preset(request.app.state.db_path, payload.name, payload.instructions)
+        preset = create_preset(request.app.state.db_path, payload.name, payload.instructions, (payload.tag or "").strip(), bool(payload.isDefault))
     except PresetExists:
         return _conflict()
     return JSONResponse(preset, status_code=201)
@@ -168,7 +187,7 @@ def create_role_preset(payload: PresetRequest, request: Request):
 def update_role_preset(id: str, payload: PresetRequest, request: Request):
     _preset_id(id)
     try:
-        preset = update_preset(request.app.state.db_path, id, payload.name, payload.instructions)
+        preset = update_preset(request.app.state.db_path, id, payload.name, payload.instructions, payload.tag.strip() if payload.tag is not None else None, payload.isDefault)
     except PresetExists:
         return _conflict()
     if preset is None:

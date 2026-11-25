@@ -32,7 +32,7 @@ def client_for(settings):
 def stored(db):
     with closing(connect(db)) as connection:
         return [tuple(row) for row in connection.execute(
-            "SELECT id,name,instructions,created_at,updated_at FROM task_role_presets ORDER BY rowid")]
+            "SELECT id,name,instructions,created_at,updated_at FROM task_role_presets WHERE id NOT LIKE '00000000-%' ORDER BY rowid")]
 
 
 def test_list_route_is_not_swallowed_by_task_detail(tmp_path):
@@ -42,7 +42,8 @@ def test_list_route_is_not_swallowed_by_task_detail(tmp_path):
     repo.create_task(db, "task-1", "req-1", "目标", "test-model")
     with client_for(settings) as client:
         listed = client.get(BASE)
-        assert listed.status_code == 200 and listed.json() == {"items": []}
+        assert listed.status_code == 200
+        assert {item["tag"] for item in listed.json()["items"]} == {"架构分析", "求职辅导", "文档验收"}
         assert client.get("/api/tasks/task-1").json()["id"] == "task-1"
         assert client.get("/api/tasks/nope").status_code == 404
 
@@ -53,13 +54,13 @@ def test_create_returns_full_preset_and_survives_restart(tmp_path):
         created = client.post(BASE, json={"name": "  求职顾问  ", "instructions": "  比对岗位与简历。  "})
         assert created.status_code == 201
         preset = created.json()
-        assert set(preset) == {"id", "name", "instructions", "created_at", "updated_at"}
+        assert set(preset) == {"id", "name", "instructions", "created_at", "updated_at", "tag", "isDefault"}
         uuid.UUID(preset["id"])
         assert (preset["name"], preset["instructions"]) == ("求职顾问", "比对岗位与简历。")
         assert preset["created_at"] == preset["updated_at"]
-        assert client.get(BASE).json() == {"items": [preset]}
+        assert preset in client.get(BASE).json()["items"]
     with client_for(settings) as client:  # 重启后回读
-        assert client.get(BASE).json() == {"items": [preset]}
+        assert preset in client.get(BASE).json()["items"]
     assert stored(db) == [tuple(preset[key] for key in ("id", "name", "instructions", "created_at", "updated_at"))]
 
 
@@ -113,7 +114,7 @@ def test_invalid_body_is_422_and_not_stored(tmp_path, body):
         before = client.post(BASE, json=PRESET).json()
         for response in (client.post(BASE, json=body), client.put(f"{BASE}/{before['id']}", json=body)):
             assert response.status_code == 422 and response.json() == INVALID
-        assert client.get(BASE).json() == {"items": [before]}
+        assert [row for row in client.get(BASE).json()["items"] if not row["id"].startswith("00000000-")] == [before]
 
 
 def test_length_limits_apply_after_stripping(tmp_path):
@@ -164,7 +165,7 @@ def test_list_orders_by_created_at_then_id_desc(tmp_path):
             for id, created in zip(ids, ("2026-01-01", "2026-01-03", "2026-01-02", "2026-01-03")):
                 connection.execute("UPDATE task_role_presets SET created_at=? WHERE id=?", (created, id))
         listed = client.get(BASE).json()["items"]
-    assert [item["id"] for item in listed] == sorted([ids[1], ids[3]], reverse=True) + [ids[2], ids[0]]
+    assert [item["id"] for item in listed if item["id"] in ids] == sorted([ids[1], ids[3]], reverse=True) + [ids[2], ids[0]]
 
 
 def test_upgrade_from_v12_keeps_tasks_and_leaves_role_snapshot_empty(tmp_path):
@@ -182,9 +183,21 @@ def test_upgrade_from_v12_keeps_tasks_and_leaves_role_snapshot_empty(tmp_path):
     migrate(db)
     migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(connect(db)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
         assert tuple(connection.execute("SELECT * FROM tasks").fetchone()) == before + (None, None)
-        assert connection.execute("SELECT COUNT(*) FROM task_role_presets").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM task_role_presets").fetchone()[0] == 3
     task = repo.get_task(db, "old")
     assert (task["goal"], task["role_name"], task["role_instructions"]) == ("旧目标", None, None)
     assert len(list((tmp_path / "data" / "backups").iterdir())) == 1
+
+
+def test_agent_default_role_is_unique_and_persisted(tmp_path):
+    settings, _ = prepare(tmp_path)
+    with client_for(settings) as client:
+        first = client.post(BASE, json=PRESET | {"tag": " 求职辅导 ", "isDefault": True}).json()
+        assert first["tag"] == "求职辅导" and first["isDefault"] is True
+        second = client.post(BASE, json=PRESET | {"name": "另一位顾问", "isDefault": True}).json()
+        assert [row["id"] for row in client.get(BASE).json()["items"] if row["isDefault"]] == [second["id"]]
+        assert client.put(f"{BASE}/{first['id']}", json=PRESET | {"isDefault": True}).status_code == 200
+    with client_for(settings) as client:
+        assert [row["id"] for row in client.get(BASE).json()["items"] if row["isDefault"]] == [first["id"]]

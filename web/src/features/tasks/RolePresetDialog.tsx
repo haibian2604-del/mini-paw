@@ -3,12 +3,14 @@ import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { RolePreset } from "./api";
 import type { RoleForm, TaskView } from "./taskFlow";
 
 export type RoleActions = {
+  select?: (id: string) => void;
   retry: () => void;
   create: () => void;
   edit: (role: RolePreset) => void;
@@ -43,9 +45,17 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
             <Input value={roleForm.name} maxLength={60} disabled={disabled} aria-required="true"
               onChange={(event) => actions.change({ name: event.target.value })} />
           </label>
-          <label className="grid gap-1.5 text-sm font-medium">指令
+          <label className="grid gap-1.5 text-sm font-medium">定位标签
+            <Input value={roleForm.tag ?? ""} maxLength={40} disabled={disabled}
+              onChange={(event) => actions.change({ tag: event.target.value })} />
+          </label>
+          <label className="grid gap-1.5 text-sm font-medium">角色指令（System Prompt）
             <Textarea rows={6} value={roleForm.instructions} maxLength={4000} disabled={disabled} aria-required="true"
               onChange={(event) => actions.change({ instructions: event.target.value })} />
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={roleForm.isDefault ?? false} disabled={disabled}
+              onCheckedChange={(isDefault) => actions.change({ isDefault })} />设为新建任务的默认角色
           </label>
           <p className="text-xs text-muted-foreground">{WARNING}</p>
           <div className="flex gap-2">
@@ -57,10 +67,15 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
         <>
           <ul className="space-y-2" aria-label="角色预设">
             {roles.map((role) => (
-              <li key={role.id} className="space-y-1 rounded-lg border p-3">
-                <p className="font-medium wrap-anywhere">{role.name}</p>
+              <li key={role.id} className="space-y-1 rounded-2xl border bg-white p-3">
+                <p className="flex flex-wrap items-center gap-2 font-medium wrap-anywhere">
+                  {role.name}{role.tag && <span className="work-tag">{role.tag}</span>}
+                  {role.isDefault && <span className="work-tag">默认</span>}
+                </p>
                 <p className="line-clamp-2 text-sm text-muted-foreground wrap-anywhere">{role.instructions}</p>
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
+                  {actions.select && <Button variant="outline" size="sm" disabled={disabled || view.roleId === role.id}
+                    onClick={() => actions.select?.(role.id)}>{view.roleId === role.id ? "当前选用" : "选用角色"}</Button>}
                   <Button variant="ghost" size="sm" disabled={disabled} aria-label={`编辑角色：${role.name}`}
                     onClick={() => actions.edit(role)}><Pencil />编辑</Button>
                   <Button variant="ghost" size="sm" disabled={disabled} aria-label={`删除角色：${role.name}`} aria-haspopup="dialog"
@@ -102,7 +117,7 @@ export function RolePresetDialog({ view, actions, disabled }: { view: TaskView; 
           <DialogTitle>管理角色</DialogTitle>
           <DialogDescription>角色预设只保存在本机；生成计划时，角色指令会随所选模型的请求发送。</DialogDescription>
         </DialogHeader>
-        <RolePresetPanel view={view} actions={actions} />
+        <RolePresetPanel view={view} actions={{ ...actions, select: actions.select && ((id) => { actions.select?.(id); setOpen(false); }) }} />
       </DialogContent>
     </Dialog>
   );

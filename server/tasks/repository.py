@@ -86,6 +86,7 @@ def finish_task(
 
 def start_run(
     db_path: Path, task_id: str, source_names: list[str], model_id: str, step_ids: list[str] | None = None,
+    step_edits: list[dict] | None = None,
 ) -> Literal["started", "wrong_state", "missing"]:
     """仅 awaiting_confirmation 任务转为 running，并记录来源名与本次执行的模型（可能与计划时的不同）。"""
     with closing(connect(db_path)) as connection, connection:
@@ -100,6 +101,11 @@ def start_run(
                 connection.execute(
                     f"DELETE FROM task_steps WHERE task_id=? AND id NOT IN ({placeholders})",
                     (task_id, *step_ids),
+                )
+            if step_edits:
+                connection.executemany(
+                    "UPDATE task_steps SET title=?,description=? WHERE task_id=? AND id=?",
+                    [(step["title"], step["description"], task_id, step["id"]) for step in step_edits],
                 )
             return "started"
         exists = connection.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone() is not None
