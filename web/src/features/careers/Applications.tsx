@@ -59,7 +59,7 @@ export function Applications({ job, onSaved, versions }: { job: JobDetail; onSav
           <fieldset className="space-y-3" disabled={busy}>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid min-w-0 gap-1">投递版本
-                <ChoiceSelect name="resume_version_id" defaultValue="" required
+                <ChoiceSelect name="resume_version_id" defaultValue={versions.data.items.find((version) => version.is_default)?.id ?? ""} required
                   items={[{ value: "", label: "请选择版本", disabled: true }, ...versions.data.items.map((version) => ({
                     value: version.id, label: `${version.label} · ${formatCareerTime(version.created_at)}`,
                   }))]} />

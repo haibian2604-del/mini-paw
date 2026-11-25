@@ -48,4 +48,4 @@ def test_startup_requires_only_two_directories(tmp_path, monkeypatch):
     with TestClient(create_app(settings), base_url=ORIGIN) as client:
         assert client.get("/api/health").json() == {"status": "ok"}
     with closing(connect(settings.data_dir / "mini-paw.sqlite3")) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 9

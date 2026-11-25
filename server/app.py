@@ -68,7 +68,11 @@ class LocalRequests:
             await error(403, "invalid_origin", "请从本机工作台发起请求")(scope, receive, send)
             return
 
-        limit = 10 * 1024 * 1024 if scope["path"] == "/api/sources/import" else BODY_LIMIT
+        limit = BODY_LIMIT
+        if scope["path"] == "/api/sources/import":
+            limit = 10 * 1024 * 1024
+        elif scope["path"] == "/api/resume-versions/upload":
+            limit = 10 * 1024 * 1024 + 16 * 1024 + 1
         body = bytearray()
         while True:
             message = await receive()

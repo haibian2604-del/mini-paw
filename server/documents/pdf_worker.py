@@ -6,7 +6,7 @@ import sys
 from io import BytesIO
 
 
-def extract(limit: int) -> dict[str, str]:
+def extract(limit: int, pages_only: bool = False) -> dict[str, str]:
     from pypdf import PdfReader, overwrite_configuration
     from pypdf.errors import LimitReachedError, PdfReadError
 
@@ -30,6 +30,8 @@ def extract(limit: int) -> dict[str, str]:
         reader = PdfReader(BytesIO(sys.stdin.buffer.read()))
         if reader.is_encrypted:
             return {"error": "pdf_encrypted"}
+        if pages_only:
+            return {"pages": len(reader.pages)}
         if len(reader.pages) > 100:
             return {"error": "pdf_too_many_pages"}
 
@@ -51,4 +53,4 @@ def extract(limit: int) -> dict[str, str]:
 
 if __name__ == "__main__":
     resource.setrlimit(resource.RLIMIT_CPU, (4, 4))
-    print(json.dumps(extract(int(sys.argv[1]))))
+    print(json.dumps(extract(int(sys.argv[1]), len(sys.argv) > 2)))

@@ -67,9 +67,13 @@ def test_history_preserves_original_bytes_across_versions(workspace, name, origi
     result = submit(client, job, first["id"])
     assert result.status_code == 200, result.text
     assert client.get(job).json()["status"] == "applied"
+    assert client.delete(f"{VERSIONS}/{first['id']}").status_code == 409
+    assert client.get(VERSIONS).json()["items"][0]["application_count"] == 1
 
     if revised is None:
         assert client.get(f"{VERSIONS}/{first['id']}/preview").json() == {"text": "Acceptance PDF", "truncated": False}
+        info = client.get(f"{VERSIONS}/{first['id']}/info").json()
+        assert info == {"bytes": len(original), "pages": 1}
         write_pdf(source, pages=2)
         revised = source.read_bytes()
     else:
@@ -211,3 +215,48 @@ def test_preview_distinguishes_missing_snapshot_from_invalid_pdf(workspace):
     (data / "resumes" / f"{saved['id']}.pdf").unlink()
     assert client.get(saved["file_url"]).status_code == 404
     assert client.get(preview_url).status_code == 404
+
+
+def test_resume_library_upload_preview_and_default(workspace):
+    import json
+
+    _, _, client = workspace
+
+    def upload(filename, content, **metadata):
+        header = json.dumps({"filename": filename, "label": filename, **metadata}).encode()
+        return client.post(f"{VERSIONS}/upload", content=header + b"\n" + content)
+
+    html = upload("layout.html", b"<h1>Resume</h1><script>private()</script>", is_default=True, direction="FDE")
+    assert html.status_code == 200
+    first = html.json()
+    assert first["format"] == "html" and first["is_default"] and first["direction"] == "FDE"
+    url = f"{VERSIONS}/{first['id']}"
+    assert client.get(f"{url}/preview").json()["text"] == "Resume"
+    assert "default-src 'none'" in client.get(f"{url}/print-view").headers["content-security-policy"]
+    assert "attachment" in client.get(f"{url}/file").headers["content-disposition"]
+    second = upload("resume.md", b"# Resume", is_default=True).json()
+    assert [item["is_default"] for item in client.get(VERSIONS).json()["items"]] == [True, False]
+    assert client.put(f"{url}/default").status_code == 200
+    assert client.get(VERSIONS).json()["items"][0]["id"] == first["id"]
+    assert upload("invalid.html", b"\xff").status_code == 422
+    assert client.delete(f"{VERSIONS}/{second['id']}").status_code == 200
+    assert client.get(f"{VERSIONS}/{second['id']}/file").status_code == 404
+
+
+def test_resume_library_migration_preserves_linked_snapshots(tmp_path):
+    from server.storage.db import MIGRATIONS, migrate
+
+    db = tmp_path / "legacy.sqlite3"
+    with closing(connect(db)) as connection, connection:
+        for migration in sorted(MIGRATIONS.glob("00[1-8]_*.sql")):
+            connection.executescript(migration.read_text())
+        connection.execute("PRAGMA user_version=8")
+        connection.execute("INSERT INTO jobs(id,company,title) VALUES ('job','Company','Role')")
+        connection.execute("INSERT INTO resume_versions VALUES ('root','Root','root.md','md','2026-01-01',NULL,NULL)")
+        connection.execute("INSERT INTO resume_versions VALUES ('child','Child','child.md','md','2026-01-02','root',NULL)")
+        connection.execute("INSERT INTO applications VALUES ('app','job','child','2026-01-02','')")
+    migrate(db)
+    with closing(connect(db)) as connection:
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert connection.execute("SELECT resume_version_id FROM applications").fetchone()[0] == "child"
+        assert connection.execute("SELECT parent_version_id FROM resume_versions WHERE id='child'").fetchone()[0] == "root"

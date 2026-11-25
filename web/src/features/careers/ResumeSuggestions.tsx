@@ -10,7 +10,13 @@ import { api, type Job, type ResumeOptions, type ResumePreviewData, type ResumeV
 export function ResumeSuggestions({ job, versions, onCreated }: {
   job: Job; versions: ResumeOptions; onCreated: (version: ResumeVersion) => void;
 }) {
-  const [versionId, setVersionId] = useState("");
+  const [versionId, setVersionId] = useState(() => {
+    try { return sessionStorage.getItem(`mini-paw:resume-match:${job.id}`) ?? ""; }
+    catch { return ""; }
+  });
+  useEffect(() => {
+    try { sessionStorage.removeItem(`mini-paw:resume-match:${job.id}`); } catch { /* Storage unavailable. */ }
+  }, [job.id]);
   const [resumeExcerpt, setResumeExcerpt] = useState("");
   const [jobExcerpt, setJobExcerpt] = useState(Array.from(job.description).slice(0, 4000).join(""));
   const [label, setLabel] = useState("");

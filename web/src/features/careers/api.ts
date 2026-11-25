@@ -7,7 +7,8 @@ export type Job = {
   description: string; status: JobStatus; notes: string;
 };
 export type ResumeVersion = {
-  id: string; label: string; format: "pdf" | "md"; created_at: string;
+  id: string; label: string; format: "pdf" | "md" | "html"; created_at: string;
+  direction?: string; version_number?: string; notes?: string; is_default?: boolean; application_count?: number;
   parent_version_id: string | null; document_id: string | null; file_url: string;
 };
 export type ResumeOptions = {

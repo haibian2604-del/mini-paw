@@ -340,3 +340,15 @@
 .prompt-panel { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
 @media (max-width: 1023px) { .prompt-panel { position: static; max-height: none; } }
 @media (max-width: 767px) { .prompt-surface > .work-main { padding: 16px; } .prompt-card { padding: 14px; } }
+
+.resume-format { border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700; }
+.resume-format-pdf { color: #9f3129; background: #faeae5; }
+.resume-format-html { color: #864822; background: #f8eddf; }
+.resume-format-md { color: #32566b; background: #e7eff2; }
+.work-sidebar > nav { padding-top: 3px; scroll-padding-top: 3px; }
+@media print {
+  body:has(.resume-print) * { visibility: hidden; }
+  body .resume-print, body .resume-print * { visibility: visible; }
+  body .resume-print { position: absolute; inset: 0; max-height: none; overflow: visible; border: 0; }
+  body:has(.resume-print) .prompt-panel { position: static; max-height: none; overflow: visible; }
+}
