@@ -19,7 +19,7 @@ export const navigation: NavGroup[] = [
   ] },
   { name: "资产库", pages: [
     { path: "/assets/prompts", icon: SquareTerminal, description: "保存常用指令，按名称和标签查找并复用。", name: "Prompt 模板", ready: true },
-    { path: "/assets/skills", icon: Workflow, description: "管理任务步骤，在使用前确认步骤和所需权限。", name: "Skills / 工作流" },
+    { path: "/assets/skills", icon: Workflow, ready: true, description: "选用工作流，审阅计划并确认任务资料。", name: "Skills / 工作流" },
     { path: "/assets/collections", ready: true, icon: Bookmark, description: "整理常用代码片段与参考链接。", name: "代码片段 / 书签收藏" },
   ] },
   { name: "连接与动态", pages: [

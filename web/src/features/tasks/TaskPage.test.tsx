@@ -36,7 +36,7 @@ test("real mode discloses what each stage sends without fetching on first render
     expect(html).toContain(DISCLOSURE);
     expect(html).toContain('id="task-goal"');
     expect(html).toContain("生成计划");
-    expect(html).toContain('class="chat-history"');
+    expect(html).toContain("历史记录");
     expect(fetchSpy).not.toHaveBeenCalled();
   } finally {
     fetchSpy.mockRestore();

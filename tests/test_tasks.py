@@ -667,3 +667,34 @@ def test_history_run_falls_back_to_the_recorded_profile(tmp_path):
             assert repo.get_task(db, task_id)["model_id"] == "alternate"
         assert seen == ["alternate"] * 2
     asyncio.run(scenario())
+
+
+def test_run_executes_only_reviewed_steps_and_can_save_deliverable(tmp_path):
+    settings, db = prepare(tmp_path)
+    received = []
+
+    async def model(config, messages):
+        received.append(json.loads(messages[1]["content"]))
+        yield "# 交付物"
+
+    with TestClient(create_app(settings), base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
+        client.app.state.model_stream = plan_model
+        assert client.post(PLAN_PATH, json=PLAN_BODY).status_code == 200
+        task = repo.get_task_by_request(db, PLAN_BODY["request_id"])
+        path = run_path(task["id"])
+        choose = task["steps"][1]["id"]
+        for invalid in ([], ["other-task"], [choose, choose]):
+            assert client.post(path, json=RUN_BODY | {"step_ids": invalid}).status_code == 422
+            assert repo.get_task(db, task["id"])["status"] == "awaiting_confirmation"
+        client.app.state.model_stream = model
+        assert client.post(path, json=RUN_BODY | {"step_ids": [choose]}).status_code == 200
+        assert [call["step"]["index"] for call in received] == [2]
+        assert [step["id"] for step in repo.get_task(db, task["id"])["steps"]] == [choose]
+
+        payload = {"kind": "task", "id": task["id"]}
+        saved = client.post("/api/briefs/from-assistant", json=payload)
+        assert saved.status_code == 200
+        assert client.post("/api/briefs/from-assistant", json=payload).json() == saved.json()
+        brief = client.get(f"/api/briefs/{saved.json()['id']}").json()
+        assert brief["result_markdown"] == "# 交付物"
+        assert brief["sources"] == [{"source_id": "S1", "name": RUN_BODY["sources"][0]["name"]}]

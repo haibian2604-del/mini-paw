@@ -84,7 +84,9 @@ def finish_task(
         )
 
 
-def start_run(db_path: Path, task_id: str, source_names: list[str], model_id: str) -> Literal["started", "wrong_state", "missing"]:
+def start_run(
+    db_path: Path, task_id: str, source_names: list[str], model_id: str, step_ids: list[str] | None = None,
+) -> Literal["started", "wrong_state", "missing"]:
     """仅 awaiting_confirmation 任务转为 running，并记录来源名与本次执行的模型（可能与计划时的不同）。"""
     with closing(connect(db_path)) as connection, connection:
         cursor = connection.execute(
@@ -93,6 +95,12 @@ def start_run(db_path: Path, task_id: str, source_names: list[str], model_id: st
             (json.dumps(source_names, ensure_ascii=False), model_id, now(), task_id),
         )
         if cursor.rowcount:
+            if step_ids is not None:
+                placeholders = ",".join("?" for _ in step_ids)
+                connection.execute(
+                    f"DELETE FROM task_steps WHERE task_id=? AND id NOT IN ({placeholders})",
+                    (task_id, *step_ids),
+                )
             return "started"
         exists = connection.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone() is not None
         return "wrong_state" if exists else "missing"

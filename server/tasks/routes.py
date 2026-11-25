@@ -62,6 +62,7 @@ async def plan(selection: PlanRequest, request: Request):
 
 class RunRequest(BaseModel):
     sources: list[ConfirmedSource] = Field(min_length=1, max_length=4)
+    step_ids: list[str] | None = Field(default=None, min_length=1, max_length=3)
     model_profile_id: str | None = Field(default=None, min_length=1, max_length=64)
 
     @model_validator(mode="after")
@@ -82,6 +83,9 @@ async def run(task_id: str, selection: RunRequest, request: Request):
     not_ready = {"error": {"code": "task_not_awaiting_confirmation", "message": "任务不在待执行状态，请刷新后重试。"}}
     if task["status"] != "awaiting_confirmation":
         return JSONResponse(not_ready, status_code=409)
+    ids = selection.step_ids
+    if ids is not None and (len(set(ids)) != len(ids) or not set(ids) <= {step["id"] for step in task["steps"]}):
+        raise HTTPException(422, "请选择当前计划中的有效步骤")
     # 请求未指定档案时用任务上记录的那一个：历史打开的任务也要按原档案执行。
     settings = resolve_chat_model(request, selection.model_profile_id or task["model_profile_id"])
     if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
@@ -89,7 +93,7 @@ async def run(task_id: str, selection: RunRequest, request: Request):
     if state.generation_busy:
         return JSONResponse({"error": {"code": "generation_busy", "message": "已有生成正在进行，请稍后重试。"}}, status_code=409)
     sources = [source.model_dump() for source in selection.sources]
-    if start_run(state.db_path, task_id, [source["name"] for source in sources], settings.model_id) != "started":
+    if start_run(state.db_path, task_id, [source["name"] for source in sources], settings.model_id, ids) != "started":
         return JSONResponse(not_ready, status_code=409)
 
     # Check and assignment have no await between them in the single-process server.

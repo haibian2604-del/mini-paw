@@ -1,3 +1,4 @@
+import { WorkflowCards } from "@/features/assistant/Workflows";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
@@ -117,7 +118,7 @@ export default function App() {
         </nav>
         <p className="work-local">本地工作区</p>
       </aside>
-      <div className={path === "/" ? "work-surface dashboard-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? "prompt-surface" : "settings-surface"}` : path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
+      <div className={path === "/" ? "work-surface dashboard-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         {!assistant && <header className="work-bar">
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
@@ -190,6 +191,7 @@ export default function App() {
             </div>
           )}
           {path === "/settings" && <SettingsPage preview={preview} showCareerNav={showCareerNav} onCareerNavChange={changeCareerNav} showActivityNav={showActivityNav} onActivityNavChange={changeActivityNav} />}
+          {path === "/assets/skills" && <WorkflowCards />}
           {current && !current.ready && <div className="work-pane">
             <h2 className="pane-title mb-3">{current.name}</h2>
             <p className="text-muted-foreground">{current.description}</p>

@@ -146,11 +146,12 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     }
   }
 
-  async function run(sources: ConfirmedSource[]) {
+  async function run(sources: ConfirmedSource[], stepIds?: string[]) {
     if (abort || !task || task.status !== "awaiting_confirmation") return;
     const id = task.id;
     // 档案由后端按任务记录回退，历史打开的任务才会沿用规划时的选择。
     const request: RunRequest = { sources };
+    if (stepIds) request.step_ids = stepIds;
     reset();
     phase = "running";
     abort = new AbortController();
@@ -163,6 +164,9 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
           if (activeStep !== undefined) stepOutputs[activeStep] = (stepOutputs[activeStep] ?? "") + event.text;
           notify();
           continue;
+        }
+        if (event.type === "started" && stepIds && task) {
+          task = { ...task, steps: task.steps.filter(({ id }) => stepIds.includes(id)) };
         }
         if (event.type === "step_started") activeStep = event.step_index;
         if (event.type === "step_completed" && task) {

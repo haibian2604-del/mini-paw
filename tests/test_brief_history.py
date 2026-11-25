@@ -49,3 +49,23 @@ def test_startup_requires_only_two_directories(tmp_path, monkeypatch):
         assert client.get("/api/health").json() == {"status": "ok"}
     with closing(connect(settings.data_dir / "mini-paw.sqlite3")) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 11
+
+
+def test_save_chat_reply_as_brief(tmp_path):
+    from server.chat.repository import create_session, create_turn, finish_turn
+
+    source = tmp_path / "source"
+    source.mkdir()
+    app = create_app(Settings(source_dir=source, data_dir=tmp_path / "data"))
+    with TestClient(app, base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
+        db = app.state.db_path
+        session = create_session(db)
+        turn = create_turn(db, session["id"], "request", "核对验收进度", "test-model", ["验收.md"])
+        payload = {"kind": "chat", "id": turn["id"]}
+        assert client.post("/api/briefs/from-assistant", json=payload).status_code == 404
+        finish_turn(db, turn["id"], "completed", assistant_text="已完成核对")
+        saved = client.post("/api/briefs/from-assistant", json=payload)
+        assert saved.status_code == 200
+        brief = client.get(f"/api/briefs/{saved.json()['id']}").json()
+        assert (brief["topic"], brief["result_markdown"]) == ("核对验收进度", "已完成核对")
+        assert brief["sources"] == [{"source_id": "S1", "name": "验收.md"}]

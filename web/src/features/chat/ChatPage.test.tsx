@@ -21,7 +21,7 @@ test("preview renders example sessions with disabled composer and never fetches"
   try {
     const html = renderToStaticMarkup(<ChatPage preview />);
     expect(html).toContain("工作站选型讨论");
-    expect(html).toContain("会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮");
+    expect(html).toContain("消息可作为后续上下文。确认的资料片段仅用于本轮。");
     expect(html).toContain("发送");
     expect(html).toContain('disabled=""');
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -48,7 +48,7 @@ test("real mode always discloses context use in the composer section", () => {
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   try {
     const html = renderToStaticMarkup(<ChatPage preview={false} />);
-    expect(html).toContain("会话消息可能作为后续对话上下文发送，原始资料片段仅用于本轮");
+    expect(html).toContain("消息可作为后续上下文。确认的资料片段仅用于本轮。");
     expect(fetchSpy).not.toHaveBeenCalled();
   } finally {
     fetchSpy.mockRestore();
@@ -116,7 +116,7 @@ test("session list marks the active session", () => {
 test("chat uses a welcome canvas, collapsed history and a dedicated composer", () => {
   const html = renderToStaticMarkup(<ChatPage preview={false} />);
   expect(html).toContain('class="chat-layout"');
-  expect(html).toContain('class="chat-history"');
+  expect(html).toContain("历史记录");
   expect(html).toContain("今天，有什么想一起解决？");
   expect(html).toContain('id="chat-question"');
   expect(html).toContain("选择本轮资料");

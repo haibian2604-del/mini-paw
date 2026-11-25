@@ -32,7 +32,7 @@ export type Task = {
 export type TaskDetail = Task & { steps: TaskStep[] };
 
 export type PlanRequest = { request_id: string; goal: string; model_profile_id?: string };
-export type RunRequest = { sources: ConfirmedSource[]; model_profile_id?: string };
+export type RunRequest = { sources: ConfirmedSource[]; step_ids?: string[]; model_profile_id?: string };
 
 async function readJson<T>(url: string): Promise<T> {
   const response = await fetch(url);

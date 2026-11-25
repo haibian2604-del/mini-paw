@@ -1,18 +1,20 @@
-import { History, Play, Plus, Square } from "lucide-react";
+import { Download, Play, Plus, Square } from "lucide-react";
 import Markdown from "react-markdown";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ChoiceSelect } from "@/components/ui/choice-select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { AssistantModel, HistoryDrawer, SaveAssistantBrief, SourceChips, SourcePickerModal } from "@/features/assistant/Controls";
+import { TASK_GOAL_KEY, WorkflowCards } from "@/features/assistant/Workflows";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useLoad } from "@/features/careers/api";
-import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
+import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { ModelSettings } from "@/features/settings/SettingsPage";
 import { AssistantHeader } from "@/features/workspace/assistantTabs";
-import { exampleDocuments, exampleTasks } from "@/features/workspace/examples";
+import { exampleTasks } from "@/features/workspace/examples";
 import * as api from "./api";
 import type { Task, TaskStep } from "./api";
 import { createTaskFlow, type TaskDeps, type TaskView } from "./taskFlow";
@@ -21,7 +23,7 @@ import { readTaskEvents } from "./taskStream";
 const statusLabels: Record<Task["status"], string> = {
   planning: "规划中", awaiting_confirmation: "待确认", running: "执行中", completed: "已完成", failed: "失败", cancelled: "已停止",
 };
-const stepLabels: Record<TaskStep["status"], string> = { pending: "待执行", completed: "已完成", failed: "失败" };
+const stepLabels: Record<TaskStep["status"], string> = { pending: "等待中", completed: "已完成", failed: "失败" };
 // 历史任务只有 error_code；实时失败的文案由流里的 message 给出。
 const errorLabels: Record<string, string> = {
   plan_invalid: "模型返回的计划格式不正确。", model_failed: "模型生成失败，请检查模型配置。", model_timeout: "模型响应超时。",
@@ -42,10 +44,11 @@ function SafeMarkdown({ text }: { text: string }) {
   );
 }
 
-export function TaskStepList({ steps, activeStep, outputs = {} }: {
+export function TaskStepList({ steps, activeStep, outputs = {}, review }: {
   steps: TaskStep[];
   activeStep?: number;
   outputs?: Record<number, string>;
+  review?: { excluded: string[]; toggle: (id: string) => void; disabled: boolean };
 }) {
   if (!steps.length) return <p className="text-muted-foreground">计划还没有步骤。</p>;
   return (
@@ -58,7 +61,11 @@ export function TaskStepList({ steps, activeStep, outputs = {} }: {
             <span className="grid size-7 place-items-center rounded-md bg-muted text-xs font-semibold tabular-nums" aria-hidden="true">{step.step_index}</span>
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <h3 className="font-semibold wrap-anywhere">{step.title}</h3>
+                <h3 className="flex items-center gap-2 font-semibold wrap-anywhere">
+                  {review && <Checkbox aria-label={`执行步骤：${step.title}`} checked={!review.excluded.includes(step.id)}
+                    disabled={review.disabled} onCheckedChange={() => review.toggle(step.id)} />}
+                  {step.title}
+                </h3>
                 <span className="work-tag">{step.step_index === activeStep ? "执行中" : stepLabels[step.status]}</span>
               </div>
               <p className="text-sm text-muted-foreground wrap-anywhere">{step.description}</p>
@@ -83,7 +90,7 @@ export function TaskHistoryList({ tasks, activeId, onOpen }: {
         <li key={task.id}>
           <button type="button"
             className={`block w-full rounded px-2 py-2 text-left wrap-anywhere hover:bg-accent ${task.id === activeId ? "bg-accent font-medium" : ""}`}
-            aria-current={task.id === activeId ? "true" : undefined}
+            data-history-entry="" aria-current={task.id === activeId ? "true" : undefined}
             onClick={() => onOpen(task.id)}>
             <span className="block">{task.goal}</span>
             <span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
@@ -102,8 +109,8 @@ type StageActions = {
   setGoal: (goal: string) => void;
   sources: ConfirmedSource[];
   setSources: (sources: ConfirmedSource[]) => void;
-  modelProfileId: string;
-  setModelProfileId: (id: string) => void;
+  excluded: string[];
+  toggleStep: (id: string) => void;
   plan: () => void;
   run: () => void;
   stop: () => void;
@@ -116,27 +123,28 @@ const headings: Record<TaskView["phase"], string> = {
   idle: "新建任务", planning: "正在生成计划", ready: "审阅步骤", running: "正在执行", done: "任务结果",
 };
 
-function Stage({ view, preview, modelSettings, actions }: {
+function TaskStage({ view, preview, actions }: {
   view: TaskView;
   preview: boolean;
-  modelSettings?: ModelSettings;
   actions?: StageActions;
 }) {
   const { task, phase } = view;
   const disabled = !actions;
-  const modelItems = modelSettings ? [
-    { value: "default", label: "助手默认 · 按设置分配" },
-    ...(modelSettings.models ?? []).map(({ id, model_id, base_url }) => ({
-      value: id, label: `${model_id} · ${new URL(base_url).host}`,
-    })),
-  ] : [];
+  const current = phase === "ready" ? (actions?.sources.length ? 1 : 0) : phase === "running" || phase === "done" ? 2 : 0;
   return (
     <>
       {view.error && (
         <Alert variant="destructive"><AlertDescription>{view.error}</AlertDescription></Alert>
       )}
+      {(phase !== "idle" || task) && <ol aria-label="任务进度" className="grid grid-cols-3 gap-2 text-xs font-medium sm:text-sm">
+        {["审阅计划", "确认资料", "执行与交付"].map((label, index) => <li key={label}
+          aria-current={current === index ? "step" : undefined}
+          className="rounded-xl border bg-white px-2 py-2.5 aria-[current=step]:border-primary aria-[current=step]:bg-[#F4F1EA] aria-[current=step]:text-primary">
+          {index + 1}. {label}
+        </li>)}
+      </ol>}
       {phase === "idle" && !task && (
-        <section className="work-pane space-y-3" aria-label="新建任务">
+        <section className="work-pane task-goal-pane space-y-3" aria-label="新建任务">
           <form id="task-plan-form" onSubmit={(event) => { event.preventDefault(); actions?.plan(); }}>
             <label className="block">
               <span className="sr-only">任务目标</span>
@@ -146,10 +154,6 @@ function Stage({ view, preview, modelSettings, actions }: {
             </label>
           </form>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {modelSettings ? (
-              <ChoiceSelect className="w-60" aria-label="规划模型" value={actions?.modelProfileId} disabled={disabled}
-                onValueChange={actions?.setModelProfileId} items={modelItems} />
-            ) : <a className="work-link text-xs" href="#/settings">模型设置</a>}
             <Button type="submit" form="task-plan-form" size="sm" disabled={disabled || !actions?.goal.trim()}>
               <Play aria-hidden="true" />生成计划
             </Button>
@@ -157,6 +161,10 @@ function Stage({ view, preview, modelSettings, actions }: {
           <p className="text-xs text-muted-foreground">{DISCLOSURE}。</p>
         </section>
       )}
+      {phase === "idle" && !task && <section className="space-y-3" aria-label="推荐任务工作流模板">
+        <h3 className="pane-title">推荐任务工作流模板</h3>
+        <WorkflowCards onUse={(goal) => { actions?.setGoal(goal); document.getElementById("task-goal")?.focus(); }} />
+      </section>}
       {phase === "planning" && (
         <section className="work-pane space-y-3" aria-label="正在生成计划">
           <p role="status" className="text-sm text-muted-foreground">正在生成计划…</p>
@@ -173,19 +181,28 @@ function Stage({ view, preview, modelSettings, actions }: {
         <section className="space-y-4" aria-label="审阅步骤">
           <div className="work-pane space-y-3">
             <p className="wrap-anywhere">{task.goal}</p>
-            <TaskStepList steps={task.steps} />
+            <h3 className="pane-title">执行计划</h3>
+            <TaskStepList steps={task.steps} review={{
+              excluded: actions?.excluded ?? [], toggle: actions?.toggleStep ?? (() => {}), disabled,
+            }} />
             {/* 此处 task.model_id 仍是规划时记录的模型；执行会用 start_run 覆写为实际模型。 */}
             <p className="text-sm text-muted-foreground">计划模型 · {task.model_id}</p>
           </div>
-          <SourcePicker examples={preview ? exampleDocuments : undefined} onConfirm={(confirmed) => actions?.setSources(confirmed)} />
+          <div className="work-pane space-y-3">
+            <h3 className="pane-title">本轮资料片段确认</h3>
+            <p className="text-sm text-muted-foreground">选择与任务相关的归档文档，预览切片后确认。</p>
+            <SourcePickerModal sources={actions?.sources} preview={preview}
+              onConfirm={(confirmed) => actions?.setSources(confirmed)} />
+            {!!actions?.sources.length && <SourceChips sources={actions.sources} onChange={actions.setSources} />}
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
             <span role="status" className="text-sm text-muted-foreground">
-              {actions?.sources.length ? `已确认 ${actions.sources.length} 份片段，点击「开始执行」后发送。` : "请先选择并确认资料片段。"}
+              {actions?.sources.length ? `已确认 ${actions.sources.length} 份片段，开始执行后发送。` : "请先选择并确认资料片段。"}
             </span>
             <div className="ml-auto flex flex-wrap gap-2">
               <Button type="button" variant="outline" disabled={disabled} onClick={actions?.abandon}>放弃</Button>
-              <Button type="button" disabled={disabled || !actions?.sources.length} onClick={actions?.run}>
-                <Play aria-hidden="true" />开始执行
+              <Button type="button" disabled={disabled || !actions?.sources.length || actions.excluded.length === task.steps.length} onClick={actions?.run}>
+                <Play aria-hidden="true" />确认资料并开始执行
               </Button>
             </div>
           </div>
@@ -210,8 +227,20 @@ function Stage({ view, preview, modelSettings, actions }: {
         <section className="space-y-4" aria-label="任务结果">
           <div className="work-pane space-y-2">
             <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
-            <h3 className="pane-title">结果</h3>
-            {task.result ? <SafeMarkdown text={task.result} />
+            <h3 className="pane-title">任务交付物</h3>
+            {task.result ? <>
+              <SafeMarkdown text={task.result} />
+              {!!task.source_names.length && <p className="text-xs text-muted-foreground">资料来源 · {task.source_names.join("、")}</p>}
+              {!preview && <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                <SaveAssistantBrief kind="task" id={task.id} key={task.id} />
+                <Button variant="outline" size="sm" onClick={() => {
+                  const url = URL.createObjectURL(new Blob([task.result ?? ""], { type: "text/markdown;charset=utf-8" }));
+                  const link = document.createElement("a");
+                  link.href = url; link.download = `task-${task.id}.md`; link.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}><Download />导出 Markdown</Button>
+              </div>}
+            </>
               : <p className="text-muted-foreground">任务已完成，模型没有返回结果文本。</p>}
           </div>
           <details className="work-pane space-y-3">
@@ -253,6 +282,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
   } satisfies TaskDeps, force), [preview]);
   const view = flow?.view();
   const [goal, setGoal] = useState("");
+  const [excluded, setExcluded] = useState<string[]>([]);
   const [sources, setSources] = useState<ConfirmedSource[]>([]);
   const [modelProfileId, setModelProfileId] = useState("default");
   const [notice, setNotice] = useState("");
@@ -268,6 +298,10 @@ export function TaskPage({ preview }: { preview: boolean }) {
   useEffect(() => {
     if (!flow || booted.current) return;
     booted.current = true;
+    try {
+      const draft = sessionStorage.getItem(TASK_GOAL_KEY);
+      if (draft) { setGoal(draft); sessionStorage.removeItem(TASK_GOAL_KEY); }
+    } catch { /* storage unavailable */ }
     void loadTasks()?.finally(() => setLoaded(true));
     return () => flow.stop();
   }, [flow]);
@@ -304,15 +338,18 @@ export function TaskPage({ preview }: { preview: boolean }) {
   function beginPlan() {
     if (!flow || !view || view.busy || !goal.trim()) return;
     setNotice("");
+    setExcluded([]);
     track(flow.plan(goal, modelProfileId === "default" ? undefined : modelProfileId).then(() => {
       if (flow.view().phase !== "idle") setGoal("");
     }));
   }
 
   function beginRun() {
-    if (!flow || !view || view.busy || !sources.length) return;
+    if (!flow || !view?.task || view.busy || !sources.length) return;
+    const stepIds = view.task.steps.filter(({ id }) => !excluded.includes(id)).map(({ id }) => id);
+    if (!stepIds.length) return;
     setNotice("");
-    track(flow.run(sources));
+    track(flow.run(sources, stepIds));
   }
 
   // ponytail: settle() waits for the aborted stream's task re-read so a follow-up
@@ -326,12 +363,13 @@ export function TaskPage({ preview }: { preview: boolean }) {
 
   async function openTask(id?: string) {
     if (!flow || !view || id === view.task?.id) return;
-    if (view.busy) {
+    if (flow.view().busy) {
       setConfirm({ kind: "open", id });
       return;
     }
     setNotice("");
     setSources([]);
+    setExcluded([]);
     try {
       await flow.open(id);
     } catch {
@@ -358,7 +396,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
   }
 
   const actions: StageActions | undefined = flow && view ? {
-    goal, setGoal, sources, setSources, modelProfileId, setModelProfileId,
+    goal, setGoal, sources, setSources, excluded,
+    toggleStep: (id) => setExcluded((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]),
     plan: beginPlan,
     run: beginRun,
     stop: () => flow.stop(),
@@ -382,23 +421,22 @@ export function TaskPage({ preview }: { preview: boolean }) {
   const displayed: TaskView = view ?? {
     tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false,
   };
-  const title = displayed.task && displayed.phase === "idle" ? "未完成的任务" : headings[displayed.phase];
+  const title = displayed.task?.goal ?? headings[displayed.phase];
 
   return (
     <>
       <AssistantHeader active="/task" title={title} preview={preview}>
-        {displayed.task && !displayed.busy && (
-          <Button variant="outline" size="sm" disabled={!actions} onClick={() => void openTask()}>
-            <Plus aria-hidden="true" />新建任务
-          </Button>
-        )}
-        <details className="chat-history">
-          <summary><History className="size-4" aria-hidden="true" />历史任务</summary>
-          <section className="space-y-3" aria-label="任务列表">{history}</section>
-        </details>
+        {displayed.task ? <span className="work-tag">模型 · {displayed.task.model_id}</span> :
+          <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
+            disabled={displayed.busy} label="规划模型" />}
+        <Button variant="outline" size="sm" disabled={!actions || displayed.busy} onClick={() => {
+          setGoal("");
+          void openTask();
+        }}><Plus aria-hidden="true" />新建任务</Button>
+        <HistoryDrawer title="历史任务">{history}</HistoryDrawer>
       </AssistantHeader>
       <div className="mx-auto w-full max-w-4xl space-y-4 px-3 py-5 sm:px-6">
-        <Stage view={displayed} preview={preview} modelSettings={modelSettings} actions={actions} />
+        <TaskStage view={displayed} preview={preview} actions={actions} />
         {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
       </div>
       {confirm && (
