@@ -352,3 +352,5 @@
   body .resume-print { position: absolute; inset: 0; max-height: none; overflow: visible; border: 0; }
   body:has(.resume-print) .prompt-panel { position: static; max-height: none; overflow: visible; }
 }
+
+.prompt-card.trending-insight { background: #F4F1EA; }

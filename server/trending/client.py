@@ -62,10 +62,10 @@ class TrendingClient:
         self._cooldown: dict[str, float] = {}
         self._inflight: dict[str, asyncio.Task] = {}
 
-    async def repos(self, since: str) -> dict:
+    async def repos(self, since: str, *, refresh: bool = False) -> dict:
         entry = self._cache.get(since)
         now = self._clock()
-        if entry is not None and now < entry.fetched_at + CACHE_TTL:
+        if not refresh and entry is not None and now < entry.fetched_at + CACHE_TTL:
             return self._payload(since, entry, stale=False)
         if entry is not None and now - entry.fetched_at <= STALE_MAX_AGE and now < self._cooldown.get(since, 0.0):
             return self._stale_or_unavailable(since, now)  # 冷却只用于兜底旧榜；无榜可服时照常回源，否则「重试」形同虚设

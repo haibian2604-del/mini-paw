@@ -15,11 +15,12 @@ import { Reminders } from "@/features/reminders/Reminders";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
 import { exampleDocuments } from "@/features/workspace/examples";
 import { TaskPage } from "@/features/tasks/TaskPage";
-import { TrendingPage } from "@/features/trending/TrendingPage";
+import { TrackingActivity } from "@/features/trending/TrackingActivity";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { assistantBase, isAssistantPath } from "@/features/workspace/assistantTabs";
 import { getPage, navigation } from "@/features/workspace/navigation";
 
+const TrendingPage = lazy(() => import("@/features/trending/TrendingPage").then(({ TrendingPage }) => ({ default: TrendingPage })));
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
 const Jobs = lazy(() => import("@/features/careers/Jobs").then(({ Jobs }) => ({ default: Jobs })));
 const Resumes = lazy(() => import("@/features/careers/Resumes").then(({ Resumes }) => ({ default: Resumes })));
@@ -115,13 +116,13 @@ export default function App() {
         </nav>
         <p className="work-local">本地工作区</p>
       </aside>
-      <div className={path === "/" ? "work-surface dashboard-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/jobs/resumes") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/jobs/resumes") ? "prompt-surface" : "settings-surface"}` : path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
+      <div className={path === "/" ? "work-surface dashboard-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/jobs/resumes" || path === "/connections/trending") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/jobs/resumes" || path === "/connections/trending") ? "prompt-surface" : "settings-surface"}` : path === "/chat" ? "work-surface work-surface-chat" : "work-surface"}>
         {!assistant && <header className="work-bar">
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
         </header>}
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
-          <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/jobs/resumes") ? "sr-only" : "work-intro"}>
+          <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/jobs/resumes" || path === "/connections/trending") ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
@@ -133,7 +134,6 @@ export default function App() {
               {path === "/briefs/new" && <p>填写主题，核对本轮已确认的片段。</p>}
               {path === "/briefs" && <p>查看已生成的简报和来源。</p>}
               {path === "/daily" && <p>阅读 AIHOT 每日 AI 日报与近期往期。</p>}
-              {path === "/connections/trending" && <p>按日、周、月查看 GitHub 上新增星标最多的公开仓库。</p>}
             </div>
             {path === "/" && <span className="work-date">
               {new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date())}
@@ -173,7 +173,7 @@ export default function App() {
               <a className={buttonVariants()} href={`/${location.hash}`}>打开工作台</a>
             </section>
           )}
-          {!preview && path === "/connections/activity" && <><Reminders /><NewsTodoList /></>}
+          {!preview && path === "/connections/activity" && <><Reminders /><NewsTodoList /><TrackingActivity /></>}
           {!preview && path === "/jobs/resumes" && <Resumes />}
           {!preview && (path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
             <Jobs key={path} id={path === "/jobs" ? undefined : path.slice("/jobs/".length)} />}

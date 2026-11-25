@@ -314,3 +314,34 @@ def test_trending_success_clears_a_long_cooldown(serve):
     now[0] += 601
     assert client.get(PATH).json()["stale"] is False  # TTL 过期后必须回源，不沿用上一轮失败的 Retry-After
     assert len(seen) == 3
+
+
+def test_tracking_is_idempotent_and_activity_combines_public_events(serve, monkeypatch):
+    async def github(_client, path):
+        if "/releases?" in path:
+            return [{"id": 1, "tag_name": "v1", "name": None, "published_at": "2026-11-24T00:00:00Z"}]
+        return [{"sha": "a" * 40, "commit": {"message": "Improve docs\nMore", "committer": {"date": "2026-11-25T00:00:00Z"}}}]
+
+    monkeypatch.setattr("server.trending.tracking.github", github)
+    client = serve(lambda _: httpx.Response(200, json=[]))
+    origin = {"Origin": "http://127.0.0.1:8000"}
+    path = "/api/github-tracking"
+    assert client.put(f"{path}/owner/repo", headers=origin).status_code == 200
+    assert client.put(f"{path}/Owner/Repo", headers=origin).status_code == 200
+    assert client.get(path).json()["items"] == ["owner/repo"]
+    result = client.get(f"{path}/activity").json()
+    assert [(event["kind"], event["title"]) for event in result["items"]] == [("commits", "Improve docs"), ("releases", "v1")]
+    assert client.delete(f"{path}/owner/repo", headers=origin).status_code == 200
+    assert client.get(f"{path}/activity").json()["items"] == []
+
+
+def test_manual_refresh_bypasses_fresh_cache(serve):
+    calls = []
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(200, json=[{"repo": "/owner/repo", "stars": len(calls), "change": 1}])
+
+    client = serve(handler)
+    assert client.get(PATH).json()["items"][0]["stars"] == 1
+    assert client.get(PATH).json()["items"][0]["stars"] == 1
+    assert client.get(PATH, params={"refresh": "true"}).json()["items"][0]["stars"] == 2

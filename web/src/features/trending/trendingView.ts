@@ -1,7 +1,7 @@
 import type { TrendingFeed, TrendingPeriod } from "./api";
 
 export type TrendingDeps = {
-  getTrending(since: TrendingPeriod, signal?: AbortSignal): Promise<TrendingFeed>;
+  getTrending(since: TrendingPeriod, signal?: AbortSignal, refresh?: boolean): Promise<TrendingFeed>;
 };
 
 export type TrendingView = {
@@ -23,7 +23,7 @@ export function createTrendingView(deps: TrendingDeps, notify: () => void) {
     return { since, feed, loading, error };
   }
 
-  function load(next: TrendingPeriod = since) {
+  function load(next: TrendingPeriod = since, refresh = false) {
     // 新请求立即作废上一轮：序号递增在前，旧请求的晚到结果（含 abort 拒绝）一律丢弃。
     const request = ++sequence;
     controller?.abort();
@@ -33,7 +33,7 @@ export function createTrendingView(deps: TrendingDeps, notify: () => void) {
     error = undefined;
     loading = true;
     notify();
-    return deps.getTrending(next, controller.signal).then((incoming) => {
+    return (refresh ? deps.getTrending(next, controller.signal, true) : deps.getTrending(next, controller.signal)).then((incoming) => {
       if (request !== sequence) return;
       if (incoming.since !== since) {
         error = "榜单周期不匹配，请重试。";
@@ -50,5 +50,5 @@ export function createTrendingView(deps: TrendingDeps, notify: () => void) {
     });
   }
 
-  return { view, load, switch: (next: TrendingPeriod) => load(next), retry: () => load() };
+  return { view, load, switch: (next: TrendingPeriod) => load(next), retry: () => load(since, true) };
 }
