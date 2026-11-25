@@ -1,6 +1,6 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -8,6 +8,7 @@ from server.briefs.routes import ConfirmedSource
 from server.briefs.service import GenerationResponse
 from server.settings import resolve_chat_model
 from server.tasks.repository import create_task, finish_task, get_task, get_task_by_request, list_tasks, start_run
+from server.tasks.role_presets import PresetExists, create_preset, delete_preset, list_presets, update_preset
 from server.tasks.service import plan_stream, start_run_stream
 
 router = APIRouter(prefix="/api/tasks")
@@ -104,6 +105,78 @@ async def run(task_id: str, selection: RunRequest, request: Request):
     except BaseException:
         state.generation_busy = False
         raise
+
+
+def _clean(text: str, limit: int) -> str:
+    text = text.strip()
+    if not 1 <= len(text) <= limit:
+        raise ValueError("Invalid length")
+    return text
+
+
+class PresetRequest(BaseModel):
+    name: str
+    instructions: str
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, name: str) -> str:
+        return _clean(name, 60)
+
+    @field_validator("instructions")
+    @classmethod
+    def clean_instructions(cls, instructions: str) -> str:
+        return _clean(instructions, 4000)
+
+
+NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _preset_id(id: str) -> str:
+    try:
+        UUID(id)
+    except ValueError:
+        raise HTTPException(422, "角色标识不合法", headers=NO_STORE)
+    return id
+
+
+def _conflict() -> JSONResponse:
+    return JSONResponse({"error": {"code": "role_preset_exists", "message": "角色名称已存在。"}}, status_code=409, headers=NO_STORE)
+
+
+# 静态路径 /role-presets 必须先于下方的 GET /{task_id} 注册，否则会被当成任务 ID。
+@router.get("/role-presets")
+def role_presets(request: Request):
+    return JSONResponse({"items": list_presets(request.app.state.db_path)}, headers=NO_STORE)
+
+
+@router.post("/role-presets")
+def create_role_preset(payload: PresetRequest, request: Request):
+    try:
+        preset = create_preset(request.app.state.db_path, payload.name, payload.instructions)
+    except PresetExists:
+        return _conflict()
+    return JSONResponse(preset, status_code=201, headers=NO_STORE)
+
+
+@router.put("/role-presets/{id}")
+def update_role_preset(id: str, payload: PresetRequest, request: Request):
+    _preset_id(id)
+    try:
+        preset = update_preset(request.app.state.db_path, id, payload.name, payload.instructions)
+    except PresetExists:
+        return _conflict()
+    if preset is None:
+        raise HTTPException(404, "找不到该角色预设", headers=NO_STORE)
+    return JSONResponse(preset, headers=NO_STORE)
+
+
+@router.delete("/role-presets/{id}")
+def delete_role_preset(id: str, request: Request):
+    _preset_id(id)
+    if not delete_preset(request.app.state.db_path, id):
+        raise HTTPException(404, "找不到该角色预设", headers=NO_STORE)
+    return Response(status_code=204, headers=NO_STORE)
 
 
 @router.get("")

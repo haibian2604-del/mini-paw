@@ -1,0 +1,167 @@
+import sqlite3
+import uuid
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from server.app import create_app
+from server.config import Settings
+from server.storage.db import connect, migrate
+from server.tasks import repository as repo
+
+ORIGIN = "http://127.0.0.1:8000"
+BASE = "/api/tasks/role-presets"
+PRESET = {"name": "求职顾问", "instructions": "比对岗位与简历，指出证据缺口并给出修改建议。"}
+CONFLICT = {"error": {"code": "role_preset_exists", "message": "角色名称已存在。"}}
+INVALID = {"error": {"code": "invalid_request", "message": "请求参数不合法"}}
+
+
+def prepare(tmp_path):
+    (tmp_path / "source").mkdir()
+    (tmp_path / "data").mkdir()
+    settings = Settings(source_dir=tmp_path / "source", data_dir=tmp_path / "data")
+    return settings, settings.data_dir / "mini-paw.sqlite3"
+
+
+def client_for(settings):
+    return TestClient(create_app(settings), base_url=ORIGIN, headers={"Origin": ORIGIN})
+
+
+def stored(db):
+    with closing(connect(db)) as connection:
+        return [tuple(row) for row in connection.execute(
+            "SELECT id,name,instructions,created_at,updated_at FROM task_role_presets ORDER BY rowid")]
+
+
+def test_list_route_is_not_swallowed_by_task_detail(tmp_path):
+    """静态路径必须先于 GET /{task_id} 注册，否则被当成任务 ID 返回「找不到该任务」。"""
+    settings, db = prepare(tmp_path)
+    migrate(db)
+    repo.create_task(db, "task-1", "req-1", "目标", "test-model")
+    with client_for(settings) as client:
+        listed = client.get(BASE)
+        assert listed.status_code == 200 and listed.json() == {"items": []}
+        assert client.get("/api/tasks/task-1").json()["id"] == "task-1"
+        assert client.get("/api/tasks/nope").status_code == 404
+
+
+def test_create_returns_full_preset_and_survives_restart(tmp_path):
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        created = client.post(BASE, json={"name": "  求职顾问  ", "instructions": "  比对岗位与简历。  "})
+        assert created.status_code == 201
+        preset = created.json()
+        assert set(preset) == {"id", "name", "instructions", "created_at", "updated_at"}
+        uuid.UUID(preset["id"])
+        assert (preset["name"], preset["instructions"]) == ("求职顾问", "比对岗位与简历。")
+        assert preset["created_at"] == preset["updated_at"]
+        assert client.get(BASE).json() == {"items": [preset]}
+    with client_for(settings) as client:  # 重启后回读
+        assert client.get(BASE).json() == {"items": [preset]}
+    assert stored(db) == [tuple(preset[key] for key in ("id", "name", "instructions", "created_at", "updated_at"))]
+
+
+def test_rename_and_delete(tmp_path):
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        preset = client.post(BASE, json=PRESET).json()
+        path = f"{BASE}/{preset['id']}"
+        kept = client.put(path, json=PRESET | {"name": " 求职顾问 ", "instructions": "新指令"})
+        assert kept.status_code == 200  # 保留原名不算重名
+        assert (kept.json()["name"], kept.json()["instructions"]) == ("求职顾问", "新指令")
+        renamed = client.put(path, json=PRESET | {"name": " 简历教练 "})
+        assert renamed.status_code == 200
+        assert renamed.json() | {"updated_at": preset["updated_at"]} == preset | {"name": "简历教练"}
+        assert renamed.json()["updated_at"] >= preset["updated_at"]
+        deleted = client.delete(path)
+        assert deleted.status_code == 204 and deleted.content == b""
+        assert stored(db) == []
+        assert client.delete(path).status_code == 404
+
+
+def test_duplicate_name_is_409_and_leaves_preset_untouched(tmp_path):
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        client.post(BASE, json=PRESET)
+        second = client.post(BASE, json=PRESET | {"name": "简历教练"}).json()
+        for body in (PRESET, PRESET | {"name": " 求职顾问 "}):  # 按去空白后的文本去重
+            response = client.post(BASE, json=body)
+            assert response.status_code == 409 and response.json() == CONFLICT
+            assert response.headers["cache-control"] == "no-store"
+        response = client.put(f"{BASE}/{second['id']}", json=PRESET)
+        assert response.status_code == 409 and response.json() == CONFLICT
+        assert response.headers["cache-control"] == "no-store"
+        assert [row[1:3] for row in stored(db)] == [("求职顾问", PRESET["instructions"]), ("简历教练", PRESET["instructions"])]
+
+
+@pytest.mark.parametrize("body", [
+    PRESET | {"name": ""},
+    PRESET | {"name": " \n"},
+    PRESET | {"name": "字" * 61},
+    PRESET | {"name": None},
+    PRESET | {"instructions": " "},
+    PRESET | {"instructions": "字" * 4001},
+    PRESET | {"instructions": 1},
+    {"name": "求职顾问"},
+    {"instructions": "指令"},
+])
+def test_invalid_body_is_422_and_not_stored(tmp_path, body):
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        before = client.post(BASE, json=PRESET).json()
+        for response in (client.post(BASE, json=body), client.put(f"{BASE}/{before['id']}", json=body)):
+            assert response.status_code == 422 and response.json() == INVALID
+        assert client.get(BASE).json() == {"items": [before]}
+
+
+def test_length_limits_apply_after_stripping(tmp_path):
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        created = client.post(BASE, json={"name": "  " + "字" * 60 + "  ", "instructions": "  " + "字" * 4000 + "  "})
+        assert created.status_code == 201
+        assert (created.json()["name"], created.json()["instructions"]) == ("字" * 60, "字" * 4000)
+
+
+def test_unknown_and_malformed_ids(tmp_path):
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        missing = f"{BASE}/{uuid.uuid4()}"
+        responses = [client.put(missing, json=PRESET), client.delete(missing),
+                     client.put(f"{BASE}/not-a-uuid", json=PRESET), client.delete(f"{BASE}/not-a-uuid")]
+        assert [response.status_code for response in responses] == [404, 404, 422, 422]
+        assert [response.json()["error"] for response in responses] == (
+            [{"code": "http_404", "message": "找不到该角色预设"}] * 2
+            + [{"code": "http_422", "message": "角色标识不合法"}] * 2)
+        assert all(response.headers["cache-control"] == "no-store" for response in responses)
+
+
+def test_list_orders_by_created_at_then_id_desc(tmp_path):
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        ids = [client.post(BASE, json=PRESET | {"name": name}).json()["id"] for name in "abcd"]
+        with closing(connect(db)) as connection, connection:
+            for id, created in zip(ids, ("2026-01-01", "2026-01-03", "2026-01-02", "2026-01-03")):
+                connection.execute("UPDATE task_role_presets SET created_at=? WHERE id=?", (created, id))
+        listed = client.get(BASE).json()["items"]
+    assert [item["id"] for item in listed] == sorted([ids[1], ids[3]], reverse=True) + [ids[2], ids[0]]
+
+
+def test_upgrade_from_v12_keeps_tasks_and_leaves_role_snapshot_empty(tmp_path):
+    settings, db = prepare(tmp_path)
+    migrations = sorted(Path("server/storage/migrations").glob("[0-9][0-9][0-9]_*.sql"))
+    with sqlite3.connect(db) as connection:
+        for file in migrations[:12]:  # 升级前的最新版本 001–012
+            connection.executescript(file.read_text())
+        connection.execute("PRAGMA user_version=12")
+    repo.create_task(db, "old", "req-old", "旧目标", "test-model")
+    before = repo.get_task(db, "old")
+    migrate(db)
+    migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
+    with closing(connect(db)) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert tuple(connection.execute("SELECT role_name,role_instructions FROM tasks").fetchone()) == (None, None)
+        assert connection.execute("SELECT COUNT(*) FROM task_role_presets").fetchone()[0] == 0
+    assert repo.get_task(db, "old") == before
+    assert len(list((tmp_path / "data" / "backups").iterdir())) == 1
