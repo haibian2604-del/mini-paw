@@ -6,7 +6,7 @@ from uuid import uuid4
 from server.briefs.repository import now
 from server.storage.db import connect
 
-KEYS = "id,name,instructions,created_at,updated_at,tag,is_default AS isDefault"
+KEYS = "id,name,instructions,created_at,updated_at,tag,icon,is_default AS isDefault"
 
 
 class PresetExists(Exception):
@@ -21,7 +21,7 @@ def list_presets(db_path: Path) -> list[dict]:
     return [{**dict(row), "isDefault": bool(row["isDefault"])} for row in rows]
 
 
-def create_preset(db_path: Path, name: str, instructions: str, tag: str = "", is_default: bool = False) -> dict:
+def create_preset(db_path: Path, name: str, instructions: str, tag: str = "", is_default: bool = False, icon: str = "") -> dict:
     id = str(uuid4())
     timestamp = now()
     with closing(connect(db_path)) as connection, connection:
@@ -29,8 +29,8 @@ def create_preset(db_path: Path, name: str, instructions: str, tag: str = "", is
             if is_default:
                 connection.execute("UPDATE task_role_presets SET is_default=0 WHERE is_default=1")
             connection.execute(
-                "INSERT INTO task_role_presets (id,name,instructions,created_at,updated_at,tag,is_default) VALUES (?,?,?,?,?,?,?)",
-                (id, name, instructions, timestamp, timestamp, tag, is_default),
+                "INSERT INTO task_role_presets (id,name,instructions,created_at,updated_at,tag,icon,is_default) VALUES (?,?,?,?,?,?,?,?)",
+                (id, name, instructions, timestamp, timestamp, tag, icon, is_default),
             )
         except sqlite3.IntegrityError as exc:
             raise PresetExists from exc
@@ -43,7 +43,7 @@ def get_preset(db_path: Path, id: str) -> dict | None:
     return {**dict(row), "isDefault": bool(row["isDefault"])} if row else None
 
 
-def update_preset(db_path: Path, id: str, name: str, instructions: str, tag: str | None = None, is_default: bool | None = None) -> dict | None:
+def update_preset(db_path: Path, id: str, name: str, instructions: str, tag: str | None = None, is_default: bool | None = None, icon: str | None = None) -> dict | None:
     """ID 不存在时返回 None；改名与其他预设重名时抛 PresetExists。"""
     with closing(connect(db_path)) as connection, connection:
         try:
@@ -53,8 +53,8 @@ def update_preset(db_path: Path, id: str, name: str, instructions: str, tag: str
             if is_default:
                 connection.execute("UPDATE task_role_presets SET is_default=0 WHERE is_default=1 AND id!=?", (id,))
             cursor = connection.execute(
-                "UPDATE task_role_presets SET name=?,instructions=?,updated_at=?,tag=COALESCE(?,tag),is_default=COALESCE(?,is_default) WHERE id=?",
-                (name, instructions, now(), tag, is_default, id),
+                "UPDATE task_role_presets SET name=?,instructions=?,updated_at=?,tag=COALESCE(?,tag),icon=COALESCE(?,icon),is_default=COALESCE(?,is_default) WHERE id=?",
+                (name, instructions, now(), tag, icon, is_default, id),
             )
         except sqlite3.IntegrityError as exc:
             raise PresetExists from exc

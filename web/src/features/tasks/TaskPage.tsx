@@ -20,6 +20,7 @@ import { exampleTasks } from "@/features/workspace/examples";
 import * as api from "./api";
 import type { StepEdit, Task, TaskStep } from "./api";
 import { RolePresetDialog, type RoleActions } from "./RolePresetDialog";
+import { RoleIcon } from "./roleIcons";
 import { createTaskFlow, type TaskDeps, type TaskView } from "./taskFlow";
 import { readTaskEvents } from "./taskStream";
 
@@ -185,6 +186,9 @@ export function TaskStage({ view, preview, actions, roleActions }: {
           <div className="space-y-2 rounded-2xl border bg-white p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
+                <span className="grid size-7 shrink-0 place-items-center rounded-xl bg-[#F4F1EA] text-primary">
+                  <RoleIcon icon={selectedRole?.icon} className="size-4" />
+                </span>
                 <span className="text-sm font-medium text-foreground">角色预设</span>
                 <ChoiceSelect className="w-48 max-w-full" aria-label="角色预设" value={view.roleId || NO_ROLE}
                   disabled={disabled || view.busy}

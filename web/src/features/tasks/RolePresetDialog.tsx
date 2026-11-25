@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { RolePreset } from "./api";
+import { ROLE_ICON_OPTIONS, RoleIcon } from "./roleIcons";
 import type { RoleForm, TaskView } from "./taskFlow";
 
 export type RoleActions = {
@@ -58,6 +59,9 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
                   onClick={() => { if (!roleForm) setInspectedId(role.id); }}
                   className={`space-y-1.5 rounded-xl border p-2.5 transition-colors ${roleForm ? "opacity-75" : "cursor-pointer"} ${active ? "border-primary bg-white shadow-xs" : "bg-white/80 hover:bg-white"}`}>
                   <div className="flex flex-wrap items-center gap-1.5 font-medium wrap-anywhere">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[#F4F1EA] text-primary">
+                      <RoleIcon icon={role.icon} className="size-3.5" />
+                    </span>
                     <span className="text-sm">{role.name}</span>
                     {role.tag && <span className="work-tag">{role.tag}</span>}
                     {role.isDefault && <span className="work-tag">默认</span>}
@@ -100,6 +104,24 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
                     onChange={(event) => actions.change({ tag: event.target.value })} />
                 </label>
               </div>
+              <fieldset className="space-y-1.5" disabled={disabled}>
+                <legend className="text-sm font-medium">角色图标</legend>
+                <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label="角色图标">
+                  {ROLE_ICON_OPTIONS.map((option) => {
+                    const checked = (roleForm.icon || "sparkles") === option.key;
+                    return (
+                      <label key={option.key} title={option.label}
+                        className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-2 text-center transition-colors ${checked ? "border-primary bg-accent/60 text-primary" : "border-border bg-[#FAF9F6] text-muted-foreground hover:bg-white hover:text-foreground"} ${disabled ? "pointer-events-none opacity-50" : ""}`}>
+                        <input type="radio" name="role-icon" className="sr-only" value={option.key}
+                          checked={checked} disabled={disabled} aria-label={option.label}
+                          onChange={() => actions.change({ icon: option.key })} />
+                        <RoleIcon icon={option.key} className="size-5" />
+                        <span className="w-full truncate text-[11px] leading-tight">{option.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
               <label className="grid gap-1.5 text-sm font-medium">角色指令（System Prompt）
                 <Textarea rows={7} value={roleForm.instructions} maxLength={4000} disabled={disabled} aria-required="true"
                   onChange={(event) => actions.change({ instructions: event.target.value })} />
@@ -119,6 +141,9 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
               <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-xl bg-[#F4F1EA] text-primary">
+                      <RoleIcon icon={inspectedRole.icon} className="size-4" />
+                    </span>
                     <h3 className="pane-title wrap-anywhere">{inspectedRole.name}</h3>
                     {inspectedRole.tag && <span className="work-tag">{inspectedRole.tag}</span>}
                     {inspectedRole.isDefault && <span className="work-tag">默认</span>}

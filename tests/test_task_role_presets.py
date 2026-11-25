@@ -54,7 +54,7 @@ def test_create_returns_full_preset_and_survives_restart(tmp_path):
         created = client.post(BASE, json={"name": "  求职顾问  ", "instructions": "  比对岗位与简历。  "})
         assert created.status_code == 201
         preset = created.json()
-        assert set(preset) == {"id", "name", "instructions", "created_at", "updated_at", "tag", "isDefault"}
+        assert set(preset) == {"id", "name", "instructions", "created_at", "updated_at", "tag", "icon", "isDefault"}
         uuid.UUID(preset["id"])
         assert (preset["name"], preset["instructions"]) == ("求职顾问", "比对岗位与简历。")
         assert preset["created_at"] == preset["updated_at"]
@@ -183,7 +183,7 @@ def test_upgrade_from_v12_keeps_tasks_and_leaves_role_snapshot_empty(tmp_path):
     migrate(db)
     migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(connect(db)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 15
         assert tuple(connection.execute("SELECT * FROM tasks").fetchone()) == before + (None, None)
         assert connection.execute("SELECT COUNT(*) FROM task_role_presets").fetchone()[0] == 3
     task = repo.get_task(db, "old")

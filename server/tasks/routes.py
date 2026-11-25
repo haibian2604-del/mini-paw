@@ -143,6 +143,7 @@ class PresetRequest(BaseModel):
     name: str
     instructions: str
     tag: str | None = Field(default=None, max_length=40)
+    icon: str | None = Field(default=None, max_length=32)
     isDefault: bool | None = None
 
     @field_validator("name")
@@ -177,7 +178,7 @@ def role_presets(request: Request):
 @router.post("/role-presets")
 def create_role_preset(payload: PresetRequest, request: Request):
     try:
-        preset = create_preset(request.app.state.db_path, payload.name, payload.instructions, (payload.tag or "").strip(), bool(payload.isDefault))
+        preset = create_preset(request.app.state.db_path, payload.name, payload.instructions, (payload.tag or "").strip(), bool(payload.isDefault), (payload.icon or "").strip())
     except PresetExists:
         return _conflict()
     return JSONResponse(preset, status_code=201)
@@ -187,7 +188,7 @@ def create_role_preset(payload: PresetRequest, request: Request):
 def update_role_preset(id: str, payload: PresetRequest, request: Request):
     _preset_id(id)
     try:
-        preset = update_preset(request.app.state.db_path, id, payload.name, payload.instructions, payload.tag.strip() if payload.tag is not None else None, payload.isDefault)
+        preset = update_preset(request.app.state.db_path, id, payload.name, payload.instructions, payload.tag.strip() if payload.tag is not None else None, payload.isDefault, payload.icon.strip() if payload.icon is not None else None)
     except PresetExists:
         return _conflict()
     if preset is None:

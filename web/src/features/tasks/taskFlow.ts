@@ -148,7 +148,9 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   }
 
   function editRole(role?: RolePreset) {
-    roleForm = role ? { id: role.id, name: role.name, instructions: role.instructions, tag: role.tag ?? "", isDefault: role.isDefault ?? false } : { name: "", instructions: "", tag: "", isDefault: false };
+    roleForm = role
+      ? { id: role.id, name: role.name, instructions: role.instructions, tag: role.tag ?? "", icon: role.icon ?? "", isDefault: role.isDefault ?? false }
+      : { name: "", instructions: "", tag: "", icon: "", isDefault: false };
     roleError = undefined;
     roleNotice = undefined;
     notify();
@@ -178,8 +180,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     roleError = undefined;
     notify();
     try {
-      const input = { name, instructions, ...(draft.tag?.trim() && { tag: draft.tag.trim() }), ...(draft.isDefault && { isDefault: true }) };
-      if (draft.id) Object.assign(input, { tag: draft.tag?.trim() ?? "", isDefault: draft.isDefault ?? false });
+      const input = { name, instructions, ...(draft.tag?.trim() && { tag: draft.tag.trim() }), ...(draft.icon?.trim() && { icon: draft.icon.trim() }), ...(draft.isDefault && { isDefault: true }) };
+      if (draft.id) Object.assign(input, { tag: draft.tag?.trim() ?? "", icon: draft.icon?.trim() ?? "", isDefault: draft.isDefault ?? false });
       const saved = draft.id ? await deps.updateRolePreset(draft.id, input) : await deps.createRolePreset(input);
       if (saved.isDefault) roles = roles.map((role) => ({ ...role, isDefault: false }));
       roles = draft.id ? roles.map((role) => (role.id === saved.id ? saved : role)) : [saved, ...roles];
