@@ -141,7 +141,8 @@ def create_app(settings: Settings) -> FastAPI:
     @app.middleware("http")
     async def private_settings(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/api/settings"):
+        # 正文校验的 422 由全局校验处理器产生，路由上设置的响应头到不了它，故在此统一设置。
+        if request.url.path.startswith(("/api/settings", "/api/tasks/role-presets")):
             response.headers["Cache-Control"] = "no-store"
         return response
 

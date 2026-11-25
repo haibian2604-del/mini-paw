@@ -137,6 +137,25 @@ def test_unknown_and_malformed_ids(tmp_path):
         assert all(response.headers["cache-control"] == "no-store" for response in responses)
 
 
+@pytest.mark.parametrize("method,path,body,status", [
+    pytest.param("GET", "", None, 200, id="200 list"),
+    pytest.param("POST", "", PRESET | {"name": "简历教练"}, 201, id="201 create"),
+    pytest.param("PUT", "/{id}", PRESET | {"instructions": "新指令"}, 200, id="200 update"),
+    pytest.param("DELETE", "/{id}", None, 204, id="204 delete"),
+    pytest.param("PUT", "/{missing}", PRESET, 404, id="404 unknown"),
+    pytest.param("POST", "", PRESET, 409, id="409 duplicate"),
+    pytest.param("PUT", "/not-a-uuid", PRESET, 422, id="422 bad-UUID path"),
+    pytest.param("POST", "", PRESET | {"name": " "}, 422, id="422 body validation"),
+])
+def test_every_preset_response_is_no_store(tmp_path, method, path, body, status):
+    """每种结果都不缓存；正文校验的 422 由全局校验处理器产生，只有中间件能给它带上响应头。"""
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        preset_id = client.post(BASE, json=PRESET).json()["id"]
+        response = client.request(method, BASE + path.format(id=preset_id, missing=uuid.uuid4()), json=body)
+    assert (response.status_code, response.headers["cache-control"]) == (status, "no-store")
+
+
 def test_list_orders_by_created_at_then_id_desc(tmp_path):
     settings, db = prepare(tmp_path)
     with client_for(settings) as client:

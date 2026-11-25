@@ -129,25 +129,22 @@ class PresetRequest(BaseModel):
         return _clean(instructions, 4000)
 
 
-NO_STORE = {"Cache-Control": "no-store"}
-
-
 def _preset_id(id: str) -> str:
     try:
         UUID(id)
     except ValueError:
-        raise HTTPException(422, "角色标识不合法", headers=NO_STORE)
+        raise HTTPException(422, "角色标识不合法")
     return id
 
 
 def _conflict() -> JSONResponse:
-    return JSONResponse({"error": {"code": "role_preset_exists", "message": "角色名称已存在。"}}, status_code=409, headers=NO_STORE)
+    return JSONResponse({"error": {"code": "role_preset_exists", "message": "角色名称已存在。"}}, status_code=409)
 
 
 # 静态路径 /role-presets 必须先于下方的 GET /{task_id} 注册，否则会被当成任务 ID。
 @router.get("/role-presets")
 def role_presets(request: Request):
-    return JSONResponse({"items": list_presets(request.app.state.db_path)}, headers=NO_STORE)
+    return JSONResponse({"items": list_presets(request.app.state.db_path)})
 
 
 @router.post("/role-presets")
@@ -156,7 +153,7 @@ def create_role_preset(payload: PresetRequest, request: Request):
         preset = create_preset(request.app.state.db_path, payload.name, payload.instructions)
     except PresetExists:
         return _conflict()
-    return JSONResponse(preset, status_code=201, headers=NO_STORE)
+    return JSONResponse(preset, status_code=201)
 
 
 @router.put("/role-presets/{id}")
@@ -167,16 +164,16 @@ def update_role_preset(id: str, payload: PresetRequest, request: Request):
     except PresetExists:
         return _conflict()
     if preset is None:
-        raise HTTPException(404, "找不到该角色预设", headers=NO_STORE)
-    return JSONResponse(preset, headers=NO_STORE)
+        raise HTTPException(404, "找不到该角色预设")
+    return JSONResponse(preset)
 
 
 @router.delete("/role-presets/{id}")
 def delete_role_preset(id: str, request: Request):
     _preset_id(id)
     if not delete_preset(request.app.state.db_path, id):
-        raise HTTPException(404, "找不到该角色预设", headers=NO_STORE)
-    return Response(status_code=204, headers=NO_STORE)
+        raise HTTPException(404, "找不到该角色预设")
+    return Response(status_code=204)
 
 
 @router.get("")
