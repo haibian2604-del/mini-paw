@@ -198,7 +198,7 @@ export function CollectionsPage({ preview }: { preview: boolean }) {
   return <div className="space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h2 className="text-2xl font-semibold tracking-tight">代码片段 / 书签收藏</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">收藏</h2>
         <p className="mt-1 text-sm text-muted-foreground">保存常用代码和参考链接，随时带入 AI 助手。</p>
       </div>
       <div className="flex flex-wrap gap-2">
