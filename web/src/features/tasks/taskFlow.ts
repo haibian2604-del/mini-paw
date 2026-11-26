@@ -1,4 +1,5 @@
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
+import type { Skill } from "@/features/skills/api";
 import type { PlanRequest, RolePreset, RolePresetInput, RunRequest, StepEdit, Task, TaskDetail, TaskStatus } from "./api";
 import type { readTaskEvents } from "./taskStream";
 
@@ -11,6 +12,8 @@ export type TaskDeps = {
   createRolePreset(body: RolePresetInput): Promise<RolePreset>;
   updateRolePreset(id: string, body: RolePresetInput): Promise<RolePreset>;
   deleteRolePreset(id: string): Promise<void>;
+  listSkills(): Promise<Skill[]>;
+  getSkill(id: string): Promise<Skill>;
   readEvents: typeof readTaskEvents;
   wait?(ms: number): Promise<void>;
 };
@@ -21,6 +24,7 @@ export type TaskPhase = "idle" | "planning" | "ready" | "running" | "done";
 export type RoleForm = RolePresetInput & { id?: string };
 
 const ROLE_GONE = "所选角色已删除，请重新选择。";
+const SKILL_GONE = "所选 Skill 已不存在，请重新选择。";
 
 export type TaskView = {
   tasks: Task[];
@@ -35,12 +39,17 @@ export type TaskView = {
   stale: boolean;
   roles: RolePreset[];
   rolesError?: string;
-  // 本次计划选用的角色；"" = 不使用角色预设。
+  // 本次计划选用的角色；"" = 不使用角色预设。roleChosen 记录用户是否显式选过，工作流卡片据此让步。
   roleId: string;
+  roleChosen: boolean;
   roleForm?: RoleForm;
   roleError?: string;
   roleNotice?: string;
   roleSaving: boolean;
+  skills: Skill[];
+  skillsError?: string;
+  // 本次计划选用的 Skill；"" = 不选。
+  skillId: string;
 };
 
 // ponytail: 断开时服务端在自己的 finally 里写 cancelled，读得太早会拿到 running；
@@ -77,11 +86,15 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let roleError: string | undefined;
   let roleNotice: string | undefined;
   let roleSaving = false;
+  let skills: Skill[] = [];
+  let skillsError: string | undefined;
+  let skillId = "";
 
   function view(): TaskView {
     return {
       tasks, task, phase, planText, stepOutputs, activeStep, error, busy: abort !== undefined, stale,
-      roles, rolesError, roleId, roleForm, roleError, roleNotice, roleSaving,
+      roles, rolesError, roleId, roleChosen, roleForm, roleError, roleNotice, roleSaving,
+      skills, skillsError, skillId,
     };
   }
 
@@ -144,6 +157,44 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     if (abort) return;
     roleChosen = true;
     roleId = id;
+    notify();
+  }
+
+  async function loadSkills() {
+    // 读取失败就清空列表并提示；不带 Skill 仍可继续生成计划。
+    try {
+      skills = await deps.listSkills();
+      skillsError = undefined;
+    } catch (err) {
+      skills = [];
+      skillsError = err instanceof Error ? err.message : "无法读取 Skill 列表。";
+    }
+    if (!skills.some((skill) => skill.id === skillId)) skillId = "";
+    notify();
+  }
+
+  function selectSkill(id: string) {
+    // 与角色一致：生成计划和执行期间锁定变更。
+    if (abort) return;
+    skillId = id;
+    notify();
+  }
+
+  // 跨页交接：按服务端当前记录确认后选中，已删除则提示重选并刷新列表。
+  async function adoptSkill(id: string) {
+    if (abort) return;
+    try {
+      const skill = await deps.getSkill(id);
+      skills = [skill, ...skills.filter((item) => item.id !== skill.id)];
+      skillId = skill.id;
+      skillsError = undefined;
+      error = undefined;
+    } catch {
+      skillId = "";
+      error = SKILL_GONE;
+      await loadSkills();
+      return;
+    }
     notify();
   }
 
@@ -224,6 +275,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     reset();
     roleChosen = false;
     roleId = task ? "" : roles.find((role) => role.isDefault)?.id ?? "";
+    // 新任务默认不选 Skill；待执行任务沿用快照，更换需重新生成计划。
+    skillId = "";
     notify();
   }
 
@@ -232,6 +285,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     const request: PlanRequest = { request_id: crypto.randomUUID(), goal };
     if (modelProfileId) request.model_profile_id = modelProfileId;
     if (roleId) request.role_preset_id = roleId;
+    // Skill 只在计划阶段提交，执行按任务快照。
+    if (skillId) request.skill_id = skillId;
     task = undefined;
     reset();
     phase = "planning";
@@ -252,6 +307,14 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
           phase = "idle";
           error = ROLE_GONE;
           await loadRoles();
+          return;
+        }
+        if (response.status === 404 && payload?.error?.code === "skill_not_found") {
+          // Skill 已被其他页面删除：复位选择、刷新列表并提示重选；不创建任务。
+          skillId = "";
+          phase = "idle";
+          error = SKILL_GONE;
+          await loadSkills();
           return;
         }
         throw new Error(message);
@@ -337,5 +400,9 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     notify();
   }
 
-  return { view, load, open, plan, run, stop, reload, loadRoles, selectRole, editRole, setRoleForm, closeRoleForm, saveRole, deleteRole };
+  return {
+    view, load, open, plan, run, stop, reload,
+    loadRoles, selectRole, editRole, setRoleForm, closeRoleForm, saveRole, deleteRole,
+    loadSkills, selectSkill, adoptSkill,
+  };
 }

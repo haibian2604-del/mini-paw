@@ -1,4 +1,3 @@
-import { WorkflowCards } from "@/features/assistant/Workflows";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
@@ -11,6 +10,7 @@ import { useLoad } from "@/features/careers/api";
 import { NewsTodoList } from "@/features/daily/NewsTodoList";
 import { DailyPage } from "@/features/daily/DailyPage";
 import { PromptPage } from "@/features/prompts/PromptPage";
+import { SkillsPage } from "@/features/skills/SkillsPage";
 import { Reminders } from "@/features/reminders/Reminders";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { TaskPage } from "@/features/tasks/TaskPage";
@@ -124,7 +124,7 @@ export default function App() {
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
         </header>}
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
-          <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? "sr-only" : "work-intro"}>
+          <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/assets/skills" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
@@ -191,7 +191,7 @@ export default function App() {
             </div>
           )}
           {path === "/settings" && <SettingsPage preview={preview} showCareerNav={showCareerNav} onCareerNavChange={changeCareerNav} showActivityNav={showActivityNav} onActivityNavChange={changeActivityNav} />}
-          {path === "/assets/skills" && <WorkflowCards />}
+          {path === "/assets/skills" && <SkillsPage preview={preview} />}
           {current && !current.ready && <div className="work-pane">
             <h2 className="pane-title mb-3">{current.name}</h2>
             <p className="text-muted-foreground">{current.description}</p>

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { AssistantModel, HistoryDrawer, SaveAssistantBrief, SourceChips, SourcePickerModal } from "@/features/assistant/Controls";
-import { TASK_GOAL_KEY, WorkflowCards } from "@/features/assistant/Workflows";
+import { TASK_GOAL_KEY, WorkflowCards, recommendedRole } from "@/features/assistant/Workflows";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLoad } from "@/features/careers/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { ModelSettings } from "@/features/settings/SettingsPage";
+import { getSkill, listSkills, takePendingSkill } from "@/features/skills/api";
 import { AssistantHeader } from "@/features/workspace/assistantTabs";
 import { exampleTasks } from "@/features/workspace/examples";
 import * as api from "./api";
@@ -33,17 +34,42 @@ const errorLabels: Record<string, string> = {
   plan_invalid: "模型返回的计划格式不正确。", model_failed: "模型生成失败，请检查模型配置。", model_timeout: "模型响应超时。",
   empty_output: "模型未返回正文。", output_too_large: "生成内容超过长度限制。", interrupted: "服务重启，任务被中断。",
 };
-const DISCLOSURE = "计划阶段只发送任务目标；资料片段仅在你确认后随执行发送";
-const ROLE_DISCLOSURE = "角色指令会随所选模型的请求发送；计划阶段只发送目标和角色指令，资料片段在确认执行后才发送。";
+const DISCLOSURE_ROLE = (name: string) => `角色「${name}」的指令`;
+const DISCLOSURE_SKILL = (name: string) => `Skill「${name}」的正文`;
+// 计划阶段实际外发的内容：目标 + 可选的角色指令与 Skill 正文；资料仍在确认执行后才发。
+export function planDisclosure(roleName?: string | null, skillName?: string | null) {
+  const sent = ["目标"];
+  if (roleName) sent.push(DISCLOSURE_ROLE(roleName));
+  if (skillName) sent.push(DISCLOSURE_SKILL(skillName));
+  return `本次将发送：${sent.join("、")}；资料片段在确认执行后发送。`;
+}
 // 下拉框里「不使用角色预设」的值；空字符串会被选择器当成占位符。
 const NO_ROLE = "none";
+const NO_SKILL = "none";
 
 // 创建任务时固化的角色名称；快照指令只在服务端。
 function TaskRole({ name }: { name: string | null }) {
   return name ? <p className="text-sm text-muted-foreground">角色 · {name}</p> : null;
 }
 
-function SafeMarkdown({ text }: { text: string }) {
+// 创建任务时固化的 Skill 名称；快照正文可在审阅阶段展开。
+function TaskSkill({ name }: { name: string | null }) {
+  return name ? <p className="text-sm text-muted-foreground">Skill · {name}</p> : null;
+}
+
+// 任务上固化的 Skill 快照；预设之后被编辑或删除也不变。
+function TaskSkillSnapshot({ snapshot }: { snapshot: { body: string } | null }) {
+  return snapshot ? (
+    <details className="rounded-xl bg-[#FAF9F6] px-3 py-2 text-sm">
+      <summary className="cursor-pointer font-medium text-foreground/80">查看 Skill 正文</summary>
+      <div className="mt-2">
+        <SafeMarkdown text={snapshot.body} />
+      </div>
+    </details>
+  ) : null;
+}
+
+export function SafeMarkdown({ text }: { text: string }) {
   return (
     <div className="brief-markdown">
       <Markdown skipHtml components={{
@@ -118,6 +144,7 @@ export function TaskHistoryList({ tasks, activeId, onOpen }: {
             <span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
               <span className="work-tag">{statusLabels[task.status]}</span>
               {task.role_name && <span>角色 · {task.role_name}</span>}
+              {task.skill_name && <span>Skill · {task.skill_name}</span>}
               <time dateTime={task.created_at}>{new Date(task.created_at).toLocaleDateString("zh-CN")}</time>
             </span>
           </button>
@@ -135,6 +162,8 @@ type StageActions = {
   edits: Record<string, StepEdit>;
   editStep: (step: StepEdit) => void;
   selectRole: (id: string) => void;
+  selectSkill: (id: string) => void;
+  adoptSkill: (id: string) => void;
   excluded: string[];
   toggleStep: (id: string) => void;
   plan: () => void;
@@ -144,6 +173,7 @@ type StageActions = {
   restart: () => void;
   refresh: () => void;
   retryRoles: () => void;
+  retrySkills: () => void;
 };
 
 const headings: Record<TaskView["phase"], string> = {
@@ -159,6 +189,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
   const { task, phase } = view;
   const disabled = !actions;
   const selectedRole = view.roles.find(({ id }) => id === view.roleId);
+  const selectedSkill = view.skills.find(({ id }) => id === view.skillId);
   const current = phase === "ready" ? (actions?.sources.length ? 1 : 0) : phase === "running" || phase === "done" ? 2 : 0;
   return (
     <>
@@ -210,6 +241,27 @@ export function TaskStage({ view, preview, actions, roleActions }: {
               </details>
             )}
           </div>
+          <div className="space-y-2 rounded-2xl border bg-white p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-foreground">Skill</span>
+                <ChoiceSelect className="w-48 max-w-full" aria-label="Skill" value={view.skillId || NO_SKILL}
+                  disabled={disabled || view.busy}
+                  items={[{ value: NO_SKILL, label: "不使用 Skill" }, ...view.skills.map(({ id, name }) => ({ value: id, label: name }))]}
+                  onValueChange={(id) => actions?.selectSkill(id === NO_SKILL ? "" : id)} />
+              </div>
+              {actions && selectedSkill && (
+                <Button size="sm" variant="ghost" onClick={() => actions.selectSkill("")}>清除</Button>
+              )}
+            </div>
+            {selectedSkill && (
+              <details className="rounded-xl bg-[#FAF9F6] px-3 py-2 text-sm text-muted-foreground">
+                <summary className="cursor-pointer font-medium text-foreground/80">查看 Skill</summary>
+                <p className="mt-2 text-xs text-muted-foreground">请勿在 Skill 正文中填写密钥或敏感信息。</p>
+                <div className="mt-2"><SafeMarkdown text={selectedSkill.body} /></div>
+              </details>
+            )}
+          </div>
           <form id="task-plan-form" className="space-y-2" onSubmit={(event) => { event.preventDefault(); actions?.plan(); }}>
             <label className="block space-y-1.5">
               <span className="text-sm font-medium text-foreground">任务目标</span>
@@ -219,7 +271,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
             </label>
           </form>
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <p className="min-w-0 flex-1 text-xs text-muted-foreground">{ROLE_DISCLOSURE}</p>
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">{planDisclosure(selectedRole?.name, selectedSkill?.name)}</p>
             <Button type="submit" form="task-plan-form" size="sm" disabled={disabled || !actions?.goal.trim()}>
               <Play aria-hidden="true" />生成计划
             </Button>
@@ -230,14 +282,22 @@ export function TaskStage({ view, preview, actions, roleActions }: {
               {actions && <Button variant="ghost" size="sm" onClick={actions.retryRoles}>重试</Button>}
             </p>
           )}
+          {/* Skill 列表读取失败同样不阻断：不带 Skill 也能生成计划。 */}
+          {view.skillsError && (
+            <p role="alert" className="text-sm text-destructive">无法读取 Skill 列表。{view.skillsError}
+              {actions && <Button variant="ghost" size="sm" onClick={actions.retrySkills}>重试</Button>}
+            </p>
+          )}
         </section>
       )}
       {phase === "idle" && !task && <section className="space-y-3" aria-label="推荐任务工作流模板">
         <h3 className="pane-title">推荐任务工作流模板</h3>
-        <WorkflowCards onUse={(goal, tag) => {
+        <WorkflowCards onUse={(goal, roleTag, skillId) => {
           actions?.setGoal(goal);
-          const recommended = view.roles.find((role) => role.tag === tag);
-          if (recommended) actions?.selectRole(recommended.id);
+          const recommended = recommendedRole(view.roles, roleTag, view.roleChosen);
+          if (recommended) actions?.selectRole(recommended);
+          // 卡片同时选中对应的初始化 Skill；用户仍可改选。
+          actions?.adoptSkill(skillId);
           document.getElementById("task-goal")?.focus();
         }} />
       </section>}
@@ -257,8 +317,10 @@ export function TaskStage({ view, preview, actions, roleActions }: {
         <section className="space-y-4" aria-label="审阅步骤">
           <div className="work-pane space-y-3">
             <p className="wrap-anywhere">{task.goal}</p>
-            {/* 任务上固化的角色快照；预设之后被编辑或删除也不变。 */}
+            {/* 任务上固化的角色与 Skill 快照；预设之后被编辑或删除也不变。 */}
             <TaskRole name={task.role_name} />
+            <TaskSkill name={task.skill_name} />
+            <TaskSkillSnapshot snapshot={task.skill_snapshot} />
             <h3 className="pane-title">执行计划</h3>
             <TaskStepList steps={task.steps} review={{
               edits: actions?.edits ?? {}, edit: actions?.editStep ?? (() => {}), excluded: actions?.excluded ?? [], toggle: actions?.toggleStep ?? (() => {}), disabled,
@@ -284,8 +346,8 @@ export function TaskStage({ view, preview, actions, roleActions }: {
               </Button>
             </div>
           </div>
-          {/* ROLE_DISCLOSURE 自带句号；带角色快照的任务在计划阶段也发送了角色指令。 */}
-          <p className="text-xs text-muted-foreground">{task.role_name ? ROLE_DISCLOSURE : `${DISCLOSURE}。`}</p>
+          {/* 披露随任务快照走：计划阶段发送了角色指令和 Skill 正文。 */}
+          <p className="text-xs text-muted-foreground">{planDisclosure(task.role_name, task.skill_name)}</p>
         </section>
       )}
       {phase === "running" && task && (
@@ -295,6 +357,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
           </p>
           <p className="wrap-anywhere">{task.goal}</p>
           <TaskRole name={task.role_name} />
+          <TaskSkill name={task.skill_name} />
           <TaskStepList steps={task.steps} activeStep={view.activeStep} outputs={view.stepOutputs} />
           {view.busy ? (
             <Button type="button" variant="outline" onClick={actions?.stop}><Square aria-hidden="true" />停止执行</Button>
@@ -308,6 +371,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
           <div className="work-pane space-y-2">
             <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
             <TaskRole name={task.role_name} />
+            <TaskSkill name={task.skill_name} />
             <h3 className="pane-title">任务交付物</h3>
             {task.result ? <>
               <SafeMarkdown text={task.result} />
@@ -334,6 +398,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
         <section className="work-pane space-y-4" aria-label="未完成的任务">
           <p className="wrap-anywhere">{task.goal}</p>
           <TaskRole name={task.role_name} />
+          <TaskSkill name={task.skill_name} />
           <p role="status" className="flex flex-wrap items-center gap-2 text-sm">
             <span className="work-tag">{statusLabels[task.status]}</span>
             {task.error_code && (
@@ -364,6 +429,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
     createRolePreset: api.createRolePreset,
     updateRolePreset: api.updateRolePreset,
     deleteRolePreset: api.deleteRolePreset,
+    listSkills,
+    getSkill,
     readEvents: readTaskEvents,
   } satisfies TaskDeps, force), [preview]);
   const view = flow?.view();
@@ -382,15 +449,21 @@ export function TaskPage({ preview }: { preview: boolean }) {
   const loadTasks = () => flow?.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
 
   const booted = useRef(false);
+  const pendingSkill = useRef<string | null>(null);
   useEffect(() => {
     if (!flow || booted.current) return;
     booted.current = true;
     try {
       const draft = sessionStorage.getItem(TASK_GOAL_KEY);
       if (draft) { setGoal(draft); sessionStorage.removeItem(TASK_GOAL_KEY); }
+      // 跨页交接：只拿到待选 ID，写入后立即从存储中消费掉。
+      pendingSkill.current = takePendingSkill(sessionStorage);
     } catch { /* storage unavailable */ }
     void loadTasks()?.finally(() => setLoaded(true));
     void flow.loadRoles();
+    void flow.loadSkills();
+    const pending = pendingSkill.current;
+    if (pending) { pendingSkill.current = null; void flow.adoptSkill(pending); }
     return () => flow.stop();
   }, [flow]);
 
@@ -491,6 +564,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
     goal, setGoal, sources, setSources, excluded, edits,
     editStep: ({ id, title, description }) => setEdits((previous) => ({ ...previous, [id]: { id, title, description } })),
     selectRole: flow.selectRole,
+    selectSkill: flow.selectSkill,
+    adoptSkill: (id) => void flow.adoptSkill(id),
     toggleStep: (id) => setExcluded((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]),
     plan: beginPlan,
     run: beginRun,
@@ -502,6 +577,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
       if (id) track(flow.reload(id));
     },
     retryRoles: () => void flow.loadRoles(),
+    retrySkills: () => void flow.loadSkills(),
   } : undefined;
 
   // 角色管理只改本机预设；失败时控制器保留表单内容并给出服务端消息。
@@ -528,7 +604,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
 
   const displayed: TaskView = view ?? {
     tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false,
-    roles: [], roleId: "", roleSaving: false,
+    roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
   };
   const title = displayed.task?.goal ?? headings[displayed.phase];
 

@@ -2,6 +2,7 @@ import type { ChatSession } from "@/features/chat/api";
 import type { DailyArchiveEntry, DailyReport } from "@/features/daily/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { Prompt } from "@/features/prompts/api";
+import type { Skill } from "@/features/skills/api";
 import type { RolePreset, TaskDetail } from "@/features/tasks/api";
 import type { TrendingFeed } from "@/features/trending/api";
 
@@ -63,7 +64,7 @@ export const exampleTasks: TaskDetail[] = [
   {
     id: "task-sample-1", request_id: "task-request-1", goal: "整理本周工作站验收记录，产出一份可分享的总结。",
     status: "completed", error_code: null, model_id: "example-model", model_profile_id: null, source_names: ["工作站需求笔记.md"],
-    role_name: null,
+    role_name: null, skill_name: null, skill_snapshot: null,
     result: "## 验收总结\n\n- 资料留在原目录，只发送确认过的片段 [S1]\n- 简报带来源，可从浏览器下载\n\n下周补上停止与恢复的验收。",
     created_at: "2026-11-24T09:00:00", started_at: "2026-11-24T09:02:00", finished_at: "2026-11-24T09:05:00",
     steps: [
@@ -81,11 +82,39 @@ export const exampleTasks: TaskDetail[] = [
     id: "task-sample-2", request_id: "task-request-2", goal: "对比两款静音机箱并给出选购建议。",
     status: "awaiting_confirmation", error_code: null, model_id: "example-model", model_profile_id: null, source_names: [], result: null,
     role_name: "选购顾问",
+    skill_name: "候选对比清单",
+    skill_snapshot: {
+      name: "候选对比清单", description: "按参数逐项对比候选产品，说明取舍。",
+      body: "## 对照方法\n\n1. 按噪音、散热和价格列出差异。\n2. 结合使用场景给出建议，并说明取舍。",
+    },
     created_at: "2026-11-24T10:00:00", started_at: null, finished_at: null,
     steps: [
       { id: "task-step-3", step_index: 1, title: "整理参数对比", description: "按噪音、散热和价格列出两款机箱的差异。", status: "pending", output: null },
       { id: "task-step-4", step_index: 2, title: "给出选购建议", description: "结合使用场景说明各自适合的人群。", status: "pending", output: null },
     ],
+  },
+];
+
+export const exampleSkills: Skill[] = [
+  {
+    id: "skill-sample-1", name: "基于本机资料生成验收简报", description: "核对验收项，整理证据、缺口和行动清单。",
+    body: "# 基于本机资料生成验收简报\n\n## 逐项核对\n\n1. 为每条验收标准编号，并提炼判定条件。\n2. 在用户确认的资料中查找证据，记下出处。\n3. 结论写通过、待验证或阻塞。",
+    created_at: "2026-11-23T08:30:00", updated_at: "2026-11-23T08:30:00",
+  },
+  {
+    id: "skill-sample-2", name: "GitHub 仓库架构深度调研", description: "从 README 与架构文档梳理模块和取舍。",
+    body: "# GitHub 仓库架构深度调研\n\n## 方法\n\n1. 从 README 找入口与快速上手路径。\n2. 列出核心模块、数据流与依赖边界。\n3. 记录设计取舍与可借鉴做法。",
+    created_at: "2026-11-23T08:35:00", updated_at: "2026-11-23T08:35:00",
+  },
+  {
+    id: "skill-sample-3", name: "岗位 JD 与简历定制优化", description: "对照岗位要求，提炼亮点并定位缺口。",
+    body: "# 岗位 JD 与简历定制优化\n\n## 方法\n\n1. 拆解岗位 JD 的关键要求。\n2. 在简历中找对应证据。\n3. 给出可核实的修改建议。",
+    created_at: "2026-11-23T08:40:00", updated_at: "2026-11-23T08:40:00",
+  },
+  {
+    id: "skill-sample-4", name: "候选对比清单", description: "按参数逐项对比候选产品，说明取舍。",
+    body: "# 候选对比清单\n\n## 对照方法\n\n1. 按噪音、散热和价格列出差异。\n2. 结合使用场景给出建议，并说明取舍。",
+    created_at: "2026-11-23T08:45:00", updated_at: "2026-11-23T08:45:00",
   },
 ];
 

@@ -1,5 +1,8 @@
 import { expect, test, vi } from "vitest";
+import { TASK_GOAL_KEY, writeTaskHandoff } from "@/features/assistant/Workflows";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
+import { TASK_SKILL_KEY, takePendingSkill } from "@/features/skills/api";
+import type { Skill } from "@/features/skills/api";
 import type { RolePreset, RolePresetInput, Task, TaskDetail, TaskStep } from "./api";
 import { createTaskFlow, type TaskDeps } from "./taskFlow";
 import { readTaskEvents } from "./taskStream";
@@ -15,6 +18,7 @@ function task(id: string, overrides: Partial<TaskDetail> = {}): TaskDetail {
   return {
     id, request_id: `req-${id}`, goal: "整理验收记录", status: "awaiting_confirmation", error_code: null,
     model_id: "test-model", model_profile_id: null, source_names: [], result: null, role_name: null,
+    skill_name: null, skill_snapshot: null,
     created_at: "2026-01-01T00:00:00Z", started_at: null, finished_at: null,
     steps: [step(1), step(2)], ...overrides,
   };
@@ -43,6 +47,24 @@ function roleStore(initial: RolePreset[] = []): RoleDeps {
   };
 }
 
+function skill(id: string, name = `Skill${id}`, body = `# ${name}\n\n做法`): Skill {
+  return { id, name, description: `${name}的用途`, body, created_at: AT, updated_at: AT };
+}
+
+// Skill 接口的内存实现；测试可以直接改 items 模拟另一窗口的修改。
+function skillStore(initial: Skill[] = []) {
+  const items = [...initial];
+  return {
+    items,
+    listSkills: vi.fn(async () => [...items]),
+    getSkill: vi.fn(async (id: string) => {
+      const found = items.find((item) => item.id === id);
+      if (!found) throw new Error("找不到该 Skill");
+      return found;
+    }),
+  };
+}
+
 const SOURCE: ConfirmedSource = { source_id: "S1", name: "验收材料.md", text: "片段" };
 const enc = new TextEncoder();
 
@@ -59,15 +81,18 @@ const httpError = (status: number, code: string, message: string, extra = {}) =>
   new Response(JSON.stringify({ error: { code, message }, ...extra }), { status });
 
 const unexpectedRoleCall = async (): Promise<never> => { throw new Error("unexpected role preset call"); };
+const unexpectedSkillCall = async (): Promise<never> => { throw new Error("unexpected skill call"); };
 
 function storeDeps(store: { tasks: TaskDetail[] }, streams: {
-  plan?: (body: { request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string }, signal: AbortSignal) => Promise<Response>;
+  plan?: (body: { request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string; skill_id?: string }, signal: AbortSignal) => Promise<Response>;
   run?: (id: string, body: { sources: ConfirmedSource[]; model_profile_id?: string }, signal: AbortSignal) => Promise<Response>;
-} = {}, roleDeps: Partial<RoleDeps> = {}): TaskDeps {
+} = {}, roleDeps: Partial<RoleDeps> = {}, skillDeps: Partial<Pick<TaskDeps, "listSkills" | "getSkill">> = {}): TaskDeps {
   return {
     listRolePresets: unexpectedRoleCall, createRolePreset: unexpectedRoleCall,
     updateRolePreset: unexpectedRoleCall, deleteRolePreset: unexpectedRoleCall,
     ...roleDeps,
+    listSkills: unexpectedSkillCall, getSkill: unexpectedSkillCall,
+    ...skillDeps,
     listTasks: async () => store.tasks,
     getTask: async (id) => {
       const found = store.tasks.find((item) => item.id === id);
@@ -622,4 +647,154 @@ test("Agent applies the default to a new task and respects an explicit clear", a
   expect(flow.view().roleId).toBe("");
   await flow.open();
   expect(flow.view().roleId).toBe("r1");
+});
+
+test("the selected skill rides only on the plan request, together with the role", async () => {
+  const store = { tasks: [] as TaskDetail[] };
+  const planBodies: unknown[] = [];
+  const runBodies: unknown[] = [];
+  const deps = storeDeps(store, {
+    plan: async (body) => {
+      planBodies.push(body);
+      const id = `t${planBodies.length}`;
+      store.tasks.push(task(id, { request_id: body.request_id, skill_name: "简历与 JD 对照", skill_snapshot: { name: "简历与 JD 对照", description: "对照岗位要求", body: "# 简历与 JD 对照\n\n逐条比对。" } }));
+      return sse(`event: started\r\ndata: {"id":"${id}"}\r\n\r\nevent: completed\r\ndata: {"id":"${id}"}\r\n\r\n`);
+    },
+    run: async (_id, body) => {
+      runBodies.push(body);
+      store.tasks[1] = task("t2", {
+        status: "completed", result: "输出", skill_name: "简历与 JD 对照", skill_snapshot: { name: "简历与 JD 对照", description: "对照岗位要求", body: "# 简历与 JD 对照\n\n逐条比对。" },
+        steps: [step(1, { status: "completed", output: "输出" })],
+      });
+      return sse('event: started\r\ndata: {"id":"t2"}\r\n\r\nevent: completed\r\ndata: {"id":"t2"}\r\n\r\n');
+    },
+  }, roleStore([role("r1", "求职顾问")]), skillStore([skill("k1", "简历与 JD 对照")]));
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadRoles();
+  await flow.loadSkills();
+  expect(flow.view()).toMatchObject({ skills: [{ id: "k1" }], skillId: "", skillsError: undefined });
+  // 不选 Skill：请求体里没有这个键。
+  await flow.plan("整理验收记录");
+  expect(planBodies[0]).toEqual({ request_id: expect.any(String), goal: "整理验收记录" });
+  flow.selectSkill("k1");
+  flow.selectRole("r1");
+  await flow.plan("比对岗位与简历");
+  expect(planBodies[1]).toEqual({ request_id: expect.any(String), goal: "比对岗位与简历", role_preset_id: "r1", skill_id: "k1" });
+  await flow.run([SOURCE]);
+  // 执行读任务快照，页面不再传 skill_id。
+  expect(runBodies).toEqual([{ sources: [SOURCE] }]);
+  expect(flow.view().task?.skill_snapshot?.body).toContain("逐条比对");
+});
+
+test("a deleted skill resets the selection, reloads the list and creates no task", async () => {
+  const store = { tasks: [] as TaskDetail[] };
+  const skills = skillStore([skill("k1", "简历与 JD 对照")]);
+  const deps = storeDeps(store, {
+    plan: async () => {
+      skills.items.splice(0); // 另一个窗口已删除该 Skill
+      return httpError(404, "skill_not_found", "所选 Skill 已不存在，请重新选择。");
+    },
+  }, {}, skills);
+  deps.getTask = vi.fn(deps.getTask);
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadSkills();
+  flow.selectSkill("k1");
+  await flow.plan("整理验收记录");
+  expect(flow.view()).toMatchObject({
+    phase: "idle", busy: false, task: undefined, tasks: [], skillId: "", skills: [], error: "所选 Skill 已不存在，请重新选择。",
+  });
+  expect(skills.listSkills).toHaveBeenCalledTimes(2);
+  expect(deps.getTask).not.toHaveBeenCalled();
+});
+
+test("a failed skill list still plans without a skill", async () => {
+  const planBodies: unknown[] = [];
+  const store = { tasks: [] as TaskDetail[] };
+  const deps = storeDeps(store, {
+    plan: async (body) => {
+      planBodies.push(body);
+      store.tasks.push(task("t1", { request_id: body.request_id }));
+      return sse('event: started\r\ndata: {"id":"t1"}\r\n\r\nevent: completed\r\ndata: {"id":"t1"}\r\n\r\n');
+    },
+  }, {}, {
+    listSkills: vi.fn()
+      .mockResolvedValueOnce([skill("k1", "简历与 JD 对照")])
+      .mockRejectedValueOnce(new Error("连接失败")),
+  });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadSkills();
+  flow.selectSkill("k1");
+  await flow.loadSkills();
+  expect(flow.view()).toMatchObject({ skills: [], skillId: "", skillsError: "连接失败" });
+  await flow.plan("整理验收记录");
+  expect(planBodies).toEqual([{ request_id: expect.any(String), goal: "整理验收记录" }]);
+  expect(flow.view().phase).toBe("ready");
+});
+
+test("adopting a skill from another page fetches the current record and selects it", async () => {
+  const skills = skillStore([skill("k1", "简历与 JD 对照")]);
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, {}, skills), () => {});
+  await flow.adoptSkill("k1");
+  expect(skills.getSkill).toHaveBeenCalledWith("k1");
+  expect(flow.view()).toMatchObject({ skillId: "k1", error: undefined, skillsError: undefined });
+  expect(flow.view().skills.map(({ id }) => id)).toEqual(["k1"]);
+  // 交接的 ID 已被删除：提示重选并刷新列表。
+  await flow.adoptSkill("gone");
+  expect(flow.view()).toMatchObject({ skillId: "", error: "所选 Skill 已不存在，请重新选择。" });
+});
+
+test("open() resets the skill and selectSkill is ignored while planning", async () => {
+  const store = { tasks: [] as TaskDetail[] };
+  let release!: () => void;
+  const deps = storeDeps(store, {
+    plan: () => new Promise((resolve) => {
+      release = () => {
+        store.tasks.push(task("t1"));
+        resolve(sse('event: started\r\ndata: {"id":"t1"}\r\n\r\nevent: completed\r\ndata: {"id":"t1"}\r\n\r\n'));
+      };
+    }),
+  }, {}, skillStore([skill("k1", "A"), skill("k2", "B")]));
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadSkills();
+  flow.selectSkill("k1");
+  // 新建任务、放弃和「重新发起」都经由 open() 回到表单：Skill 回到未选择。
+  await flow.open();
+  expect(flow.view().skillId).toBe("");
+  flow.selectSkill("k1");
+  const planning = flow.plan("整理验收记录");
+  expect(flow.view().busy).toBe(true);
+  flow.selectSkill("k2");
+  expect(flow.view().skillId).toBe("k1");
+  release();
+  await planning;
+  expect(flow.view().phase).toBe("ready");
+});
+
+test("a workflow-card handoff id is consumed once and selects that skill for the next plan", async () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    removeItem: (key: string) => { values.delete(key); },
+    setItem: (key: string, value: string) => { values.set(key, value); },
+  };
+  writeTaskHandoff("整理验收记录", "k1", storage);
+  expect(values.get(TASK_GOAL_KEY)).toBe("整理验收记录");
+  // TaskPage 启动时消费待选 ID：读一次就删除，刷新页面不会再次选中。
+  const pending = takePendingSkill(storage);
+  expect(pending).toBe("k1");
+  expect(values.has(TASK_SKILL_KEY)).toBe(false);
+
+  const store = { tasks: [] as TaskDetail[] };
+  const planBodies: { skill_id?: string }[] = [];
+  const flow = createTaskFlow(storeDeps(store, {
+    plan: async (body) => {
+      planBodies.push(body);
+      store.tasks.push(task("t1", { request_id: body.request_id, skill_name: "验收" }));
+      return sse('event: started\r\ndata: {"id":"t1"}\r\n\r\nevent: completed\r\ndata: {"id":"t1"}\r\n\r\n');
+    },
+  }, {}, skillStore([skill("k1", "验收")])), () => {});
+  await flow.adoptSkill(pending!);
+  expect(flow.view().skillId).toBe("k1");
+  await flow.plan("整理验收记录");
+  expect(planBodies[0]?.skill_id).toBe("k1");
 });

@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
-import { exampleRolePresets, exampleTasks } from "@/features/workspace/examples";
+import { exampleRolePresets, exampleSkills, exampleTasks } from "@/features/workspace/examples";
 import type { TaskDetail, TaskStep } from "./api";
-import { TaskHistoryList, TaskPage, TaskStage, TaskStepList } from "./TaskPage";
+import { planDisclosure, TaskHistoryList, TaskPage, TaskStage, TaskStepList } from "./TaskPage";
 import { createTaskFlow, type TaskView } from "./taskFlow";
 
 const exampleReview = exampleTasks.find(({ status }) => status === "awaiting_confirmation")!;
@@ -24,17 +24,25 @@ function step(index: number, overrides: Partial<TaskStep> = {}): TaskStep {
   };
 }
 
+const SNAPSHOT = { name: "求职技能", description: "比对岗位要求与简历证据。", body: "## 对照方法\n\n逐条比对岗位要求与简历证据。" };
+
 function detail(overrides: Partial<TaskDetail> = {}): TaskDetail {
   return {
     id: "t1", request_id: "req-1", goal: "比对岗位 JD 与简历", status: "awaiting_confirmation", error_code: null,
     model_id: "test-model", model_profile_id: null, source_names: [], result: null, role_name: "求职顾问",
+    skill_name: SNAPSHOT.name, skill_snapshot: SNAPSHOT,
     created_at: "2026-01-01T00:00:00Z", started_at: null, finished_at: null,
     steps: [step(1), step(2)], ...overrides,
   };
 }
 
-const DISCLOSURE = "计划阶段只发送任务目标；资料片段仅在你确认后随执行发送";
-const ROLE_DISCLOSURE = "角色指令会随所选模型的请求发送；计划阶段只发送目标和角色指令，资料片段在确认执行后才发送";
+const idleView = (overrides: Partial<TaskView> = {}): TaskView => ({
+  tasks: [], phase: "idle", planText: "", stepOutputs: {}, busy: false, stale: false,
+  roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "", ...overrides,
+});
+
+const BOTH = "本次将发送：目标、角色「求职顾问」的指令、Skill「求职技能」的正文；资料片段在确认执行后发送。";
+const NONE = "本次将发送：目标；资料片段在确认执行后发送。";
 
 test("preview shows the example task under review with disabled controls and never builds the flow", () => {
   const html = renderToStaticMarkup(<TaskPage preview />);
@@ -42,42 +50,64 @@ test("preview shows the example task under review with disabled controls and nev
   expect(html).toContain("对比两款静音机箱并给出选购建议");
   expect(html).toContain("审阅步骤");
   expect(html).toContain("开始执行");
-  // 审阅页的披露随任务走：带角色快照的任务，计划阶段也发送了角色指令。
-  expect(html).toContain(ROLE_DISCLOSURE);
-  expect(html).not.toContain(DISCLOSURE);
-  // 示例任务带角色快照：审阅页显示「角色 · 名称」。
+  // 审阅页的披露随任务快照走：带角色和 Skill 的任务，计划阶段两者都发送了。
+  expect(html).toContain("本次将发送：目标、角色「选购顾问」的指令、Skill「候选对比清单」的正文；资料片段在确认执行后发送。");
+  expect(html).not.toContain(NONE);
   expect(html).toContain("角色 · 选购顾问");
+  expect(html).toContain("Skill · 候选对比清单");
+  // 审阅阶段可以展开快照全文。
+  expect(html).toContain("查看 Skill 正文");
+  expect(html).toContain("按噪音、散热和价格列出差异");
   expect(html).toContain('disabled=""');
   expect(html).not.toContain('type="submit"');
-  // 不带角色的任务仍用普通披露。
-  const plain = renderToStaticMarkup(
-    <TaskStage view={{ tasks: [], task: detail({ role_name: null }), phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false, roles: [], roleId: "", roleSaving: false }} preview={false} />,
-  );
-  expect(plain).toContain(`${DISCLOSURE}。`);
-  expect(plain).not.toContain(ROLE_DISCLOSURE);
 });
 
-test("real mode builds the flow once and offers the role select and management entry", () => {
+test("real mode builds the flow once, offers the role and skill selectors and their management entries", () => {
   const html = renderToStaticMarkup(<TaskPage preview={false} />);
   expect(createFlow).toHaveBeenCalledTimes(1);
-  expect(html).toContain(ROLE_DISCLOSURE);
   expect(html).toContain('aria-label="角色预设"');
   expect(html).toContain("不使用角色预设");
   expect(html).toContain("管理角色");
+  expect(html).toContain('aria-label="Skill"');
+  expect(html).toContain("不使用 Skill");
+  // 没有角色和 Skill 时披露退化为只发目标。
+  expect(html).toContain(NONE);
   expect(html).toContain('id="task-goal"');
   expect(html).toContain("生成计划");
   expect(html).toContain("历史记录");
 });
 
-test("every task screen shows the snapshot role name, and nothing when there is none", () => {
-  const view: TaskView = { tasks: [], task: detail(), phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false, roles: [], roleId: "", roleSaving: false };
+test("the disclosure names the selected role and skill and degrades gracefully", () => {
+  expect(planDisclosure("求职顾问", "求职技能")).toBe(BOTH);
+  expect(planDisclosure("求职顾问", null)).toBe("本次将发送：目标、角色「求职顾问」的指令；资料片段在确认执行后发送。");
+  expect(planDisclosure(undefined, "求职技能")).toBe("本次将发送：目标、Skill「求职技能」的正文；资料片段在确认执行后发送。");
+  expect(planDisclosure(null, null)).toBe(NONE);
+  const html = renderToStaticMarkup(<TaskStage
+    view={idleView({ roles: exampleRolePresets, roleId: exampleRolePresets[0]!.id, roleChosen: true, skills: exampleSkills, skillId: exampleSkills[0]!.id })} preview={false} />);
+  expect(html).toContain(`本次将发送：目标、角色「${exampleRolePresets[0]!.name}」的指令、Skill「${exampleSkills[0]!.name}」的正文；资料片段在确认执行后发送。`);
+  // 选中的 Skill 可以就地展开正文。
+  expect(html).toContain("查看 Skill");
+  expect(html).toContain("逐项核对");
+});
+
+test("every task screen shows the snapshot skill name, and nothing when there is none", () => {
+  const view = idleView({ task: detail(), phase: "ready" });
   for (const phase of ["ready", "running", "done", "idle"] as const) {
-    expect(renderToStaticMarkup(<TaskStage view={{ ...view, phase }} preview={false} />)).toContain("角色 · 求职顾问");
+    expect(renderToStaticMarkup(<TaskStage view={{ ...view, phase }} preview={false} />)).toContain("Skill · 求职技能");
   }
-  const plain = renderToStaticMarkup(
-    <TaskStage view={{ ...view, task: detail({ role_name: null }) }} preview={false} />,
+  // 没有 Skill 快照时只显示角色，披露也只提角色。
+  const roleOnly = renderToStaticMarkup(
+    <TaskStage view={{ ...view, task: detail({ skill_name: null, skill_snapshot: null }) }} preview={false} />,
   );
+  expect(roleOnly).not.toContain("Skill ·");
+  expect(roleOnly).toContain("角色 · 求职顾问");
+  expect(roleOnly).toContain("本次将发送：目标、角色「求职顾问」的指令；资料片段在确认执行后发送。");
+  const plain = renderToStaticMarkup(
+    <TaskStage view={{ ...view, task: detail({ role_name: null, skill_name: null, skill_snapshot: null }) }} preview={false} />,
+  );
+  expect(plain).not.toContain("Skill ·");
   expect(plain).not.toContain("角色 ·");
+  expect(plain).toContain(NONE);
 });
 
 test("step list shows titles, descriptions, status labels and marks the active step", () => {
@@ -99,7 +129,7 @@ test("step list shows titles, descriptions, status labels and marks the active s
   expect(html.match(/aria-current="step"/g)).toHaveLength(1);
 });
 
-test("history list shows goals, status labels and role names as buttons and marks the active task", () => {
+test("history list shows goals, status labels, role and skill names as buttons and marks the active task", () => {
   const html = renderToStaticMarkup(
     <TaskHistoryList tasks={exampleTasks} activeId={exampleTasks[0]!.id} onOpen={() => {}} />,
   );
@@ -108,12 +138,26 @@ test("history list shows goals, status labels and role names as buttons and mark
   expect(html).toContain("已完成");
   expect(html).toContain("待确认");
   expect(html).toContain("角色 · 选购顾问");
+  expect(html).toContain("Skill · 候选对比清单");
   expect(html.match(/角色 ·/g)).toHaveLength(1);
+  expect(html.match(/Skill ·/g)).toHaveLength(1);
   expect(html.match(/<button type="button"/g)).toHaveLength(exampleTasks.length);
   expect(html.match(/aria-current="true"/g)).toHaveLength(1);
 });
 
-test("example data covers the feature: a 求职顾问 preset and a role on the task under review", () => {
+test("a failed skill list keeps planning possible and offers a retry", () => {
+  const html = renderToStaticMarkup(<TaskStage view={idleView({ skillsError: "连接失败" })} preview={false} />);
+  expect(html).toMatch(/role="alert"[^>]*>无法读取 Skill 列表。连接失败/);
+  // 不带 Skill 仍能照常填写目标并生成计划。
+  expect(html).toContain("不使用 Skill");
+  expect(html).toContain("生成计划");
+});
+
+test("example data covers the feature: a 求职顾问 preset, a skill library and a task snapshot", () => {
   expect(exampleRolePresets.map(({ name }) => name)).toEqual(["求职顾问", "选购顾问"]);
   expect(exampleReview.role_name).toBe("选购顾问");
+  expect(exampleReview.skill_name).toBe("候选对比清单");
+  expect(exampleReview.skill_snapshot?.body).toContain("按噪音、散热和价格列出差异");
+  expect(exampleSkills.map(({ name }) => name)).toContain("基于本机资料生成验收简报");
+  expect(exampleTasks.some(({ skill_name }) => skill_name === null)).toBe(true);
 });

@@ -36,6 +36,8 @@ export type Task = {
   result: string | null;
   // 创建任务时固化的角色名称；旧任务和未选角色的任务为 null。快照指令只在服务端。
   role_name: string | null;
+  // 创建任务时固化的 Skill 名称；旧任务和未选 Skill 的任务为 null。
+  skill_name: string | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -43,9 +45,11 @@ export type Task = {
   steps?: TaskStep[];
 };
 
-export type TaskDetail = Task & { steps: TaskStep[] };
+// 详情额外带 Skill 快照：之后编辑或删除 Skill 只影响新任务。
+export type SkillSnapshot = { name: string; description: string; body: string };
+export type TaskDetail = Task & { steps: TaskStep[]; skill_snapshot: SkillSnapshot | null };
 
-export type PlanRequest = { request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string };
+export type PlanRequest = { request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string; skill_id?: string };
 export type StepEdit = Pick<TaskStep, "id" | "title" | "description">;
 export type RunRequest = { sources: ConfirmedSource[]; step_ids?: string[]; step_edits?: StepEdit[]; model_profile_id?: string };
 

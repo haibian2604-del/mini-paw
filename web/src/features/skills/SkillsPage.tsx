@@ -1,0 +1,170 @@
+import { Download, Pencil, Plus, Send, Trash2, Upload } from "lucide-react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SafeMarkdown } from "@/features/tasks/TaskPage";
+import { exampleSkills } from "@/features/workspace/examples";
+import * as api from "./api";
+import type { Skill } from "./api";
+import { SkillDialog } from "./SkillDialog";
+import { createSkillsFlow, type SkillForm, type SkillView } from "./skillFlow";
+
+export type SkillActions = {
+  select: (id: string) => void;
+  create: () => void;
+  edit: (skill: Skill) => void;
+  import: (file: { size: number; arrayBuffer(): Promise<ArrayBuffer> }) => void;
+  change: (patch: Partial<SkillForm>) => void;
+  save: (overwrite?: boolean) => void;
+  cancel: () => void;
+  remove: (id: string) => void;
+  retry: () => void;
+  sendToAgent: (id: string) => void;
+};
+
+export function SkillsView({ view, actions, preview }: { view: SkillView; actions?: SkillActions; preview: boolean }) {
+  const [pendingDelete, setPendingDelete] = useState<Skill>();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const disabled = !actions || Boolean(view.pending);
+  const detail = view.detail;
+  return (
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight">Skills / 工作流</h1>
+          <p className="mt-1 text-sm text-muted-foreground">保存任务方法与交付要求；在 Agent 中选用后，正文随计划请求发送。</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <input ref={fileInput} type="file" accept=".md,text/markdown" aria-label="选择 SKILL.md 文件"
+            className="sr-only" disabled={disabled}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) actions?.import(file);
+            }} />
+          <Button variant="outline" disabled={disabled} onClick={() => fileInput.current?.click()}>
+            <Upload aria-hidden="true" />导入 SKILL.md
+          </Button>
+          <Button disabled={disabled} onClick={() => actions?.create()}><Plus aria-hidden="true" />新建 Skill</Button>
+        </div>
+      </header>
+      {view.pending === "validating" && <p role="status" className="text-sm text-muted-foreground">正在校验文件…</p>}
+      {view.error && <p role="alert" className="text-sm text-destructive">{view.error}</p>}
+      {view.notice && <p role="status" className="text-sm text-muted-foreground">{view.notice}</p>}
+      {view.listError && (
+        <p role="alert" className="text-sm text-destructive">无法读取 Skill 列表。{view.listError}
+          {actions && <Button variant="ghost" size="sm" onClick={actions.retry}>重试</Button>}
+        </p>
+      )}
+      {view.loading && !view.skills.length ? <p role="status">正在读取 Skill…</p> : (
+        <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+          <section className="work-pane space-y-2" aria-label="Skill 列表">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>Skill 库</span><span className="tabular-nums">{view.skills.length} 个</span>
+            </div>
+            <ul className="space-y-2" aria-label="Skill">
+              {view.skills.map((skill) => {
+                const active = skill.id === view.selectedId;
+                return (
+                  <li key={skill.id}>
+                    <button type="button" aria-current={active ? "true" : undefined}
+                      className={`block w-full rounded-xl border p-3 text-left transition-colors ${active ? "border-primary bg-[#F4F1EA]" : "bg-white hover:bg-accent/40"}`}
+                      onClick={() => actions?.select(skill.id)}>
+                      <span className="block font-medium wrap-anywhere">{skill.name}</span>
+                      <span className="mt-1 block text-sm text-muted-foreground wrap-anywhere">{skill.description}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {!view.loading && !view.skills.length && (
+              <p className="py-6 text-center text-sm text-muted-foreground">还没有 Skill，先新建或导入一个 SKILL.md。</p>
+            )}
+          </section>
+          <section className="work-pane space-y-3" aria-label="Skill 详情">
+            {detail ? (
+              <>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <h2 className="pane-title wrap-anywhere">{detail.name}</h2>
+                    <p className="text-sm text-muted-foreground wrap-anywhere">{detail.description}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" disabled={disabled || preview} onClick={() => actions?.sendToAgent(detail.id)}>
+                      <Send aria-hidden="true" />在 Agent 中使用
+                    </Button>
+                    {/* 预览模式零请求：示例 Skill 不会真的去下载。 */}
+                    {preview
+                      ? <Button size="sm" variant="outline" disabled><Download aria-hidden="true" />导出 SKILL.md</Button>
+                      : <a className={buttonVariants({ variant: "outline", size: "sm" })} href={api.exportUrl(detail.id)} download="SKILL.md">
+                        <Download aria-hidden="true" />导出 SKILL.md
+                      </a>}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1 border-y py-1.5">
+                  <Button size="sm" variant="ghost" aria-label={`编辑 Skill：${detail.name}`} disabled={disabled}
+                    onClick={() => actions?.edit(detail)}><Pencil aria-hidden="true" />编辑</Button>
+                  <Button size="sm" variant="ghost" aria-label={`删除 Skill：${detail.name}`} aria-haspopup="dialog" disabled={disabled}
+                    onClick={() => setPendingDelete(detail)}><Trash2 aria-hidden="true" />删除</Button>
+                  <time className="ml-auto text-xs text-muted-foreground" dateTime={detail.updated_at}>
+                    更新于 {new Date(detail.updated_at).toLocaleDateString("zh-CN")}
+                  </time>
+                </div>
+                <SafeMarkdown text={detail.body} />
+                <p className="text-xs text-muted-foreground">正文中的链接和路径按原文呈现；需要的脚本或附件请作为任务资料补充。</p>
+              </>
+            ) : <p className="py-8 text-center text-sm text-muted-foreground">选择一个 Skill 查看正文。</p>}
+          </section>
+        </div>
+      )}
+      {actions && <SkillDialog view={view} actions={actions} />}
+      {pendingDelete && (
+        <Dialog open onOpenChange={(open) => { if (!open) setPendingDelete(undefined); }}>
+          <DialogContent showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>删除 Skill「{pendingDelete.name}」？</DialogTitle>
+              <DialogDescription>删除后无法恢复；已生成的任务仍沿用创建时的 Skill 快照。</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" disabled={Boolean(view.pending)} onClick={() => setPendingDelete(undefined)}>取消</Button>
+              <Button variant="destructive" disabled={Boolean(view.pending)}
+                onClick={() => { actions?.remove(pendingDelete.id); setPendingDelete(undefined); }}>删除</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+const previewView: SkillView = {
+  skills: exampleSkills, loading: false, selectedId: exampleSkills[0]?.id ?? "", detail: exampleSkills[0], warnings: [],
+};
+
+export function SkillsPage({ preview }: { preview: boolean }) {
+  const [, force] = useReducer((count: number) => count + 1, 0);
+  const flow = useMemo(() => preview ? null : createSkillsFlow({
+    listSkills: api.listSkills,
+    getSkill: api.getSkill,
+    createSkill: api.createSkill,
+    updateSkill: api.updateSkill,
+    deleteSkill: api.deleteSkill,
+    previewImport: api.previewImport,
+  }, force), [preview]);
+  useEffect(() => { if (!flow) return; void flow.load(); }, [flow]);
+
+  if (!flow) return <SkillsView view={previewView} preview />;
+  const actions: SkillActions = {
+    select: flow.select,
+    create: flow.openCreate,
+    edit: flow.openEdit,
+    import: (file) => void flow.startImport(file),
+    change: flow.change,
+    save: (overwrite) => void flow.save(overwrite),
+    cancel: flow.closeForm,
+    remove: (id) => void flow.remove(id),
+    retry: () => void flow.load(),
+    sendToAgent: api.bringSkillToTask,
+  };
+  return <SkillsView view={flow.view()} actions={actions} preview={preview} />;
+}
