@@ -9,6 +9,7 @@ import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourceP
 import { extractVariables, renderPrompt } from "@/features/prompts/variables";
 import type { Prompt } from "@/features/prompts/api";
 import type { ModelSettings } from "@/features/settings/SettingsPage";
+import { assistantModel } from "@/features/assistant/reasoning";
 import { exampleDocuments } from "@/features/workspace/examples";
 
 export function HistoryDrawer({ title, children }: { title: string; children: ReactNode }) {
@@ -29,7 +30,7 @@ export function AssistantModel({ settings, value, onChange, disabled, label }: {
 }) {
   if (!settings) return <a className="work-link text-xs" href="#/settings">模型设置</a>;
   return <ChoiceSelect className="h-7 w-44 max-w-full rounded-full border-transparent bg-transparent text-xs shadow-none hover:bg-[#F4F1EA]" aria-label={label} value={value} onValueChange={onChange} disabled={disabled}
-    items={[{ value: "default", label: "助手默认 · 按设置分配" },
+    items={[{ value: "default", label: assistantModel(settings)?.model_id || "助手默认 · 按设置分配" },
       ...(settings.models ?? []).map(({ id, model_id }) => ({ value: id, label: model_id }))]} />;
 }
 
@@ -92,7 +93,7 @@ export function SourcePickerModal({ sources = [], preview, disabled, onConfirm, 
   const toggle = onOpenChange ?? setInternal;
   const confirm = (selection: ConfirmedSource[]) => { onConfirm(selection); toggle(false); };
   return <Dialog open={visible} onOpenChange={toggle}>
-    <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}>
+    <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} data-mounted={sources.length > 0 || undefined} />}>
       <Paperclip />选择本轮资料 · {sources.length}/4
     </DialogTrigger>
     <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">

@@ -9,12 +9,16 @@ export const reasoningLabels: Record<ReasoningEffort, string> = {
   default: "模型默认", off: "关闭思考", low: "轻度", high: "增强", max: "深度",
 };
 
-export function reasoningOptions(settings?: ModelSettings, profile = "default"): ReasoningEffort[] {
+export function assistantModel(settings?: ModelSettings, profile = "default") {
   const routing = settings?.routing;
   const id = profile !== "default" ? profile
     : routing?.assistant_profile && routing.assistant_profile !== "global" ? routing.assistant_profile
     : routing?.global_profile ?? "default";
-  const model = id === "default" ? settings?.model : settings?.models.find((item) => item.id === id);
+  return id === "default" ? settings?.model : settings?.models.find((item) => item.id === id);
+}
+
+export function reasoningOptions(settings?: ModelSettings, profile = "default"): ReasoningEffort[] {
+  const model = assistantModel(settings, profile);
   if (!model) return ["default"];
   let host: string;
   try { host = new URL(model.base_url).hostname; } catch { return ["default"]; }
@@ -34,17 +38,13 @@ export function ReasoningSelect({ settings, profile, value, onChange, disabled }
   const options = reasoningOptions(settings, profile);
   const selected = options.includes(value) ? value : "default";
   const index = options.indexOf(selected);
-  const routing = settings?.routing;
-  const id = profile !== "default" ? profile
-    : routing?.assistant_profile && routing.assistant_profile !== "global" ? routing.assistant_profile
-    : routing?.global_profile ?? "default";
-  const modelName = (id === "default" ? settings?.model : settings?.models.find((model) => model.id === id))?.model_id;
+  const modelName = assistantModel(settings, profile)?.model_id;
 
   return <Popover.Root>
     <Popover.Trigger render={<Button type="button" variant="ghost" size="sm"
       className="h-7 rounded-full bg-[#F4F1EA] px-3 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-primary"
-      disabled={disabled} aria-label="思考程度" />}>
-      <Zap className="size-3.5" />{selected === "default" ? "选择思考程度" : reasoningLabels[selected]}
+      disabled={disabled} data-active={selected !== "default" || undefined} aria-label="思考程度" />}>
+      <Zap className="size-3.5" />{selected === "default" ? "思考：默认" : selected === "max" ? "深度思考" : selected === "off" ? "思考：关闭" : `思考：${reasoningLabels[selected]}`}
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner side="top" align="end" sideOffset={10} className="z-50 outline-none">

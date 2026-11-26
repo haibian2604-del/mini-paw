@@ -371,3 +371,43 @@
 @media (max-width: 420px) {
   .assistant-surface .chat-starters { grid-template-columns: 1fr; }
 }
+
+.chat-stage > .assistant-header { gap: 8px; }
+.chat-stage > .assistant-header .assistant-heading { align-items: center; }
+.chat-stage > .assistant-header :is(.assistant-tabs a, button[data-slot="button"]) { height: 32px; }
+.chat-stage .chat-composer { padding: 10px 12px; }
+.chat-stage #chat-question { min-height: 48px; padding: 10px 2px; line-height: 1.6; }
+.chat-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.chat-toolbar-sources, .chat-toolbar-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.chat-toolbar-send { margin-left: auto; justify-content: flex-end; }
+.chat-toolbar button {
+  height: 32px;
+  border: 1px solid #E8E4DC;
+  border-radius: 8px;
+  padding-inline: 10px;
+  background: #FAF9F6;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  box-shadow: none;
+}
+.chat-toolbar button:hover:not(:disabled) {
+  background: #F4F1EA;
+  color: #9A4626;
+}
+.chat-toolbar button[aria-label="聊天模型"] { width: 9rem; max-width: 100%; }
+.chat-toolbar :is(button[data-active="true"], button[data-mounted="true"]) {
+  border-color: #CBA48F;
+  background: #F4F1EA;
+  color: #9A4626;
+}
+.chat-toolbar .chat-send-button { background: #9A4626; color: white; border-color: #9A4626; }
+.chat-toolbar .chat-send-button:hover:not(:disabled) { background: #853B20; color: white; }
+.chat-character-count { font-variant-numeric: tabular-nums; white-space: nowrap; padding-inline: 2px; }
+@media (max-width: 640px) {
+  .chat-toolbar-sources { width: 100%; }
+  .chat-toolbar-send { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; }
+  .chat-toolbar button[aria-label="聊天模型"] { width: 100%; }
+  .chat-character-count { justify-self: start; }
+  .chat-send-button { justify-self: end; }
+  .chat-stage > .assistant-header .assistant-heading { flex-basis: 100%; }
+}

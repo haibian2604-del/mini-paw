@@ -335,7 +335,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
             </p>
             <ChatMessageList turns={exampleTurns} preview />
           </section>
-          <section className="chat-composer space-y-1" aria-label="发送消息">
+          <section className="chat-composer space-y-2" aria-label="发送消息">
             <Textarea aria-label="问题" rows={1} disabled placeholder="预览页面中不可发送" />
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
               <SourcePickerModal preview onConfirm={() => {}} />
@@ -404,7 +404,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
           )}
           <div ref={messageEnd} />
         </section>
-        <section className="chat-composer space-y-1" aria-label="发送消息">
+        <section className="chat-composer space-y-2" aria-label="发送消息">
           {!!view.sources.length && <SourceChips sources={view.sources} disabled={view.running} onChange={(next) => chat.session.setSources(next)} />}
           <form id="chat-send-form" onSubmit={(event) => {
             event.preventDefault();
@@ -428,18 +428,18 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
               />
             </label>
           </form>
-          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-            <div className="flex flex-wrap gap-2">
+          <div className="chat-toolbar">
+            <div className="chat-toolbar-sources">
               <SourcePickerModal sources={view.sources} disabled={view.running} onConfirm={confirmSources}
                 open={sourceOpen} onOpenChange={setSourceOpen} />
               <PromptPicker disabled={view.running} onUse={(text) => chat.session.setDraft(text)} />
             </div>
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <div className="chat-toolbar-send">
               <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
                 disabled={view.running} label="聊天模型" />
               <ReasoningSelect settings={modelSettings} profile={modelProfileId} value={effort} onChange={setEffort} disabled={view.running} />
-              <span className="text-xs text-muted-foreground">{Array.from(view.running ? "" : view.draft).length} / 4,000</span>
-              <Button type="submit" form="chat-send-form" size="sm" disabled={view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button>
+              <span className="chat-character-count text-xs text-muted-foreground">{Array.from(view.running ? "" : view.draft).length} / 4,000</span>
+              <Button type="submit" form="chat-send-form" className="chat-send-button" size="sm" disabled={view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button>
             </div>
           </div>
           {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
