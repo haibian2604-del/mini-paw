@@ -1,7 +1,10 @@
 """本地已读、仓库偏好与匿名追踪兼容：线程版本、12 个上限、去重视图与解绑清理。"""
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
 from test_github_sync import (BASE, NOW, ORIGIN, issue_item, link, notification, ok, repo_item,
-                              rows, settings, sync, ws)
+                              rows, settings, sync, track, ws)
 
 URL1 = "https://api.github.com/repos/octocat/hello/issues/1"
 URL2 = "https://api.github.com/repos/octocat/hello/issues/2"
@@ -66,6 +69,11 @@ def test_notification_filters_use_local_state(ws):
                                                                                     ("2", False, True)]
     assert [item["id"] for item in ws.client.get(f"{BASE}/notifications?local_read=read").json()["items"]] == ["1"]
     assert [item["id"] for item in ws.client.get(f"{BASE}/notifications?local_read=unread").json()["items"]] == ["2"]
+    ws.upstream.on("/repos/octocat/hello/notifications",
+                   ok([notification(1, "Issue", URL1), notification(2, "Issue", URL2)]))
+    ws.sync("notifications", {"repo": "octocat/hello"})
+    # 仓库过滤与 _repo_allowed 一样大小写不敏感：参数先归一到授权列表的拼写再查缓存
+    assert [item["id"] for item in ws.client.get(f"{BASE}/notifications?repo=OCTOCAT/HELLO").json()["items"]] == ["1", "2"]
 
 
 def test_summary_reflects_local_read_and_open_state(ws):
@@ -84,6 +92,17 @@ def test_summary_reflects_local_read_and_open_state(ws):
     assert ws.client.get(f"{BASE}/summary").json()["local_unread_count"] == 1
 
 
+def test_summary_dedupes_threads_cached_in_multiple_pages(ws):
+    ws.upstream.on("/user/repos", ok([repo_item(1, "octocat/hello")]))
+    ws.upstream.on("/notifications", ok([notification(1, "Issue", URL1), notification(2, "Issue", URL2)]))
+    ws.sync("repos")
+    ws.upstream.on("/repos/octocat/hello/notifications",
+                   ok([notification(1, "Issue", URL1), notification(2, "Issue", URL2)]))
+    ws.sync("notifications")
+    ws.sync("notifications", {"repo": "octocat/hello"})  # 同一线程出现在两个缓存页
+    assert ws.client.get(f"{BASE}/summary").json()["local_unread_count"] == 2  # 按通知线程去重
+
+
 def test_preference_validation_and_partial_update(ws):
     ws.upstream.on("/user/repos", ok([repo_item(1, "octocat/hello")]))
     ws.sync("repos")
@@ -92,6 +111,7 @@ def test_preference_validation_and_partial_update(ws):
     assert ws.client.put(path, json={"tags": ["x" * 41]}).status_code == 422
     assert ws.client.put(path, json={"note": "n" * 2001}).status_code == 422
     assert ws.client.put(f"{BASE}/repos/99/preferences", json={"note": "x"}).status_code == 404
+    assert rows(ws.db, "SELECT count(*) FROM github_repo_preferences") == [(0,)]
 
     body = ws.client.put(path, json={"tracked": True, "tags": [" a ", "b", "a", ""]}).json()
     assert body == {"repo_id": 1, "full_name": "octocat/hello", "is_private": False,
@@ -117,6 +137,24 @@ def test_tracked_cap_counts_both_lists_and_frees_slots(ws):
     assert ws.client.put(f"{BASE}/repos/5/preferences", json={"tracked": True}).status_code == 200
     assert ws.client.put(f"{tracking}/anon/a8", headers=ORIGIN_HEADER).status_code == 409
     assert rows(ws.db, "SELECT count(*) FROM github_tracking") == [(6,)]  # 账号侧标记不写匿名列表
+
+
+def test_concurrent_tracked_puts_respect_the_cap(ws):
+    """两个线程同时把不同仓库标记 tracked：配额检查与写入必须原子，总数不能越过 12。"""
+    ws.upstream.on("/user/repos", ok([repo_item(12, "octocat/race"), repo_item(13, "octocat/tie")]))
+    ws.sync("repos")
+    for i in range(1, 12):  # 先占 11 个名额
+        track(ws, i, f"octocat/r{i}")
+    barrier = threading.Barrier(2)
+
+    def put(repo_id):
+        barrier.wait()
+        return ws.client.put(f"{BASE}/repos/{repo_id}/preferences", json={"tracked": True})
+
+    with ThreadPoolExecutor(2) as pool:
+        codes = sorted(r.status_code for r in pool.map(put, (12, 13)))
+    assert codes == [200, 409]
+    assert rows(ws.db, "SELECT count(*) FROM github_repo_preferences WHERE tracked=1") == [(12,)]
 
 
 def test_repos_view_merges_anonymous_tracking_and_dedups(ws):

@@ -166,6 +166,10 @@ def _validated(db_path, row, resource: str, supplied: dict[str, str]) -> dict:
         choices = allowed[key]
         if choices is not None and value not in choices:
             raise HTTPException(422, "请求参数不合法")
+    if supplied.get("repo"):
+        names = {item["full_name"].lower(): item["full_name"] for page in repository.pages(db_path, row["id"], "repos")
+                 for item in page["items"]}
+        supplied["repo"] = names.get(supplied["repo"].lower(), supplied["repo"])  # 缓存键用授权列表的大小写
     if supplied.get("repo") and not _repo_allowed(db_path, row, supplied["repo"]):
         raise HTTPException(422, "仓库不在已授权范围内")
     return sync.normalise(resource, supplied)
@@ -278,7 +282,7 @@ def list_notifications(request: Request):
     want, repo = request.query_params.get("local_read", "all"), request.query_params.get("repo")
     items = []
     for item in body["items"]:
-        if repo is not None and item.get("repo") != repo:
+        if repo is not None and item.get("repo", "").lower() != repo.lower():
             continue
         item = {**item, "local_read": repository.is_locally_read(reads, item)}
         if (want == "unread" and item["local_read"]) or (want == "read" and not item["local_read"]):
@@ -346,12 +350,12 @@ def save_preferences(repo_id: int, data: PreferencesInput, request: Request):
     if data.note is not None and len(data.note) > 2000:
         return _error(422, "invalid_request", "备注不超过 2000 字符。")
     tracked = data.tracked if data.tracked is not None else bool(current and current["tracked"])
-    if tracked and not (current and current["tracked"]):
-        total = len(repository.tracked_repos(db_path, row["id"])) + len(tracking.subscriptions(request))
-        if total >= 12:
-            return _error(409, "github_tracking_limit", "重点仓库最多 12 个，请先取消一个。")
-    return repository.put_preference(db_path, row["id"], repo_id, cached["full_name"], bool(cached["private"]),
-                                     tracked=tracked, tags=tags, note=data.note)
+    result = repository.put_preference(db_path, row["id"], repo_id, cached["full_name"], bool(cached["private"]),
+                                       tracked=tracked, tags=tags, note=data.note,
+                                       anonymous_count=len(tracking.subscriptions(request)))
+    if result is None:
+        return _error(409, "github_tracking_limit", "重点仓库最多 12 个，请先取消一个。")
+    return result
 
 
 @router.get("/summary")
@@ -370,7 +374,8 @@ def summary(request: Request):
              if dict(parse_qsl(page["query_key"])).get("filter") == "review_requested"]
     pages = [*repository.pages(db_path, row["id"], "notifications"), *issues, *pulls]
     checked_at = max((page["checked_at"] for page in pages if page["checked_at"]), default=None)
-    return {"local_unread_count": sum(not repository.is_locally_read(reads, item) for item in threads),
+    return {"local_unread_count": len({item["id"] for item in threads
+                                       if not repository.is_locally_read(reads, item)}),
             "assigned_issue_count": len({item["id"] for page in issues for item in page["items"]
                                          if item.get("state") == "open"}),
             "review_requested_count": len({item["id"] for page in pulls for item in page["items"]

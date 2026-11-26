@@ -7,6 +7,7 @@ import json
 from contextlib import closing
 
 from server.storage.db import connect
+from server.trending.tracking import TRACKING_CAP
 
 COLUMNS = ("items_json", "etag", "last_modified", "checked_at", "attempted_at", "next_page",
            "partial", "error_code", "next_allowed_at")
@@ -117,14 +118,25 @@ def preference(db_path, connection_id: str, repo_id: int) -> dict | None:
 
 def put_preference(db_path, connection_id: str, repo_id: int, full_name: str, is_private: bool,
                    *, tracked: bool | None = None, tags: list[str] | None = None,
-                   note: str | None = None) -> dict:
-    """整行 upsert；未给出的字段沿用已有行。返回 RepoPreferences 视图。"""
-    current = preference(db_path, connection_id, repo_id) or {}
-    values = {"tracked": int(tracked if tracked is not None else current.get("tracked", 0)),
-              "tags_json": json.dumps(tags if tags is not None else json.loads(current.get("tags_json", "[]")),
-                                      ensure_ascii=False),
-              "note": note if note is not None else current.get("note", "")}
+                   note: str | None = None, anonymous_count: int = 0) -> dict | None:
+    """整行 upsert；未给出的字段沿用已有行。返回 RepoPreferences 视图，超 12 上限返回 None。
+
+    配额检查（账号 tracked=1 + 匿名追踪）与写入在同一个 BEGIN IMMEDIATE 事务里，并发 PUT 不会双双放行。
+    """
     with closing(connect(db_path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT * FROM github_repo_preferences WHERE connection_id=? AND repo_id=?",
+                         (connection_id, repo_id)).fetchone()
+        current = dict(row) if row else {}
+        values = {"tracked": int(tracked if tracked is not None else current.get("tracked", 0)),
+                  "tags_json": json.dumps(tags if tags is not None else json.loads(current.get("tags_json", "[]")),
+                                          ensure_ascii=False),
+                  "note": note if note is not None else current.get("note", "")}
+        if values["tracked"] and not current.get("tracked"):
+            total = db.execute("SELECT count(*) FROM github_repo_preferences "
+                               "WHERE connection_id=? AND tracked=1", (connection_id,)).fetchone()[0]
+            if total + anonymous_count >= TRACKING_CAP:
+                return None
         db.execute(
             "INSERT INTO github_repo_preferences "
             "(connection_id,repo_id,full_name,is_private,tracked,tags_json,note) VALUES(?,?,?,?,?,?,?) "
