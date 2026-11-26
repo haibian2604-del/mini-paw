@@ -2,12 +2,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ValidationError, field_validator
 
 from server.skills import repository as repo
+from server.skills.markdown import SkillMarkdownError, parse_skill_markdown, render_skill_markdown
 from server.skills.repository import SkillExists
 
 router = APIRouter(prefix="/api/skills")
+MAX_FILE_BYTES = 64 * 1024
 
 
 class SkillInput(BaseModel):
@@ -41,6 +43,10 @@ class SkillInput(BaseModel):
         return body
 
 
+class ImportInput(BaseModel):
+    content: str
+
+
 def _skill_id(id: str) -> str:
     try:
         UUID(id)
@@ -51,6 +57,14 @@ def _skill_id(id: str) -> str:
 
 def _conflict() -> JSONResponse:
     return JSONResponse({"error": {"code": "skill_exists", "message": "Skill 名称已存在。"}}, status_code=409)
+
+
+def _load_skill(request: Request, id: str) -> dict:
+    _skill_id(id)
+    skill = repo.get_skill(request.app.state.db_path, id)
+    if skill is None:
+        raise HTTPException(404, "找不到该 Skill")
+    return skill
 
 
 @router.get("")
@@ -87,11 +101,35 @@ def delete_skill(id: str, request: Request):
     return Response(status_code=204)
 
 
+@router.post("/import/preview")
+def preview_import(payload: ImportInput, request: Request):
+    # 只解析和查询，不写入。先按 UTF-8 字节数限大小，再解析。
+    try:
+        size = len(payload.content.encode("utf-8"))
+    except UnicodeEncodeError:
+        raise HTTPException(422, "文件不是有效的 UTF-8 文本。") from None
+    if size > MAX_FILE_BYTES:
+        return JSONResponse({"error": {"code": "skill_file_too_large", "message": "文件超过 64 KiB 上限。"}}, status_code=413)
+    try:
+        name, description, body, warnings = parse_skill_markdown(payload.content)
+        skill = SkillInput(name=name, description=description, body=body)
+    except SkillMarkdownError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except ValidationError:
+        raise HTTPException(422, "文件内容不符合 Skill 要求：名称 1–60 字，用途说明 1–500 字，正文 1–12000 字且非空白。") from None
+    conflict = next(({"id": item["id"], "name": item["name"]} for item in repo.list_skills(request.app.state.db_path)
+                     if item["name"] == skill.name), None)
+    return JSONResponse({"skill": skill.model_dump(), "warnings": warnings, "conflict": conflict})
+
+
+@router.get("/{id}/export")
+def export_skill(id: str, request: Request):
+    skill = _load_skill(request, id)
+    return Response(render_skill_markdown(skill), media_type="text/markdown",
+                    headers={"Content-Disposition": 'attachment; filename="SKILL.md"'})
+
+
 # 静态路径 /import/preview、/{id}/export 必须先于这里的 GET /{id} 注册，否则会被当成 Skill ID。
 @router.get("/{id}")
 def detail(id: str, request: Request):
-    _skill_id(id)
-    skill = repo.get_skill(request.app.state.db_path, id)
-    if skill is None:
-        raise HTTPException(404, "找不到该 Skill")
-    return JSONResponse(skill)
+    return JSONResponse(_load_skill(request, id))

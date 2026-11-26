@@ -23,6 +23,7 @@ SEEDS = {
     SEED_SKILL_IDS["architecture"]: "GitHub 仓库架构深度调研",
     SEED_SKILL_IDS["resume"]: "岗位 JD 与简历定制优化",
 }
+FILE = "---\nname: 简历\ndescription: 用途\n---\n正文"
 
 
 def prepare(tmp_path):
@@ -50,8 +51,12 @@ def test_seeded_workflows_use_fixed_ids_and_detail_route_is_registered_last(tmp_
         assert all(item["description"] and 10 <= len(item["body"].splitlines()) <= 25 for item in items)
         skill = client.post(BASE, json=SKILL).json()
         assert client.get(f"{BASE}/{skill['id']}").json() == skill
-    # GET /{id} 必须是 Skills 路由中最后注册的一个：之后加入的 /import/preview、/{id}/export 等静态路径才不会被当成 ID。
-    assert [(sorted(route.methods), route.path) for route in skills_router.routes][-1] == (["GET"], f"{BASE}/{{id}}")
+    # GET /{id} 必须是 Skills 路由中最后注册的一个：/import/preview、/{id}/export 等静态路径都要排在它前面才不会被当成 ID。
+    paths = [(sorted(route.methods), route.path) for route in skills_router.routes]
+    detail = (["GET"], f"{BASE}/{{id}}")
+    assert paths[-1] == detail
+    assert paths.index((["POST"], f"{BASE}/import/preview")) < paths.index(detail)
+    assert paths.index((["GET"], f"{BASE}/{{id}}/export")) < paths.index(detail)
 
 
 def test_create_returns_full_skill_and_survives_restart(tmp_path):
@@ -83,7 +88,7 @@ def test_update_and_delete(tmp_path):
         edited = client.put(path, json=SKILL | {"name": " 简历诊断 ", "body": "新正文"})
         assert edited.status_code == 200
         assert edited.json() | {"updated_at": skill["updated_at"]} == skill | {"name": "简历诊断", "body": "新正文"}
-        assert edited.json()["updated_at"] >= skill["updated_at"]
+        assert edited.json()["updated_at"] > skill["updated_at"]
         deleted = client.delete(path)
         assert deleted.status_code == 204 and deleted.content == b""
         assert stored(db) == []
@@ -106,6 +111,15 @@ def test_duplicate_name_is_409_and_leaves_skill_untouched(tmp_path):
         assert response.status_code == 409 and response.json() == CONFLICT
         assert response.headers["cache-control"] == "no-store"
         assert [row[1:3] for row in stored(db)] == [("简历与 JD 对照", SKILL["description"]), ("简历诊断", SKILL["description"])]
+
+
+def test_updating_missing_id_is_404_even_when_the_name_is_taken(tmp_path):
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        client.post(BASE, json=SKILL)
+        response = client.put(f"{BASE}/{uuid.uuid4()}", json=SKILL)
+        assert response.status_code == 404 and response.json()["error"]["code"] == "http_404"
+        assert len(stored(db)) == 1
 
 
 def test_concurrent_duplicate_names_leave_exactly_one_winner(tmp_path):
@@ -148,6 +162,8 @@ def test_length_limits_apply_after_stripping(tmp_path):
             "name": "  " + "字" * 60 + "  ", "description": "  " + "字" * 500 + "  ", "body": "字" * 12000})
         assert created.status_code == 201
         assert (created.json()["name"], created.json()["description"], created.json()["body"]) == ("字" * 60, "字" * 500, "字" * 12000)
+        crlf = client.post(BASE, json=SKILL | {"name": "CRLF", "body": "字" * 11999 + "\r\n"})  # 长度在 CRLF→LF 之后计算
+        assert crlf.status_code == 201 and crlf.json()["body"] == "字" * 11999 + "\n"
 
 
 def test_unknown_and_malformed_ids(tmp_path):
@@ -169,6 +185,10 @@ def test_unknown_and_malformed_ids(tmp_path):
     pytest.param("POST", "", SKILL | {"name": "简历诊断"}, 201, id="201 create"),
     pytest.param("PUT", "/{id}", SKILL | {"body": "新正文"}, 200, id="200 update"),
     pytest.param("DELETE", "/{id}", None, 204, id="204 delete"),
+    pytest.param("POST", "/import/preview", {"content": FILE}, 200, id="200 import preview"),
+    pytest.param("GET", "/{id}/export", None, 200, id="200 export"),
+    pytest.param("POST", "/import/preview", {"content": "x" * 65537}, 413, id="413 oversized file"),
+    pytest.param("POST", "/import/preview", {"content": "没有头部"}, 422, id="422 invalid file"),
     pytest.param("GET", "/{missing}", None, 404, id="404 unknown"),
     pytest.param("PUT", "/{missing}", SKILL, 404, id="404 unknown update"),
     pytest.param("DELETE", "/{missing}", None, 404, id="404 unknown delete"),
