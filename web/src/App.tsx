@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, Monitor, PanelLeftClose, PanelLeftOpen, RefreshCw } from "lucide-react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
@@ -47,6 +47,17 @@ export default function App() {
     return () => window.removeEventListener("mini-paw:collections-changed", refresh);
   }, [collections.refresh]);
   const assistant = assistantBase(path);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem("mini-paw:sidebar-collapsed") === "true"; }
+    catch { return false; }
+  });
+
+  function toggleSidebar() {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    try { localStorage.setItem("mini-paw:sidebar-collapsed", String(next)); }
+    catch { /* Storage may be unavailable. */ }
+  }
   const [showCareerNav, setShowCareerNav] = useState(() => {
     try {
       return localStorage.getItem(CAREER_NAV_KEY) !== "false";
@@ -92,10 +103,20 @@ export default function App() {
     ((path.startsWith("/briefs/") ? "简报详情" : assistant ? getPage("/chat")?.name : current?.name) ?? "找不到页面");
 
   return (
-    <div className="work-shell">
+    <div className={`work-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
       <aside className="work-sidebar">
-        <a href="#/" className="work-brand"><img src="/logo.svg" width="34" height="34" alt="" />mini-paw</a>
-        <nav aria-label="工作台导航">
+        <div className="work-sidebar-header">
+          <a href="#/" className="work-brand" aria-label="mini-paw 工作台" title={sidebarCollapsed ? "mini-paw 工作台" : undefined}>
+            <img src="/logo.svg" width="34" height="34" alt="" /><span className="work-sidebar-text">mini-paw</span>
+          </a>
+          <Button variant="ghost" size="icon-sm" className="shrink-0" onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? "展开菜单栏" : "收起菜单栏"}
+            title={sidebarCollapsed ? "展开菜单栏" : "收起菜单栏"}
+            aria-expanded={!sidebarCollapsed} aria-controls="workspace-navigation">
+            {sidebarCollapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
+          </Button>
+        </div>
+        <nav id="workspace-navigation" aria-label="工作台导航">
           {navigation.map(({ name, pages }) => {
             // /task 由页签进入，侧栏只显示 /chat（AI 助手）
             const links = pages.filter(({ path }) => path !== "/task" && (showActivityNav || path !== "/connections/activity") && (showCareerNav || (path !== "/jobs" && path !== "/jobs/resumes")));
@@ -105,10 +126,10 @@ export default function App() {
                 <div className="work-label">{name}</div>
                 {links.map((page) => (
                   <a className="work-nav-link"
-                    key={page.path} href={`#${page.path}`}
+                    key={page.path} href={`#${page.path}`} aria-label={page.name} title={sidebarCollapsed ? page.name : undefined}
                     aria-current={(isAssistantPath(path) && isAssistantPath(page.path)) || current?.path === page.path ? "page" : undefined}>
                     <page.icon className="size-4 shrink-0" aria-hidden="true" />
-                    <span>{page.name}</span>
+                    <span className="work-sidebar-text">{page.name}</span>
                     {page.path === "/assets/collections" && !!collections.data?.items.length && <span className="work-tag ml-auto" aria-label={`已收藏 ${collections.data.items.length} 条`}>{collections.data.items.length}</span>}
                   </a>
                 ))}
@@ -116,7 +137,7 @@ export default function App() {
             );
           })}
         </nav>
-        <p className="work-local">本地工作区</p>
+        <p className="work-local" title="本地工作区" aria-label="本地工作区"><Monitor className="work-local-icon size-4" aria-hidden="true" /><span className="work-sidebar-text">本地工作区</span></p>
       </aside>
       <div className={path === "/" ? "work-surface dashboard-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         {!assistant && <header className="work-bar">
