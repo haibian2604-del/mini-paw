@@ -7,6 +7,7 @@
 import json
 import logging
 import sqlite3
+import threading
 from contextlib import closing
 from typing import Callable
 from uuid import uuid4
@@ -116,7 +117,16 @@ async def save(db_path, keychain, token: str, transport: httpx.AsyncBaseTranspor
     return await run_in_threadpool(_persist, db_path, keychain, token, user, capabilities)
 
 
+# ponytail: 全局锁串行化保存；单用户单账号，够用
+_PERSIST_LOCK = threading.Lock()
+
+
 def _persist(db_path, keychain, token: str, user: dict, capabilities: dict) -> dict:
+    with _PERSIST_LOCK:
+        return _persist_locked(db_path, keychain, token, user, capabilities)
+
+
+def _persist_locked(db_path, keychain, token: str, user: dict, capabilities: dict) -> dict:
     connection_id, ref = str(uuid4()), str(uuid4())
     previous = get(db_path)
     with closing(connect(db_path)) as db, db:

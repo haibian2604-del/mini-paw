@@ -505,3 +505,23 @@ def test_upgrade_from_v18_keeps_bookmarks_and_anonymous_tracking(tmp_path):
         assert [tuple(row) for row in connection.execute("SELECT * FROM github_tracking")] == [("owner/name", "2026-11-20")]
         assert connection.execute("SELECT * FROM github_connection").fetchall() == []
         assert connection.execute("SELECT * FROM github_credential_refs").fetchall() == []
+
+
+def test_concurrent_saves_leave_no_orphaned_credential_refs(serve):
+    """两次保存在线程池里交错时，落败方的钥匙串项也必须被清理，不能留下指向已删连接的 active 引用。"""
+    import asyncio
+    from server.github.connection import _persist
+
+    client, app, fake, upstream = serve
+    db_path = app.state.db_path
+    user = {"id": 1, "login": "octocat", "avatar_url": "https://github.com/octocat.png"}
+    caps = {"notifications": True, "private_repos": True}
+    async def run():
+        await asyncio.gather(*[
+            asyncio.to_thread(_persist, db_path, fake, TOKEN, user, caps) for _ in range(2)])
+    asyncio.run(run())
+
+    with closing(connect(db_path)) as db:
+        rows = db.execute("SELECT r.state, c.id IS NOT NULL FROM github_credential_refs r "
+                          "LEFT JOIN github_connection c ON c.id = r.connection_id").fetchall()
+    assert [tuple(r) for r in rows] == [("active", True)] and len(fake.items) == 1
