@@ -2,7 +2,7 @@ import { ReasoningSelect, reasoningOptions, reasoningLabels, type ReasoningEffor
 import { Input } from "@/components/ui/input";
 import { Download, Play, Plus, Square } from "lucide-react";
 import Markdown from "react-markdown";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -181,11 +181,12 @@ const headings: Record<TaskView["phase"], string> = {
   idle: "新建任务", planning: "正在生成计划", ready: "审阅步骤", running: "正在执行", done: "任务结果",
 };
 
-export function TaskStage({ view, preview, actions, roleActions }: {
+export function TaskStage({ view, preview, actions, roleActions, reasoningControl }: {
   view: TaskView;
   preview: boolean;
   actions?: StageActions;
   roleActions?: RoleActions;
+  reasoningControl?: ReactNode;
 }) {
   const { task, phase } = view;
   const disabled = !actions;
@@ -259,6 +260,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
           </form>
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <p className="min-w-0 flex-1 text-xs text-muted-foreground">本次将发送：任务目标、角色指令及该角色已绑定的 Skills；资料片段在确认执行后才发送。</p>
+            {reasoningControl}
             <Button type="submit" form="task-plan-form" size="sm" disabled={disabled || !actions?.goal.trim()}>
               <Play aria-hidden="true" />生成计划
             </Button>
@@ -624,8 +626,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
           <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
             disabled={displayed.busy} label="规划模型" />
         )}
-        {displayed.task ? <span className="work-tag">思考 · {reasoningLabels[displayed.task.reasoning_effort ?? "default"]}</span>
-          : <ReasoningSelect settings={modelSettings} profile={modelProfileId} value={effort} onChange={setEffort} disabled={displayed.busy} />}
+        {displayed.task && <span className="work-tag">思考 · {reasoningLabels[displayed.task.reasoning_effort ?? "default"]}</span>}
         {!displayed.task && <ChoiceSelect className="w-48 max-w-full" aria-label="顶部角色预设" value={displayed.roleId || NO_ROLE}
           disabled={!actions || displayed.busy}
           items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...displayed.roles.map(({ id, name }) => ({ value: id, label: name }))]}
@@ -638,7 +639,9 @@ export function TaskPage({ preview }: { preview: boolean }) {
         <HistoryDrawer title="历史任务">{history}</HistoryDrawer>
       </AssistantHeader>
       <div className="mx-auto w-full max-w-4xl space-y-4 px-3 py-5 sm:px-6">
-        <TaskStage view={displayed} preview={preview} actions={actions} roleActions={roleActions} />
+        <TaskStage view={displayed} preview={preview} actions={actions} roleActions={roleActions} reasoningControl={
+          <ReasoningSelect settings={modelSettings} profile={modelProfileId} value={effort} onChange={setEffort} disabled={displayed.busy || preview} />
+        } />
         {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
       </div>
       {confirm && (
