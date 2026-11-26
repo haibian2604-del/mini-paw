@@ -26,7 +26,7 @@ def test_health_without_model_config(settings):
             assert client.get("/api/health").json() == {"status": "ok"}
             assert client.get("/api/missing").status_code == 404
             with closing(db.connect(app.state.db_path)) as connection:
-                assert connection.execute("PRAGMA user_version").fetchone()[0] == 18
+                assert connection.execute("PRAGMA user_version").fetchone()[0] == 19
                 assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
                 assert connection.execute("SELECT * FROM brief_runs").fetchall() == []
 

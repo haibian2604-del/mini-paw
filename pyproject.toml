@@ -5,6 +5,7 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi",
     "httpx",
+    "keyring>=25.7.0",
     "openai>=3.57.0",
     "pydantic",
     "pypdf>=7.1.1",

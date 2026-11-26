@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -29,6 +30,9 @@ from server.settings import load_model_routing, load_chat_models, load_settings,
 from server.skills.routes import router as skills_router
 from server.documents.files import SourceError
 from server.documents.routes import router as sources_router
+from server.github.connection import startup_cleanup as github_startup_cleanup
+from server.github.credentials import KeychainError, macos_keyring
+from server.github.routes import router as github_router
 from server.prompts.routes import router as prompts_router
 from server.storage.db import migrate
 from server.tasks.repository import interrupt_running as interrupt_task_running
@@ -41,6 +45,7 @@ WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 HOSTS = {"127.0.0.1:8000", "localhost:8000", "127.0.0.1:5173", "localhost:5173"}
 DEV_ORIGINS = {"http://127.0.0.1:5173", "http://localhost:5173"}
 BODY_LIMIT = 128 * 1024
+logger = logging.getLogger(__name__)
 
 
 def error(status: int, code: str, message: str) -> JSONResponse:
@@ -102,7 +107,7 @@ class LocalRequests:
         await self.app(scope, replay, send)
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, keychain=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.settings = load_settings(settings.prepare_directories())
@@ -117,6 +122,12 @@ def create_app(settings: Settings) -> FastAPI:
         app.state.model_stream = stream_model
         app.state.daily_client = DailyClient()
         app.state.trending_client = TrendingClient()
+        app.state.keychain = keychain
+        app.state.github_transport = None
+        try:  # 启动时重试清理未激活的专用钥匙串项；失败只记警告，不阻塞启动
+            github_startup_cleanup(app.state.db_path, lambda: app.state.keychain or macos_keyring())
+        except KeychainError:
+            logger.warning("GitHub 凭据残留清理失败，稍后可重试")
         yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -143,7 +154,7 @@ def create_app(settings: Settings) -> FastAPI:
     async def private_settings(request: Request, call_next):
         response = await call_next(request)
         # no-store 只由本中间件提供（路由不再各自设置）：正文校验的 422、404 等响应出自全局处理器，路由上设置的响应头到不了它们。
-        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills")):
+        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/github")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -164,6 +175,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(resumes_router)
     app.include_router(applications_router)
     app.include_router(skills_router)
+    app.include_router(github_router)
 
     @app.get("/api/health")
     async def health():
