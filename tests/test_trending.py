@@ -335,6 +335,16 @@ def test_tracking_is_idempotent_and_activity_combines_public_events(serve, monke
     assert client.get(f"{path}/activity").json()["items"] == []
 
 
+def test_anonymous_cap_still_twelve_without_a_connected_account(serve):
+    client = serve(lambda _: httpx.Response(200, json=[]))
+    origin = {"Origin": "http://127.0.0.1:8000"}
+    path = "/api/github-tracking"
+    for i in range(12):
+        assert client.put(f"{path}/o/r{i}", headers=origin).status_code == 200
+    assert client.put(f"{path}/o/extra", headers=origin).status_code == 409
+    assert client.get(path).json()["items"]
+
+
 def test_manual_refresh_bypasses_fresh_cache(serve):
     calls = []
     def handler(request):

@@ -47,3 +47,10 @@ CREATE TABLE github_repo_preferences (
     PRIMARY KEY (connection_id, repo_id)
 );
 CREATE INDEX github_repo_preferences_tracked ON github_repo_preferences(connection_id, tracked);
+CREATE TABLE github_local_read (
+    connection_id TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    last_seen_updated_at TEXT NOT NULL,
+    read_at TEXT NOT NULL,
+    PRIMARY KEY (connection_id, thread_id)
+);

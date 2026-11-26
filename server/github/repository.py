@@ -71,9 +71,10 @@ def delete_pages(db_path, connection_id: str, resource: str | None = None,
 
 
 def purge_connection(db, connection_id: str) -> None:
-    """调用方事务内执行：连接被解绑或替换时，清掉该连接的全部缓存页与仓库偏好。"""
+    """调用方事务内执行：连接被解绑或替换时，清掉该连接的全部缓存页、仓库偏好与本地已读。"""
     db.execute("DELETE FROM github_cache_pages WHERE connection_id=?", (connection_id,))
     db.execute("DELETE FROM github_repo_preferences WHERE connection_id=?", (connection_id,))
+    db.execute("DELETE FROM github_local_read WHERE connection_id=?", (connection_id,))
 
 
 def tracked_repos(db_path, connection_id: str) -> list[dict]:
@@ -82,3 +83,55 @@ def tracked_repos(db_path, connection_id: str) -> list[dict]:
             "SELECT repo_id,full_name,is_private FROM github_repo_preferences "
             "WHERE connection_id=? AND tracked=1 ORDER BY repo_id", (connection_id,)).fetchall()
     return [dict(row) for row in rows]
+
+
+def local_reads(db_path, connection_id: str) -> dict[str, str]:
+    """thread_id → 标已读时看到的 updated_at 版本。"""
+    with closing(connect(db_path)) as db:
+        rows = db.execute("SELECT thread_id,last_seen_updated_at FROM github_local_read "
+                          "WHERE connection_id=?", (connection_id,)).fetchall()
+    return {row[0]: row[1] for row in rows}
+
+
+def mark_local_read(db_path, connection_id: str, thread_id: str, updated_at: str, read_at: str) -> None:
+    with closing(connect(db_path)) as db, db:
+        db.execute(
+            "INSERT INTO github_local_read (connection_id,thread_id,last_seen_updated_at,read_at) VALUES(?,?,?,?) "
+            "ON CONFLICT(connection_id,thread_id) DO UPDATE SET "
+            "last_seen_updated_at=excluded.last_seen_updated_at,read_at=excluded.read_at",
+            (connection_id, thread_id, updated_at, read_at))
+
+
+def is_locally_read(reads: dict[str, str], item: dict) -> bool:
+    """线程更新晚于已读记录版本时自动回到本地未读。"""
+    seen = reads.get(str(item.get("id")))
+    return seen is not None and seen >= item.get("updated_at", "")
+
+
+def preference(db_path, connection_id: str, repo_id: int) -> dict | None:
+    with closing(connect(db_path)) as db:
+        row = db.execute("SELECT * FROM github_repo_preferences WHERE connection_id=? AND repo_id=?",
+                         (connection_id, repo_id)).fetchone()
+    return dict(row) if row else None
+
+
+def put_preference(db_path, connection_id: str, repo_id: int, full_name: str, is_private: bool,
+                   *, tracked: bool | None = None, tags: list[str] | None = None,
+                   note: str | None = None) -> dict:
+    """整行 upsert；未给出的字段沿用已有行。返回 RepoPreferences 视图。"""
+    current = preference(db_path, connection_id, repo_id) or {}
+    values = {"tracked": int(tracked if tracked is not None else current.get("tracked", 0)),
+              "tags_json": json.dumps(tags if tags is not None else json.loads(current.get("tags_json", "[]")),
+                                      ensure_ascii=False),
+              "note": note if note is not None else current.get("note", "")}
+    with closing(connect(db_path)) as db, db:
+        db.execute(
+            "INSERT INTO github_repo_preferences "
+            "(connection_id,repo_id,full_name,is_private,tracked,tags_json,note) VALUES(?,?,?,?,?,?,?) "
+            "ON CONFLICT(connection_id,repo_id) DO UPDATE SET full_name=excluded.full_name," 
+            "is_private=excluded.is_private,tracked=excluded.tracked,tags_json=excluded.tags_json,note=excluded.note",
+            (connection_id, repo_id, full_name, int(is_private), values["tracked"], values["tags_json"],
+             values["note"]))
+    return {"repo_id": repo_id, "full_name": full_name, "is_private": bool(is_private),
+            "tracked": bool(values["tracked"]), "tags": json.loads(values["tags_json"]),
+            "note": values["note"]}

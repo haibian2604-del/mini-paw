@@ -8,7 +8,10 @@ import httpx
 from fastapi import APIRouter, HTTPException, Path, Request
 
 from server.briefs.repository import now
+from server.github import connection
 from server.storage.db import connect
+
+TRACKING_CAP = 12
 
 router = APIRouter(prefix="/api/github-tracking")
 
@@ -35,10 +38,15 @@ def index(request: Request):
 @router.put("/{owner}/{repo}")
 def follow(request: Request, owner: str = Owner, repo: str = Repo):
     name = repo_name(owner, repo)
-    with closing(connect(request.app.state.db_path)) as db, db:
+    db_path = request.app.state.db_path
+    connected = connection.get(db_path) is not None
+    with closing(connect(db_path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         if not db.execute("SELECT 1 FROM github_tracking WHERE repo=?", (name,)).fetchone():
-            if db.execute("SELECT count(*) FROM github_tracking").fetchone()[0] >= 12:
+            total = db.execute("SELECT count(*) FROM github_tracking").fetchone()[0]
+            if connected:  # 已连接账号：匿名列表与账号偏好共用 12 个名额
+                total += db.execute("SELECT count(*) FROM github_repo_preferences WHERE tracked=1").fetchone()[0]
+            if total >= TRACKING_CAP:
                 raise HTTPException(409, "最多追踪 12 个仓库")
             db.execute("INSERT INTO github_tracking VALUES(?,?)", (name, now()))
     return {"ok": True}

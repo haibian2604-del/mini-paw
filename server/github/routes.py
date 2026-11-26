@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from server.github import connection, credentials, repository, sync
 from server.github.client import GitHubClient, GitHubError
+from server.trending import tracking
 
 router = APIRouter(prefix="/api/github")
 
@@ -28,6 +29,18 @@ class SyncInput(BaseModel):
     resource: str
     filter: dict[str, str] = Field(default_factory=dict)
     page: int = Field(1, ge=1)
+
+
+class LocalReadInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    updated_at: str = Field(min_length=1, max_length=64)
+
+
+class PreferencesInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tracked: bool | None = None
+    tags: list[str] | None = None
+    note: str | None = None
 
 
 def _error(status: int, code: str, message: str, **extra) -> JSONResponse:
@@ -236,12 +249,43 @@ def _page(request: Request, resource: str):
 
 @router.get("/repos")
 def list_repos(request: Request):
-    return _page(request, "repos")
+    body = _page(request, "repos")
+    if not isinstance(body, dict):
+        return body
+    # 视图层合并：匿名公开追踪并入账号仓库缓存，按 owner/name 去重；不改缓存行
+    db_path = request.app.state.db_path
+    row = connection.get(db_path)
+    names = tracking.subscriptions(request)
+    anonymous = {name.lower() for name in names}
+    tracked = {pref["full_name"].lower() for pref in repository.tracked_repos(db_path, row["id"])}
+    items = [{**item, "tracked_local": item["full_name"].lower() in anonymous or item["full_name"].lower() in tracked}
+             for item in body["items"]]
+    known = {item["full_name"].lower() for item in items}
+    items.extend({"full_name": name, "tracked_local": True, "html_url": "https://github.com/" + name}
+                 for name in names if name.lower() not in known)
+    body["items"] = items
+    return body
 
 
 @router.get("/notifications")
 def list_notifications(request: Request):
-    return _page(request, "notifications")
+    body = _page(request, "notifications")
+    if not isinstance(body, dict):
+        return body
+    db_path = request.app.state.db_path
+    row = connection.get(db_path)
+    reads = repository.local_reads(db_path, row["id"])
+    want, repo = request.query_params.get("local_read", "all"), request.query_params.get("repo")
+    items = []
+    for item in body["items"]:
+        if repo is not None and item.get("repo") != repo:
+            continue
+        item = {**item, "local_read": repository.is_locally_read(reads, item)}
+        if (want == "unread" and item["local_read"]) or (want == "read" and not item["local_read"]):
+            continue
+        items.append(item)
+    body["items"] = items
+    return body
 
 
 @router.get("/issues")
@@ -264,6 +308,52 @@ def list_activity(request: Request):
     return _page(request, "activity")
 
 
+@router.put("/notifications/{thread_id}/local-read")
+def mark_notification_read(thread_id: str, data: LocalReadInput, request: Request):
+    context = _guard(request, "notifications")
+    if not isinstance(context, tuple):
+        return context
+    db_path, row = context[0], context[1]
+    thread = next((item for page in repository.pages(db_path, row["id"], "notifications")
+                   for item in page["items"] if item["id"] == thread_id), None)
+    if thread is None:
+        return _error(404, "github_notification_not_found", "缓存中没有该通知。")
+    if thread["updated_at"] != data.updated_at:
+        return _error(409, "github_notification_stale", "通知已更新，请刷新后重试。")
+    clock = getattr(request.app.state, "github_clock", None) or time.time
+    repository.mark_local_read(db_path, row["id"], thread_id, data.updated_at, sync.iso(clock()))
+    return Response(status_code=204)
+
+
+@router.put("/repos/{repo_id}/preferences")
+def save_preferences(repo_id: int, data: PreferencesInput, request: Request):
+    context = _guard(request, "repos")
+    if not isinstance(context, tuple):
+        return context
+    db_path, row = context[0], context[1]
+    cached = next((item for page in repository.pages(db_path, row["id"], "repos")
+                   for item in page["items"] if item["id"] == repo_id), None)
+    if cached is None:
+        return _error(404, "github_repo_not_found", "授权缓存中没有该仓库，请先同步仓库列表。")
+    current = repository.preference(db_path, row["id"], repo_id)
+    tags = None
+    if data.tags is not None:
+        tags = list(dict.fromkeys(tag.strip() for tag in data.tags if tag.strip()))
+        if len(tags) > 10:
+            return _error(422, "invalid_request", "标签最多 10 个。")
+        if any(len(tag) > 40 for tag in tags):
+            return _error(422, "invalid_request", "单个标签不超过 40 字符。")
+    if data.note is not None and len(data.note) > 2000:
+        return _error(422, "invalid_request", "备注不超过 2000 字符。")
+    tracked = data.tracked if data.tracked is not None else bool(current and current["tracked"])
+    if tracked and not (current and current["tracked"]):
+        total = len(repository.tracked_repos(db_path, row["id"])) + len(tracking.subscriptions(request))
+        if total >= 12:
+            return _error(409, "github_tracking_limit", "重点仓库最多 12 个，请先取消一个。")
+    return repository.put_preference(db_path, row["id"], repo_id, cached["full_name"], bool(cached["private"]),
+                                     tracked=tracked, tags=tags, note=data.note)
+
+
 @router.get("/summary")
 def summary(request: Request):
     db_path = request.app.state.db_path
@@ -272,17 +362,19 @@ def summary(request: Request):
         return _error(409, "github_not_connected", "尚未连接 GitHub 账号。")
     if row["state"] != "active":
         return _state_error(row)
-    # 本地未读按已缓存通知线程计数；Task 3 的 github_local_read 接入后再收敛到线程版本比较
-    threads = {item["id"] for page in repository.pages(db_path, row["id"], "notifications") for item in page["items"]}
+    reads = repository.local_reads(db_path, row["id"])
+    threads = [item for page in repository.pages(db_path, row["id"], "notifications") for item in page["items"]]
     issues = [page for page in repository.pages(db_path, row["id"], "issues")
               if dict(parse_qsl(page["query_key"])).get("filter") == "assigned"]
     pulls = [page for page in repository.pages(db_path, row["id"], "pulls")
              if dict(parse_qsl(page["query_key"])).get("filter") == "review_requested"]
     pages = [*repository.pages(db_path, row["id"], "notifications"), *issues, *pulls]
     checked_at = max((page["checked_at"] for page in pages if page["checked_at"]), default=None)
-    return {"local_unread_count": len(threads),
-            "assigned_issue_count": len({item["id"] for page in issues for item in page["items"]}),
-            "review_requested_count": len({item["id"] for page in pulls for item in page["items"]}),
+    return {"local_unread_count": sum(not repository.is_locally_read(reads, item) for item in threads),
+            "assigned_issue_count": len({item["id"] for page in issues for item in page["items"]
+                                         if item.get("state") == "open"}),
+            "review_requested_count": len({item["id"] for page in pulls for item in page["items"]
+                                           if item.get("state") == "open"}),
             "partial": any(bool(page["partial"]) for page in pages),
             "checked_at": checked_at,
             "stale": any(bool(page["error_code"]) for page in pages)}
