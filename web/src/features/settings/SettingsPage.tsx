@@ -14,6 +14,16 @@ type Routing = { global_profile: string; assistant_profile: string };
 export type ModelSettings = { model: ModelConfig; models: SavedChatModel[]; routing?: Routing };
 type Settings = ModelSettings & { workspace: { source_dir: string; data_dir: string } };
 
+const modelPresets = [
+  { value: "https://api.deepseek.com", label: "DeepSeek · OpenAI" },
+  { value: "https://api.deepseek.com/anthropic", label: "DeepSeek · Anthropic" },
+  { value: "https://open.bigmodel.cn/api/paas/v4", label: "GLM · 通用端点（OpenAI）" },
+  { value: "https://open.bigmodel.cn/api/anthropic", label: "GLM · Coding Plan（Anthropic）" },
+  { value: "https://open.bigmodel.cn/api/coding/paas/v4", label: "GLM · Coding Plan（OpenAI）" },
+  { value: "https://api.openai.com/v1", label: "OpenAI" },
+  { value: "http://127.0.0.1:11434/v1", label: "本地 Ollama" },
+];
+
 const emptyModel = { base_url: "", model_id: "", key_configured: false };
 const example: Settings = {
   model: { base_url: "https://api.example.com/v1", model_id: "示例模型", key_configured: false },
@@ -194,11 +204,15 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
           <label className="grid min-w-0 gap-1.5 text-sm font-medium">API 基础地址
             <Input type="url" name="base_url" value={draft.base_url} onChange={(event) => edit("base_url", event.target.value)} required maxLength={2000} placeholder="https://api.example.com/v1" aria-describedby="model-url-help" />
           </label>
-          <div className="flex flex-wrap gap-1">
-            {[["智谱", "https://open.bigmodel.cn/api/coding/paas/v4"], ["OpenAI", "https://api.openai.com/v1"], ["本地 Ollama", "http://127.0.0.1:11434/v1"]].map(([name, url]) => (
-              <Button type="button" size="sm" variant="ghost" key={name} onClick={() => edit("base_url", url)}>{name}</Button>
-            ))}
-          </div>
+          <label className="grid min-w-0 gap-1.5 text-sm font-medium">服务预设
+            <ChoiceSelect aria-label="服务预设"
+              value={modelPresets.some(({ value }) => value === draft.base_url.replace(/\/$/, "")) ? draft.base_url.replace(/\/$/, "") : "custom"}
+              items={[{ value: "custom", label: "自定义地址" }, ...modelPresets]}
+              onValueChange={(url) => { if (url !== "custom") edit("base_url", url); }} />
+          </label>
+          {draft.base_url.replace(/\/$/, "").endsWith("/anthropic") && <p role="status" className="text-xs text-destructive">
+            此预设使用 Anthropic 协议。当前生成与连接测试使用 OpenAI 兼容协议，请选择对应的 OpenAI 端点。
+          </p>}
           <p id="model-url-help" className="text-xs text-muted-foreground">填写基础地址，无需附加 /chat/completions。云服务使用 HTTPS，本机回环地址支持 HTTP。</p>
           <label className="grid gap-1.5 text-sm font-medium">API Key
             <span className="relative block"><Input className="pr-10" type={visibleKey ? "text" : "password"} name="api_key" value={draft.api_key} onChange={(event) => edit("api_key", event.target.value)} required={!model.key_configured} maxLength={4096} autoComplete="off" spellCheck={false} placeholder={model.key_configured ? "留空保留已配置的密钥" : "输入此服务的 API Key"} aria-describedby="model-key-help" />
