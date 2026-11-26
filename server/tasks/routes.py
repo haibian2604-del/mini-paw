@@ -1,3 +1,4 @@
+from server.models.reasoning import ReasoningEffort, with_reasoning
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -16,6 +17,7 @@ router = APIRouter(prefix="/api/tasks")
 
 
 class PlanRequest(BaseModel):
+    reasoning_effort: ReasoningEffort = "default"
     request_id: str = Field(min_length=1, max_length=100)
     goal: str = Field(min_length=1, max_length=4000)
     model_profile_id: str | None = Field(default=None, min_length=1, max_length=64)
@@ -37,7 +39,7 @@ async def plan(selection: PlanRequest, request: Request):
     if profile_id is None:
         routing = state.model_routing
         profile_id = routing.global_profile if routing.assistant_profile == "global" else routing.assistant_profile
-    settings = resolve_chat_model(request, profile_id)
+    settings = with_reasoning(resolve_chat_model(request, profile_id), selection.reasoning_effort)
     if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
         return JSONResponse({"error": {"code": "model_not_configured", "message": "请配置模型地址、名称和密钥。"}}, status_code=503)
     if state.generation_busy:
@@ -77,7 +79,7 @@ async def plan(selection: PlanRequest, request: Request):
         create_task(state.db_path, task_id, selection.request_id, selection.goal, settings.model_id, profile_id,
                     role_name=preset and preset["name"], role_instructions=preset and (preset["instructions"] + ("\n\n职责边界\n" + preset["boundary"] if preset["boundary"] else "")),
                     skill_name=skill and skill["name"], skill_description=skill and skill["description"],
-                    skill_body=skill and skill["body"])
+                    skill_body=skill and skill["body"], reasoning_effort=selection.reasoning_effort)
         return GenerationResponse(
             plan_stream(task_id, state.db_path, settings, state.model_stream),
             state=state, on_cancel=lambda: finish_task(state.db_path, task_id, "cancelled"),
@@ -131,7 +133,7 @@ async def run(task_id: str, selection: RunRequest, request: Request):
     if len(edited) != len(selection.step_edits) or not edited <= set(ids or [step["id"] for step in task["steps"]]):
         raise HTTPException(422, "只能编辑本次执行的步骤")
     # 请求未指定档案时用任务上记录的那一个：历史打开的任务也要按原档案执行。
-    settings = resolve_chat_model(request, selection.model_profile_id or task["model_profile_id"])
+    settings = with_reasoning(resolve_chat_model(request, selection.model_profile_id or task["model_profile_id"]), task["reasoning_effort"])
     if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
         return JSONResponse({"error": {"code": "model_not_configured", "message": "请配置模型地址、名称和密钥。"}}, status_code=503)
     if state.generation_busy:

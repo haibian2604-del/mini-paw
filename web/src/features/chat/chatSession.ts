@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from "@/features/assistant/reasoning";
 import { readBriefEvents } from "@/features/briefs/stream";
 import type { ChatSession, ChatSource, ChatStreamRequest } from "./api";
 
@@ -102,12 +103,13 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
     notify();
   }
 
-  async function send(modelProfileId?: string) {
+  async function send(modelProfileId?: string, effort: ReasoningEffort = "default") {
     if (running || !draft.trim()) return;
     let sid = sessionId;
     const text = draft;
     const request: ChatStreamRequest = { request_id: crypto.randomUUID(), text, sources };
     if (modelProfileId) request.model_profile_id = modelProfileId;
+    if (effort !== "default") request.reasoning_effort = effort;
     running = true;
     pending = { id: request.request_id, text };
     output = "";

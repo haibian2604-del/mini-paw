@@ -1,3 +1,4 @@
+import { ReasoningSelect, reasoningOptions, reasoningLabels, type ReasoningEffort } from "@/features/assistant/reasoning";
 import { ArrowUp, ArrowRight, Briefcase, CalendarCheck, Copy, FileText, HelpCircle, Plus, Square, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -151,6 +152,7 @@ type StopConfirm = { kind: "open"; id: string } | { kind: "leave"; hash: string 
 
 export function ChatPage({ preview, initialSources }: { preview: boolean; initialSources?: ChatSource[] }) {
   const { data: modelSettings } = useLoad<ModelSettings>(preview ? undefined : "/api/settings");
+  const [effort, setEffort] = useState<ReasoningEffort>("default");
   const [modelProfileId, setModelProfileId] = useState("default");
   const [, force] = useReducer((count: number) => count + 1, 0);
   const chat = useMemo(() => {
@@ -235,7 +237,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
 
   function beginSend() {
     if (!chat || !view || view.running) return;
-    const sending = chat.session.send(modelProfileId === "default" ? undefined : modelProfileId);
+    const sending = chat.session.send(modelProfileId === "default" ? undefined : modelProfileId, reasoningOptions(modelSettings, modelProfileId).includes(effort) ? effort : "default");
     sendPromise.current = sending;
     void sending.finally(() => {
       if (sendPromise.current === sending) sendPromise.current = undefined;
@@ -351,6 +353,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
         <AssistantHeader active="/chat" title={view.detail?.title ?? "新对话"} preview={false}>
           <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
             disabled={view.running} label="聊天模型" />
+          <ReasoningSelect settings={modelSettings} profile={modelProfileId} value={effort} onChange={setEffort} disabled={view.running} />
           <Button variant="outline" size="sm" disabled={view.running} onClick={() => {
             setNotice("");
             chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));

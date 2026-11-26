@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from "@/features/assistant/reasoning";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 
 export type TaskStatus = "planning" | "awaiting_confirmation" | "running" | "completed" | "failed" | "cancelled";
@@ -38,6 +39,7 @@ export type Task = {
   result: string | null;
   // 创建任务时固化的角色名称；旧任务和未选角色的任务为 null。快照指令只在服务端。
   role_name: string | null;
+  reasoning_effort?: ReasoningEffort;
   // 创建任务时固化的 Skill 名称；旧任务和未选 Skill 的任务为 null。
   skill_name: string | null;
   created_at: string;
@@ -51,7 +53,7 @@ export type Task = {
 export type SkillSnapshot = { name: string; description: string; body: string };
 export type TaskDetail = Task & { steps: TaskStep[]; skill_snapshot: SkillSnapshot | null };
 
-export type PlanRequest = { request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string; skill_id?: string };
+export type PlanRequest = { reasoning_effort?: ReasoningEffort; request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string; skill_id?: string };
 export type StepEdit = Pick<TaskStep, "id" | "title" | "description">;
 export type RunRequest = { sources: ConfirmedSource[]; step_ids?: string[]; step_edits?: StepEdit[]; model_profile_id?: string };
 

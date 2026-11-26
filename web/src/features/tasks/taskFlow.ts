@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from "@/features/assistant/reasoning";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { Skill } from "@/features/skills/api";
 import type { PlanRequest, RolePreset, RolePresetInput, RunRequest, StepEdit, Task, TaskDetail, TaskStatus } from "./api";
@@ -283,10 +284,11 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     notify();
   }
 
-  async function plan(goal: string, modelProfileId?: string) {
+  async function plan(goal: string, modelProfileId?: string, effort: ReasoningEffort = "default") {
     if (abort || !goal.trim()) return;
     const request: PlanRequest = { request_id: crypto.randomUUID(), goal };
     if (modelProfileId) request.model_profile_id = modelProfileId;
+    if (effort !== "default") request.reasoning_effort = effort;
     if (roleId) request.role_preset_id = roleId;
     // Skill 只在计划阶段提交，执行按任务快照。
 

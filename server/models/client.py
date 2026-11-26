@@ -4,6 +4,7 @@ from anyio import CancelScope
 from openai import AsyncOpenAI
 
 from server.config import Settings
+from server.models.reasoning import reasoning_parameters
 
 
 async def stream_model(settings: Settings, messages: list[dict[str, str]]) -> AsyncIterator[str]:
@@ -16,7 +17,7 @@ async def stream_model(settings: Settings, messages: list[dict[str, str]]) -> As
     response = None
     try:
         response = await client.chat.completions.create(
-            model=settings.model_id, messages=messages, stream=True,
+            model=settings.model_id, messages=messages, stream=True, **reasoning_parameters(settings),
         )
         completed = False
         async with response:

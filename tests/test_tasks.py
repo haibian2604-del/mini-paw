@@ -108,7 +108,7 @@ def test_upgrade_from_v4_preserves_existing_data(tmp_path):
     migrate(path)
     migrate(path)  # 幂等
     with closing(connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 17
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 18
         assert tuple(connection.execute("SELECT * FROM brief_runs").fetchone()) == old
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"tasks", "task_steps"} <= tables

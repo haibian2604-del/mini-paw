@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from "@/features/assistant/reasoning";
 export type ChatTurn = {
   id: string;
   session_id: string;
@@ -22,7 +23,7 @@ export type ChatSession = {
 
 export type ChatSource = { source_id: string; name: string; text: string };
 
-export type ChatStreamRequest = { request_id: string; text: string; sources: ChatSource[]; model_profile_id?: string };
+export type ChatStreamRequest = { reasoning_effort?: ReasoningEffort; request_id: string; text: string; sources: ChatSource[]; model_profile_id?: string };
 
 export const CHAT_DRAFT_KEY = "mini-paw:chat-draft";
 

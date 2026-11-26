@@ -1,3 +1,4 @@
+import { ReasoningSelect, reasoningOptions, reasoningLabels, type ReasoningEffort } from "@/features/assistant/reasoning";
 import { Input } from "@/components/ui/input";
 import { Download, Play, Plus, Square } from "lucide-react";
 import Markdown from "react-markdown";
@@ -425,6 +426,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
   const [edits, setEdits] = useState<Record<string, StepEdit>>({});
   const [excluded, setExcluded] = useState<string[]>([]);
   const [sources, setSources] = useState<ConfirmedSource[]>([]);
+  const [effort, setEffort] = useState<ReasoningEffort>("default");
   const [modelProfileId, setModelProfileId] = useState("default");
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState<StopConfirm | null>(null);
@@ -502,7 +504,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
     setNotice("");
     setExcluded([]);
     setEdits({});
-    track(flow.plan(goal, modelProfileId === "default" ? undefined : modelProfileId).then(() => {
+    track(flow.plan(goal, modelProfileId === "default" ? undefined : modelProfileId, reasoningOptions(modelSettings, modelProfileId).includes(effort) ? effort : "default").then(() => {
       if (flow.view().phase !== "idle") {
         setGoal("");
         // 计划已提交：清掉草稿，避免历史任务/新建任务时旧内容又冒出来。
@@ -622,6 +624,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
           <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
             disabled={displayed.busy} label="规划模型" />
         )}
+        {displayed.task ? <span className="work-tag">思考 · {reasoningLabels[displayed.task.reasoning_effort ?? "default"]}</span>
+          : <ReasoningSelect settings={modelSettings} profile={modelProfileId} value={effort} onChange={setEffort} disabled={displayed.busy} />}
         {!displayed.task && <ChoiceSelect className="w-48 max-w-full" aria-label="顶部角色预设" value={displayed.roleId || NO_ROLE}
           disabled={!actions || displayed.busy}
           items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...displayed.roles.map(({ id, name }) => ({ value: id, label: name }))]}

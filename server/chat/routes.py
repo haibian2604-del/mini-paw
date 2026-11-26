@@ -1,3 +1,4 @@
+from server.models.reasoning import ReasoningEffort, with_reasoning
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -74,6 +75,7 @@ async def remove_session(id: str, request: Request):
 
 
 class ChatRequest(BaseModel):
+    reasoning_effort: ReasoningEffort = "default"
     request_id: str = Field(min_length=1, max_length=100)
     text: str = Field(min_length=1, max_length=4000)
     model_profile_id: str | None = Field(default=None, min_length=1, max_length=64)
@@ -98,7 +100,7 @@ class ChatRequest(BaseModel):
 @router.post("/sessions/{id}/stream")
 async def stream(id: str, selection: ChatRequest, request: Request):
     state = request.app.state
-    settings = resolve_chat_model(request, selection.model_profile_id)
+    settings = with_reasoning(resolve_chat_model(request, selection.model_profile_id), selection.reasoning_effort)
     session = get_session(state.db_path, id)
     if session is None:
         raise HTTPException(404, "找不到该会话")
