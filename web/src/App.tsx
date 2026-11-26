@@ -21,6 +21,7 @@ import { getPage, navigation } from "@/features/workspace/navigation";
 
 const DocumentsPage = lazy(() => import("@/features/documents/DocumentsPage").then(({ DocumentsPage }) => ({ default: DocumentsPage })));
 const TrendingPage = lazy(() => import("@/features/trending/TrendingPage").then(({ TrendingPage }) => ({ default: TrendingPage })));
+const GithubPage = lazy(() => import("@/features/github/GithubPage").then(({ GithubPage }) => ({ default: GithubPage })));
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
 const Jobs = lazy(() => import("@/features/careers/Jobs").then(({ Jobs }) => ({ default: Jobs })));
 const Resumes = lazy(() => import("@/features/careers/Resumes").then(({ Resumes }) => ({ default: Resumes })));
@@ -39,7 +40,10 @@ const CAREER_NAV_KEY = "mini-paw:show-career-navigation";
 export default function App() {
   const preview = new URLSearchParams(location.search).get("preview") === "1";
   const path = useSyncExternalStore(subscribeRoute, currentRoute);
-  const current = getPage(path);
+  // 页内视图用查询参数（#/connections/github?view=notifications），路由匹配只取路径段。
+  const route = path.split("?")[0];
+  const routeQuery = new URLSearchParams(path.split("?")[1] ?? "");
+  const current = getPage(route);
   const collections = useLoad<{ items: BookmarkRecord[] }>(preview ? undefined : "/api/collections");
   useEffect(() => {
     const refresh = () => collections.refresh();
@@ -140,13 +144,13 @@ export default function App() {
         <span className="work-nav-scroll-hint">滚动浏览更多菜单 ↓</span>
         <p className="work-local" title="本地工作区" aria-label="本地工作区"><Monitor className="work-local-icon size-4" aria-hidden="true" /><span className="work-sidebar-text">本地工作区</span></p>
       </aside>
-      <div className={path === "/" ? "work-surface dashboard-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
+      <div className={path === "/" ? "work-surface dashboard-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         {!assistant && <header className="work-bar">
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
         </header>}
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
-          <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/assets/skills" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents") ? "sr-only" : "work-intro"}>
+          <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/assets/skills" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
@@ -158,6 +162,7 @@ export default function App() {
               {path === "/briefs/new" && <p>填写主题，核对本轮已确认的片段。</p>}
               {path === "/briefs" && <p>查看已生成的简报和来源。</p>}
               {path === "/daily" && <p>阅读 AIHOT 每日 AI 日报与近期往期。</p>}
+              {route === "/connections/github" && <p>查看仓库、通知、Issue、PR 和 Stars。</p>}
             </div>
             {path === "/" && <span className="work-date">
               {new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date())}
@@ -182,6 +187,7 @@ export default function App() {
           {path === "/task" && <TaskPage preview={preview} />}
           {path === "/daily" && <DailyPage preview={preview} />}
           {path === "/connections/trending" && <TrendingPage preview={preview} />}
+          {route === "/connections/github" && <GithubPage preview={preview} view={routeQuery.get("view") ?? undefined} />}
           {path === "/assets/collections" && <CollectionsPage preview={preview} />}
           {path === "/assets/prompts" && <PromptPage preview={preview} />}
           {preview && (path === "/connections/activity" || path === "/jobs" || path.startsWith("/jobs/")) && (
