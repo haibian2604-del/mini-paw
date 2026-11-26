@@ -15,7 +15,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLoad } from "@/features/careers/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { ModelSettings } from "@/features/settings/SettingsPage";
-import { getSkill, listSkills, takePendingSkill } from "@/features/skills/api";
+import { getSkill, listSkills, SKILL_SECRET_NOTICE, takePendingSkill } from "@/features/skills/api";
+import { bootTaskDraft, clearTaskDraft, writeTaskDraft, type TaskDraft } from "./draft";
 import { AssistantHeader } from "@/features/workspace/assistantTabs";
 import { exampleTasks } from "@/features/workspace/examples";
 import * as api from "./api";
@@ -161,7 +162,7 @@ type StageActions = {
   setSources: (sources: ConfirmedSource[]) => void;
   edits: Record<string, StepEdit>;
   editStep: (step: StepEdit) => void;
-  selectRole: (id: string) => void;
+  selectRole: (id: string, explicit?: boolean) => void;
   selectSkill: (id: string) => void;
   adoptSkill: (id: string) => void;
   excluded: string[];
@@ -257,7 +258,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
             {selectedSkill && (
               <details className="rounded-xl bg-[#FAF9F6] px-3 py-2 text-sm text-muted-foreground">
                 <summary className="cursor-pointer font-medium text-foreground/80">查看 Skill</summary>
-                <p className="mt-2 text-xs text-muted-foreground">请勿在 Skill 正文中填写密钥或敏感信息。</p>
+                <p className="mt-2 text-xs text-muted-foreground">{SKILL_SECRET_NOTICE}</p>
                 <div className="mt-2"><SafeMarkdown text={selectedSkill.body} /></div>
               </details>
             )}
@@ -295,7 +296,8 @@ export function TaskStage({ view, preview, actions, roleActions }: {
         <WorkflowCards onUse={(goal, roleTag, skillId) => {
           actions?.setGoal(goal);
           const recommended = recommendedRole(view.roles, roleTag, view.roleChosen);
-          if (recommended) actions?.selectRole(recommended);
+          // 卡片推荐不算用户显式选择，否则后面的卡片就再也推荐不动。
+          if (recommended) actions?.selectRole(recommended, false);
           // 卡片同时选中对应的初始化 Skill；用户仍可改选。
           actions?.adoptSkill(skillId);
           document.getElementById("task-goal")?.focus();
@@ -450,22 +452,38 @@ export function TaskPage({ preview }: { preview: boolean }) {
 
   const booted = useRef(false);
   const pendingSkill = useRef<string | null>(null);
+  const draftWritable = useRef(false);
   useEffect(() => {
     if (!flow || booted.current) return;
     booted.current = true;
+    let draft: TaskDraft | null = null;
     try {
-      const draft = sessionStorage.getItem(TASK_GOAL_KEY);
-      if (draft) { setGoal(draft); sessionStorage.removeItem(TASK_GOAL_KEY); }
+      // 启动时先合并跨页草稿（目标 + 角色），卡片目标优先于草稿。
+      const cardGoal = sessionStorage.getItem(TASK_GOAL_KEY);
+      if (cardGoal) sessionStorage.removeItem(TASK_GOAL_KEY);
+      draft = bootTaskDraft(cardGoal);
+      if (draft?.goal) setGoal(draft.goal);
       // 跨页交接：只拿到待选 ID，写入后立即从存储中消费掉。
       pendingSkill.current = takePendingSkill(sessionStorage);
     } catch { /* storage unavailable */ }
+    const draftRoleId = draft?.roleId;
     void loadTasks()?.finally(() => setLoaded(true));
-    void flow.loadRoles();
+    // 角色列表到了再还原：草稿里的角色已被删除就退回默认，不选中不存在的记录。
+    void flow.loadRoles().then(() => {
+      if (draftRoleId && flow.view().roles.some((role) => role.id === draftRoleId)) flow.selectRole(draftRoleId);
+    });
     void flow.loadSkills();
     const pending = pendingSkill.current;
     if (pending) { pendingSkill.current = null; void flow.adoptSkill(pending); }
     return () => flow.stop();
   }, [flow]);
+
+  // 表单闲置时把目标与角色写回草稿；首次渲染只还原不回写。
+  useEffect(() => {
+    if (!flow || !view || view.task) return;
+    if (!draftWritable.current) { draftWritable.current = true; return; }
+    writeTaskDraft({ goal, roleId: view.roleId });
+  }, [flow, goal, view?.roleId, view?.task]);
 
   useEffect(() => {
     if (!busy) return;
@@ -502,7 +520,11 @@ export function TaskPage({ preview }: { preview: boolean }) {
     setExcluded([]);
     setEdits({});
     track(flow.plan(goal, modelProfileId === "default" ? undefined : modelProfileId).then(() => {
-      if (flow.view().phase !== "idle") setGoal("");
+      if (flow.view().phase !== "idle") {
+        setGoal("");
+        // 计划已提交：清掉草稿，避免历史任务/新建任务时旧内容又冒出来。
+        clearTaskDraft();
+      }
     }));
   }
 
@@ -537,6 +559,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
     setEdits({});
     try {
       await flow.open(id);
+      // 打开历史任务不再是「未提交草稿」：先清键再清表单值，否则写回草稿的 effect 会把它复活。
+      if (id !== undefined) { clearTaskDraft(); setGoal(""); }
     } catch {
       setNotice("无法打开任务，请重试。");
     }

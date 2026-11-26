@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { exampleRolePresets, exampleSkills, exampleTasks } from "@/features/workspace/examples";
+import { SKILL_SECRET_NOTICE } from "@/features/skills/api";
 import type { TaskDetail, TaskStep } from "./api";
 import { planDisclosure, TaskHistoryList, TaskPage, TaskStage, TaskStepList } from "./TaskPage";
 import { createTaskFlow, type TaskView } from "./taskFlow";
@@ -85,9 +86,10 @@ test("the disclosure names the selected role and skill and degrades gracefully",
   const html = renderToStaticMarkup(<TaskStage
     view={idleView({ roles: exampleRolePresets, roleId: exampleRolePresets[0]!.id, roleChosen: true, skills: exampleSkills, skillId: exampleSkills[0]!.id })} preview={false} />);
   expect(html).toContain(`本次将发送：目标、角色「${exampleRolePresets[0]!.name}」的指令、Skill「${exampleSkills[0]!.name}」的正文；资料片段在确认执行后发送。`);
-  // 选中的 Skill 可以就地展开正文。
+  // 选中的 Skill 可以就地展开正文，并复用同一个密钥提示。
   expect(html).toContain("查看 Skill");
   expect(html).toContain("逐项核对");
+  expect(html).toContain(SKILL_SECRET_NOTICE);
 });
 
 test("every task screen shows the snapshot skill name, and nothing when there is none", () => {

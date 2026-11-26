@@ -17,7 +17,7 @@ export type SkillActions = {
   change: (patch: Partial<SkillForm>) => void;
   save: (overwrite?: boolean) => void;
   cancel: () => void;
-  remove: (id: string) => void;
+  remove: (id: string) => Promise<void>;
   retry: () => void;
   sendToAgent: (id: string) => void;
 };
@@ -77,7 +77,7 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
                 );
               })}
             </ul>
-            {!view.loading && !view.skills.length && (
+            {!view.loading && !view.listError && !view.skills.length && (
               <p className="py-6 text-center text-sm text-muted-foreground">还没有 Skill，先新建或导入一个 SKILL.md。</p>
             )}
           </section>
@@ -119,21 +119,32 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
       )}
       {actions && <SkillDialog view={view} actions={actions} />}
       {pendingDelete && (
-        <Dialog open onOpenChange={(open) => { if (!open) setPendingDelete(undefined); }}>
+        <Dialog open onOpenChange={(open) => { if (!open && !view.pending) setPendingDelete(undefined); }}>
           <DialogContent showCloseButton={false}>
             <DialogHeader>
               <DialogTitle>删除 Skill「{pendingDelete.name}」？</DialogTitle>
               <DialogDescription>删除后无法恢复；已生成的任务仍沿用创建时的 Skill 快照。</DialogDescription>
             </DialogHeader>
-            <DialogFooter>
-              <Button variant="outline" disabled={Boolean(view.pending)} onClick={() => setPendingDelete(undefined)}>取消</Button>
-              <Button variant="destructive" disabled={Boolean(view.pending)}
-                onClick={() => { actions?.remove(pendingDelete.id); setPendingDelete(undefined); }}>删除</Button>
-            </DialogFooter>
+            <SkillDeleteActions view={view} cancel={() => setPendingDelete(undefined)}
+              remove={() => { void actions?.remove(pendingDelete.id).finally(() => setPendingDelete(undefined)); }} />
           </DialogContent>
         </Dialog>
       )}
     </div>
+  );
+}
+
+// 删除确认框的按钮单独拆出：Dialog 的 portal 在 SSR 下不渲染内容，静态断言直接测这部分。
+export function SkillDeleteActions({ view, cancel, remove }: {
+  view: SkillView; cancel: () => void; remove: () => void;
+}) {
+  // 删除在途中锁住整个确认框：按钮显示进度，双击不会发出第二个 DELETE。
+  const busy = view.pending === "deleting";
+  return (
+    <DialogFooter>
+      <Button variant="outline" disabled={busy} onClick={cancel}>取消</Button>
+      <Button variant="destructive" disabled={busy} onClick={remove}>{busy ? "正在删除…" : "删除"}</Button>
+    </DialogFooter>
   );
 }
 
@@ -145,7 +156,6 @@ export function SkillsPage({ preview }: { preview: boolean }) {
   const [, force] = useReducer((count: number) => count + 1, 0);
   const flow = useMemo(() => preview ? null : createSkillsFlow({
     listSkills: api.listSkills,
-    getSkill: api.getSkill,
     createSkill: api.createSkill,
     updateSkill: api.updateSkill,
     deleteSkill: api.deleteSkill,
@@ -162,7 +172,7 @@ export function SkillsPage({ preview }: { preview: boolean }) {
     change: flow.change,
     save: (overwrite) => void flow.save(overwrite),
     cancel: flow.closeForm,
-    remove: (id) => void flow.remove(id),
+    remove: (id) => flow.remove(id),
     retry: () => void flow.load(),
     sendToAgent: api.bringSkillToTask,
   };

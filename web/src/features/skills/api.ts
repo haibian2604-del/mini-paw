@@ -24,6 +24,7 @@ export const SEED_SKILL_IDS = {
 // 跨页交接只传待选 ID，TaskPage 进入后按服务端当前记录确认。
 export const TASK_SKILL_KEY = "mini-paw:task-skill";
 export const MAX_SKILL_BYTES = 64 * 1024;
+export const SKILL_SECRET_NOTICE = "请勿在 Skill 正文中填写密钥或敏感信息，模型可能在输出中复述正文。";
 export const SKILL_FILE_TOO_LARGE = "文件超过 64 KiB 上限，请精简后重试。";
 export const SKILL_FILE_NOT_UTF8 = "文件不是有效的 UTF-8 文本，请另存为 UTF-8 后重试。";
 

@@ -2,17 +2,19 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SKILL_SECRET_NOTICE } from "./api";
 import type { SkillActions } from "./SkillsPage";
 import type { SkillView } from "./skillFlow";
 
 export const IMPORT_NOTICE = "本次导入仅包含此文件正文，引用的脚本、附件和其他文件需要补充为当前任务资料";
-export const SKILL_SECRET_NOTICE = "请勿在 Skill 正文中填写密钥或敏感信息，模型可能在输出中复述正文。";
 
 // 表单单独拆出：Dialog 的 portal 在 SSR 下不渲染内容，静态断言直接测这份标记。
 export function SkillEditor({ view, actions }: { view: SkillView; actions: SkillActions }) {
   const form = view.form!;
   const disabled = Boolean(view.pending);
   const title = form.source === "import" ? "导入 SKILL.md" : form.id ? "编辑 Skill" : "新建 Skill";
+  // 只有名称仍等于冲突记录的名称时「覆盖」才成立；改过名就是另存为新记录。
+  const conflict = view.conflict && view.conflict.name === form.name.trim() ? view.conflict : null;
   return (
     <form className="space-y-3" aria-label={title} noValidate onSubmit={(event) => { event.preventDefault(); actions.save(); }}>
       {form.source === "import" && <p className="rounded-xl bg-[#FAF9F6] px-3 py-2 text-xs text-muted-foreground">{IMPORT_NOTICE}</p>}
@@ -21,9 +23,9 @@ export function SkillEditor({ view, actions }: { view: SkillView; actions: Skill
           {view.warnings.map((warning) => <li key={warning}>{warning}</li>)}
         </ul>
       )}
-      {view.conflict && (
+      {conflict && (
         <div className="space-y-1 rounded-xl border border-destructive/30 px-3 py-2 text-sm">
-          <p>已存在同名 Skill「{view.conflict.name}」。</p>
+          <p>已存在同名 Skill「{conflict.name}」。</p>
           <p className="text-xs text-muted-foreground">可以覆盖该记录，或改名后另存为新 Skill。</p>
         </div>
       )}
@@ -36,7 +38,7 @@ export function SkillEditor({ view, actions }: { view: SkillView; actions: Skill
       {view.formError && <p role="alert" className="text-sm text-destructive">{view.formError}</p>}
       <p className="text-xs text-muted-foreground">{SKILL_SECRET_NOTICE}</p>
       <div className="flex flex-wrap gap-2 pt-1">
-        {view.conflict && <Button type="button" variant="outline" disabled={disabled} onClick={() => actions.save(true)}>覆盖同名 Skill</Button>}
+        {conflict && <Button type="button" variant="outline" disabled={disabled} onClick={() => actions.save(true)}>覆盖同名 Skill</Button>}
         <Button type="submit" disabled={disabled}>{view.pending === "saving" ? "保存中…" : "保存"}</Button>
         <Button type="button" variant="outline" disabled={disabled} onClick={actions.cancel}>取消</Button>
       </div>

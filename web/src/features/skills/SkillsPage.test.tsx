@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { exampleSkills, exampleTasks } from "@/features/workspace/examples";
 import { SkillDialog, SkillEditor } from "./SkillDialog";
-import { SkillsPage, SkillsView, type SkillActions } from "./SkillsPage";
+import { SkillDeleteActions, SkillsPage, SkillsView, type SkillActions } from "./SkillsPage";
 import { createSkillsFlow, type SkillForm, type SkillView } from "./skillFlow";
 
 // 预览零请求只能靠「控制器是否被构建」证明：SSR 不跑 effect，fetch spy 永远不会被触发。
@@ -22,7 +22,7 @@ const view = (overrides: Partial<SkillView> = {}): SkillView => ({
 });
 const actions = (): SkillActions => ({
   select: vi.fn(), create: vi.fn(), edit: vi.fn(), import: vi.fn(), change: vi.fn(),
-  save: vi.fn(), cancel: vi.fn(), remove: vi.fn(), retry: vi.fn(), sendToAgent: vi.fn(),
+  save: vi.fn(), cancel: vi.fn(), remove: vi.fn(async () => {}), retry: vi.fn(), sendToAgent: vi.fn(),
 });
 const text = (html: string) => html.replace(/<svg.*?<\/svg>/gs, "");
 const enabledButtons = (html: string) => [...text(html).matchAll(/<button(?![^>]*\bdisabled=")[^>]*>(.*?)<\/button>/gs)].map((match) => match[1]);
@@ -119,6 +119,44 @@ test("validation and save progress are announced and a failed save keeps the val
   const saving = renderToStaticMarkup(<SkillEditor view={view({ form, pending: "saving" })} actions={actions()} />);
   expect(saving).toContain("保存中…");
   expect(enabledButtons(saving)).toEqual([]);
+});
+
+test("a failed list load never shows the empty-state invitation", () => {
+  const failed = renderToStaticMarkup(<SkillsView
+    view={view({ listError: "连接失败", skills: [], detail: undefined, selectedId: "" })} actions={actions()} preview={false} />);
+  expect(failed).toMatch(/role="alert"[^>]*>无法读取 Skill 列表。连接失败/);
+  expect(failed).not.toContain("还没有 Skill，先新建或导入一个 SKILL.md。");
+});
+
+test("the delete confirmation stays open and locked while the request is in flight", () => {
+  const busy = renderToStaticMarkup(
+    <SkillDeleteActions view={view({ pending: "deleting" })} cancel={vi.fn()} remove={vi.fn()} />,
+  );
+  expect(busy).toContain("正在删除…");
+  expect(enabledButtons(busy)).toEqual([]);
+  const idle = renderToStaticMarkup(
+    <SkillDeleteActions view={view()} cancel={vi.fn()} remove={vi.fn()} />,
+  );
+  expect(enabledButtons(idle)).toEqual(["取消", "删除"]);
+});
+
+test("覆盖 disappears once the name no longer matches the conflicting skill", () => {
+  const form: SkillForm = { source: "import", name: "简历与 JD 对照", description: "用途", body: "正文" };
+  const conflict = { id: "a", name: "简历与 JD 对照" };
+  const armed = renderToStaticMarkup(<SkillEditor view={view({ form, conflict })} actions={actions()} />);
+  expect(enabledButtons(armed)).toContain("覆盖同名 Skill");
+  const renamed = renderToStaticMarkup(
+    <SkillEditor view={view({ form: { ...form, name: "简历与 JD 对照（导入）" }, conflict })} actions={actions()} />,
+  );
+  expect(enabledButtons(renamed)).not.toContain("覆盖同名 Skill");
+  expect(renamed).not.toContain("已存在同名 Skill「简历与 JD 对照」。");
+  // 改名后另存仍然可用。
+  expect(enabledButtons(renamed)).toEqual(["保存", "取消"]);
+  // 只是首尾空白不算改名。
+  const padded = renderToStaticMarkup(
+    <SkillEditor view={view({ form: { ...form, name: " 简历与 JD 对照 " }, conflict })} actions={actions()} />,
+  );
+  expect(enabledButtons(padded)).toContain("覆盖同名 Skill");
 });
 
 test("the dialog wrapper renders nothing until a form is open", () => {

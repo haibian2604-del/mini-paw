@@ -8,17 +8,18 @@
 - 8000 提供的是本次构建：`GET /` 引用的 bundle 为 `/assets/index-BefO2gA0.js`，与 `web/dist` 中同名文件一致，且逐字包含本任务新增文案（`本次导入仅包含此文件正文，引用的脚本、附件和其他文件需要补充为当前任务资料`、`请勿在 Skill 正文中填写密钥或敏感信息`、`另存需要填写不同的名称`、`所选 Skill 已不存在，请重新选择。`、`本次将发送：`、`不使用 Skill`）。
 - 非 GET 请求均带 `Origin: http://127.0.0.1:8000`；SSE 用 `curl -sN`。密钥未记录、未打印。
 - **真机模型调用本次被账号限额阻塞**，因此把验收拆成两段（见下）：真实模型部分只完成不需要模型的接口项；需要模型流的部分用本机假模型（同一服务端代码、`app.state.model_stream` 走 OpenAI 兼容协议）完整验证「传参 / 快照 / 失效 / 无 Skill」四条路径，并保留原始捕获到 `/tmp/fake-model-requests.jsonl`。
-- 单元与构建：`pnpm --dir web exec vitest run` → **148 passed**（基线 109，本任务新增 39）；`pnpm --dir web build` 通过；`uv run pytest -q` → **394 passed**（后端未改动）。
+- 单元与构建：`pnpm --dir web exec vitest run` → **161 passed**（基线 109；本任务与其复审修复合计 +52）；`pnpm --dir web build` 通过；`uv run pytest -q` → **394 passed**（后端未改动）。
 - **验收结束时 8000 仍在运行**（`pgrep -f "uvicorn server.app"` 可查，pid 87096/87100）；8001 假模型实例与假模型进程（9911）已停止，临时数据目录 `/tmp/acc-data`、`/tmp/acc-sources` 已删除。
 ## 结论汇总
 
-| # | 场景 | 真实实例（8000，真模型） | 假模型实例（8001，临时数据目录） |
+| # | 场景 | 真实实例（8000，仅接口级） | 假模型实例（8001，临时数据目录） |
 | --- | --- | --- | --- |
 | ① | 新建「验收-简历与 JD 对照」、查看正文、导出、重新预览三字段一致 | 通过（API 层） | — |
 | ① | 重名 409、覆盖指定记录、取消导入无变化 | 通过（API 层） | — |
 | ② | 带 `skill_id` + 角色生成计划；详情含 `skill_name`、`skill_snapshot`，不漏 `skill_body` | **未完成：模型限额 429** | 通过（假模型，含捕获到的请求体） |
 | ③ | 生成计划后编辑并删除 Skill → 重启服务 → 执行待执行任务，仍用计划时的原快照 | **未完成：模型限额 429** | 通过（假模型，捕获到执行请求用的是原快照） |
-| ④ | 用已删除的 Skill ID 生成计划 → 404 `skill_not_found`，不创建任务 | 通过（不需要模型，在 8000 上验证） | 通过（8001 上复验） || ⑤ | 不带 Skill → `skill_name: null`、`skill_snapshot: null`，请求体无 `skill` 字段 | **未完成：模型限额 429** | 通过（假模型） |
+| ④ | 用已删除的 Skill ID 生成计划 → 404 `skill_not_found`，不创建任务 | 通过（不需要模型，在 8000 上验证） | 通过（8001 上复验） |
+| ⑤ | 不带 Skill → `skill_name: null`、`skill_snapshot: null`，请求体无 `skill` 字段 | **未完成：模型限额 429** | 通过（假模型） |
 | ⑥ | 导出 → 重新预览 三字段往返一致 | 通过（API 层） | — |
 | — | 浏览器交互（375px、键盘、文件选择、下载、跨页草稿保护、多窗口删除） | 待人工执行（见文末清单） | — |
 
@@ -133,9 +134,9 @@ payload keys without skill: ['goal'] | has skill: False
 system prompt without skill rule: True（也没有 role_instructions 规则）
 ```
 
-## 二、真实输出验收
+## 二、真实实例（8000）的接口级验收：不含真实模型输出
 
-### ① 新建 / 查看 / 导出 / 重新预览 / 重名 / 覆盖 / 取消（真实实例，通过）
+### ① 新建 / 查看 / 导出 / 重新预览 / 重名 / 覆盖 / 取消（真实实例 8000，不需要模型）
 
 ```bash
 curl -s -D - -o /tmp/create.json -X POST http://127.0.0.1:8000/api/skills \
@@ -185,7 +186,7 @@ HTTP/1.1 409 Conflict
 
 取消：预览第三份草稿后不发任何写入，再取 `GET /api/skills` → 该记录 `description`/`body` 仍是覆盖后的内容、`count: 1`、`total skills: 4`（3 个初始化 Skill + 本次新建）。
 
-### ②③⑤ 真实模型计划与执行：本次未完成（账号限额）
+### ②③⑤ 真实模型计划与执行：本次未完成（账号限额，本节的真实模型输出缺失）
 
 真实模型配置为云端 `GLM-5.3-Flash`。两次 `POST /api/tasks/plan/stream`（分别带和不带 `skill_id` + `role_preset_id`）都在 `started` 之后立刻收到：
 

@@ -21,11 +21,6 @@ function store(initial: Skill[] = []) {
   let next = initial.length;
   const deps: SkillDeps = {
     listSkills: vi.fn(async () => [...items]),
-    getSkill: vi.fn(async (id: string) => {
-      const found = items.find((item) => item.id === id);
-      if (!found) throw new Error("找不到该 Skill");
-      return found;
-    }),
     createSkill: vi.fn(async (input: SkillInput) => {
       const saved = skill(`s${++next}`, input.name, { ...input, updated_at: LATER });
       items.unshift(saved);
@@ -244,4 +239,40 @@ test("the detail of the selected skill comes from the loaded list", async () => 
   flow.select("b");
   expect(flow.view().detail).toMatchObject({ id: "b", name: "B", body: "# B\n\n做法" });
   expect(flow.view().detail?.body).toContain("做法");
+});
+
+test("overwriting is only allowed while the name still matches the conflicting record", async () => {
+  const { deps } = store([skill("a", "简历与 JD 对照", { body: "旧正文" })]);
+  vi.mocked(deps.previewImport).mockResolvedValueOnce(preview({ conflict: { id: "a", name: "简历与 JD 对照" } }));
+  const flow = createSkillsFlow(deps, () => {});
+  await flow.load();
+  await flow.startImport(importFile("---\nname: 简历与 JD 对照\n---\n新正文"));
+  flow.change({ name: "简历与 JD 对照（导入）" });
+  // 改过名字后「覆盖」不再指向冲突记录：另存为新记录，绝不 PUT 到别人的 ID 上。
+  await flow.save(true);
+  expect(deps.updateSkill).not.toHaveBeenCalled();
+  expect(deps.createSkill).toHaveBeenCalledWith({
+    name: "简历与 JD 对照（导入）", description: "对照岗位要求与简历证据。", body: "## 方法\n\n逐条比对。",
+  });
+});
+
+test("a later failure clears the older notice and a later success clears the older error", async () => {
+  const { deps } = store([skill("a", "A")]);
+  const flow = createSkillsFlow(deps, () => {});
+  await flow.load();
+  flow.openEdit(flow.view().skills[0]!);
+  await flow.save();
+  expect(flow.view().notice).toBe("已保存 Skill「A」。");
+  vi.mocked(deps.deleteSkill).mockRejectedValueOnce(new Error("找不到该 Skill"));
+  await flow.remove("a");
+  // 旧的成功消息不能留在失败提示旁边，否则读屏器会把过期消息再念一遍。
+  expect(flow.view()).toMatchObject({ notice: undefined, error: "找不到该 Skill" });
+  flow.select("a");
+  flow.openCreate();
+  flow.change({ name: "B", description: "用途", body: "正文" });
+  await flow.save();
+  expect(flow.view()).toMatchObject({ error: undefined, notice: "已创建 Skill「B」。" });
+  // 导入失败同理：清掉上一次的成功消息。
+  await flow.startImport(importFile("x", 64 * 1024 + 1));
+  expect(flow.view()).toMatchObject({ notice: undefined, error: "文件超过 64 KiB 上限，请精简后重试。" });
 });

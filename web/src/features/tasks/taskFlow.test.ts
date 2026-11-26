@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { TASK_GOAL_KEY, writeTaskHandoff } from "@/features/assistant/Workflows";
+import { TASK_GOAL_KEY, recommendedRole, writeTaskHandoff } from "@/features/assistant/Workflows";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { TASK_SKILL_KEY, takePendingSkill } from "@/features/skills/api";
 import type { Skill } from "@/features/skills/api";
@@ -797,4 +797,55 @@ test("a workflow-card handoff id is consumed once and selects that skill for the
   expect(flow.view().skillId).toBe("k1");
   await flow.plan("整理验收记录");
   expect(planBodies[0]?.skill_id).toBe("k1");
+});
+
+test("a card recommendation never counts as an explicit role choice, so the next card still recommends", async () => {
+  const roles = roleStore([
+    { ...role("r1", "文档验收员"), tag: "文档验收" },
+    { ...role("r2", "架构分析师"), tag: "架构分析" },
+  ]);
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, roles), () => {});
+  await flow.loadRoles();
+  // 与 TaskPage 的卡片处理一致：卡片推荐不算用户显式选择。
+  const card = (roleTag: string) => {
+    const recommended = recommendedRole(flow.view().roles, roleTag, flow.view().roleChosen);
+    if (recommended) flow.selectRole(recommended, false);
+  };
+  card("文档验收");
+  expect(flow.view()).toMatchObject({ roleId: "r1", roleChosen: false });
+  card("架构分析");
+  expect(flow.view().roleId).toBe("r2");
+  // 显式选过的角色永远优先，卡片不再覆盖。
+  flow.selectRole("r1");
+  card("架构分析");
+  expect(flow.view()).toMatchObject({ roleId: "r1", roleChosen: true });
+});
+
+test("a failing skill list load cannot wipe a skill adopted from another page", async () => {
+  const skills = skillStore([skill("k1", "验收")]);
+  const deps = storeDeps({ tasks: [] }, {}, {}, skills);
+  const flow = createTaskFlow(deps, () => {});
+  await flow.adoptSkill("k1");
+  vi.mocked(deps.listSkills).mockRejectedValueOnce(new Error("连接失败"));
+  await flow.loadSkills();
+  // 交接的 Skill 已经过服务端确认，后到的列表失败不能把它清掉。
+  expect(flow.view()).toMatchObject({ skillId: "k1", skillsError: "连接失败" });
+});
+
+test("adopting a skill switches only the skill and keeps the chosen role", async () => {
+  const skills = skillStore([skill("k1", "验收"), skill("k2", "架构")]);
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, roleStore([role("r1", "文档验收员")]), skills), () => {});
+  await flow.loadRoles();
+  await flow.loadSkills();
+  flow.selectRole("r1");
+  await flow.adoptSkill("k2");
+  expect(flow.view()).toMatchObject({ roleId: "r1", roleChosen: true, skillId: "k2" });
+});
+
+test("a restored draft role that no longer exists falls back to no role without crashing", async () => {
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, roleStore([role("r1")])), () => {});
+  await flow.loadRoles();
+  flow.selectRole("gone"); // 草稿里还原的角色已被另一个窗口删除
+  await flow.loadRoles();
+  expect(flow.view()).toMatchObject({ roles: [{ id: "r1" }], roleId: "", rolesError: undefined });
 });

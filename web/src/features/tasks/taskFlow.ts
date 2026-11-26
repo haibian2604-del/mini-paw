@@ -89,6 +89,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let skills: Skill[] = [];
   let skillsError: string | undefined;
   let skillId = "";
+  // 跨页交接的 Skill 已经过服务端 getSkill 确认；后到的列表失败不能把它清掉。
+  let skillAdopted = false;
 
   function view(): TaskView {
     return {
@@ -152,10 +154,11 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     notify();
   }
 
-  function selectRole(id: string) {
+  function selectRole(id: string, explicit = true) {
     // 生成计划和执行期间锁定角色变更。
     if (abort) return;
-    roleChosen = true;
+    // 工作流卡片的推荐不算用户显式选择，后面的卡片仍可重新推荐。
+    if (explicit) roleChosen = true;
     roleId = id;
     notify();
   }
@@ -165,11 +168,17 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     try {
       skills = await deps.listSkills();
       skillsError = undefined;
+      // 列表里没有已选项就复位（含跨页交接后被别的窗口删除）。
+      if (!skills.some((skill) => skill.id === skillId)) {
+        skillId = "";
+        skillAdopted = false;
+      }
     } catch (err) {
       skills = [];
       skillsError = err instanceof Error ? err.message : "无法读取 Skill 列表。";
+      // 交接的 Skill 已由服务端确认过，失败时保留选中，否则复位避免带过期 ID 提交。
+      if (!skillAdopted) skillId = "";
     }
-    if (!skills.some((skill) => skill.id === skillId)) skillId = "";
     notify();
   }
 
@@ -177,6 +186,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     // 与角色一致：生成计划和执行期间锁定变更。
     if (abort) return;
     skillId = id;
+    skillAdopted = false;
     notify();
   }
 
@@ -187,10 +197,12 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       const skill = await deps.getSkill(id);
       skills = [skill, ...skills.filter((item) => item.id !== skill.id)];
       skillId = skill.id;
+      skillAdopted = true;
       skillsError = undefined;
       error = undefined;
     } catch {
       skillId = "";
+      skillAdopted = false;
       error = SKILL_GONE;
       await loadSkills();
       return;
@@ -277,6 +289,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     roleId = task ? "" : roles.find((role) => role.isDefault)?.id ?? "";
     // 新任务默认不选 Skill；待执行任务沿用快照，更换需重新生成计划。
     skillId = "";
+    skillAdopted = false;
     notify();
   }
 

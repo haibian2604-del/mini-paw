@@ -3,7 +3,6 @@ import type { Skill, SkillInput, SkillPreview } from "./api";
 
 export type SkillDeps = {
   listSkills(): Promise<Skill[]>;
-  getSkill(id: string): Promise<Skill>;
   createSkill(input: SkillInput): Promise<Skill>;
   updateSkill(id: string, input: SkillInput): Promise<Skill>;
   deleteSkill(id: string): Promise<void>;
@@ -114,6 +113,7 @@ export function createSkillsFlow(deps: SkillDeps, notify: () => void) {
     if (pending) return;
     pending = "validating";
     error = undefined;
+    notice = undefined;
     formError = undefined;
     notify();
     try {
@@ -151,7 +151,8 @@ export function createSkillsFlow(deps: SkillDeps, notify: () => void) {
       notify();
       return;
     }
-    const target = overwrite ? conflict?.id : draft.id;
+    // 覆盖只对未改名的冲突记录生效；改过名就是另存，绝不 PUT 到别人的 ID 上。
+    const target = draft.id ?? (overwrite && conflict?.name === input.name ? conflict.id : undefined);
     pending = "saving";
     formError = undefined;
     notify();
@@ -163,9 +164,11 @@ export function createSkillsFlow(deps: SkillDeps, notify: () => void) {
       warnings = [];
       conflict = null;
       notice = target ? `已保存 Skill「${saved.name}」。` : `已创建 Skill「${saved.name}」。`;
+      error = undefined;
     } catch (err) {
       // 失败时保留已填写的内容，只提示服务端消息（含 409 重名）。
       formError = message(err, "保存失败，请重试。");
+      notice = undefined;
     } finally {
       pending = undefined;
       notify();
