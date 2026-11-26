@@ -466,11 +466,11 @@ export function TaskPage({ preview }: { preview: boolean }) {
       // 跨页交接：只拿到待选 ID，写入后立即从存储中消费掉。
       pendingSkill.current = takePendingSkill(sessionStorage);
     } catch { /* storage unavailable */ }
-    const draftRoleId = draft?.roleId;
+    const draftRole = draft ? { id: draft.roleId, chosen: draft.roleChosen } : undefined;
     void loadTasks()?.finally(() => setLoaded(true));
     // 角色列表到了再还原：草稿里的角色已被删除就退回默认，不选中不存在的记录。
     void flow.loadRoles().then(() => {
-      if (draftRoleId && flow.view().roles.some((role) => role.id === draftRoleId)) flow.selectRole(draftRoleId);
+      if (draftRole?.id && flow.view().roles.some((role) => role.id === draftRole.id)) flow.selectRole(draftRole.id, draftRole.chosen);
     });
     void flow.loadSkills();
     const pending = pendingSkill.current;
@@ -482,8 +482,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
   useEffect(() => {
     if (!flow || !view || view.task) return;
     if (!draftWritable.current) { draftWritable.current = true; return; }
-    writeTaskDraft({ goal, roleId: view.roleId });
-  }, [flow, goal, view?.roleId, view?.task]);
+    writeTaskDraft({ goal, roleId: view.roleId, roleChosen: view.roleChosen });
+  }, [flow, goal, view?.roleId, view?.roleChosen, view?.task]);
 
   useEffect(() => {
     if (!busy) return;

@@ -4,6 +4,7 @@ import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { TASK_SKILL_KEY, takePendingSkill } from "@/features/skills/api";
 import type { Skill } from "@/features/skills/api";
 import type { RolePreset, RolePresetInput, Task, TaskDetail, TaskStep } from "./api";
+import { bootTaskDraft, writeTaskDraft } from "./draft";
 import { createTaskFlow, type TaskDeps } from "./taskFlow";
 import { readTaskEvents } from "./taskStream";
 
@@ -819,6 +820,49 @@ test("a card recommendation never counts as an explicit role choice, so the next
   flow.selectRole("r1");
   card("架构分析");
   expect(flow.view()).toMatchObject({ roleId: "r1", roleChosen: true });
+});
+
+test("a restored draft saved as non-explicit still lets a card recommend a role", async () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    removeItem: (key: string) => { values.delete(key); },
+    setItem: (key: string, value: string) => { values.set(key, value); },
+  };
+  writeTaskDraft({ goal: "整理验收记录", roleId: "r1", roleChosen: false }, storage);
+  const roles = roleStore([
+    { ...role("r1", "文档验收员"), tag: "文档验收" },
+    { ...role("r2", "架构分析师"), tag: "架构分析" },
+  ]);
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, roles), () => {});
+  await flow.loadRoles();
+  // TaskPage 启动时的还原路径：草稿里的 roleChosen 决定这次选中算不算显式。
+  const draft = bootTaskDraft(null, storage)!;
+  flow.selectRole(draft.roleId, draft.roleChosen);
+  expect(flow.view()).toMatchObject({ roleId: "r1", roleChosen: false });
+  // 刷新后点另一张卡片：仍能重新推荐角色。
+  const recommended = recommendedRole(flow.view().roles, "架构分析", flow.view().roleChosen);
+  expect(recommended).toBe("r2");
+});
+
+test("a restored draft saved as explicit keeps its role against a card", async () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    removeItem: (key: string) => { values.delete(key); },
+    setItem: (key: string, value: string) => { values.set(key, value); },
+  };
+  writeTaskDraft({ goal: "整理验收记录", roleId: "r1", roleChosen: true }, storage);
+  const roles = roleStore([
+    { ...role("r1", "文档验收员"), tag: "文档验收" },
+    { ...role("r2", "架构分析师"), tag: "架构分析" },
+  ]);
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, roles), () => {});
+  await flow.loadRoles();
+  const draft = bootTaskDraft(null, storage)!;
+  flow.selectRole(draft.roleId, draft.roleChosen);
+  expect(flow.view()).toMatchObject({ roleId: "r1", roleChosen: true });
+  expect(recommendedRole(flow.view().roles, "架构分析", flow.view().roleChosen)).toBeUndefined();
 });
 
 test("a failing skill list load cannot wipe a skill adopted from another page", async () => {
