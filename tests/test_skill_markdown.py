@@ -97,6 +97,8 @@ def test_parse_lists_unknown_keys_as_warnings():
     pytest.param("---\nname: 简历\ndescription: 用途: 多余的冒号\n---\n正文", "不是合法的 YAML", id="illegal yaml"),
     pytest.param("---\nname: 简历\ndescription: '未闭合的引号\n---\n正文", "不是合法的 YAML", id="unterminated quote"),
     pytest.param("---\nname: 简历\n\tdescription: 用途\n---\n正文", "不是合法的 YAML（第 3 行）", id="tab indentation names the line"),
+    pytest.param("---\nname: 简历\ndescription: 用途\x00\n---\n正文", "不是合法的 YAML", id="control character"),
+    pytest.param("---\nname: a\u2028---\ndescription: b\n---\n正文", "多个 YAML 文档", id="multiple documents"),
 ])
 def test_parse_rejects_invalid_headers(content, problem):
     with pytest.raises(SkillMarkdownError, match=problem):
@@ -162,7 +164,9 @@ def test_preview_rejects_invalid_files_with_422_and_writes_nothing(tmp_path):
         before = stored(db)
         for content, problem in (("", "头部"), ("---\nname: 简历", "未闭合"), ("---\nname: 简历\nname: 诊断\ndescription: 用途\n---\n正文", "重复"),
                                  (FILE.replace("证据。", "证据。\nmetadata:\n  tool: Bash"), "嵌套"), ("---\nname: 简历\ndescription: 用途\n---\n", "正文"),
-                                 ("---\nname: 简历\ndescription: 用途\n---\n" + "字" * 12001, "正文")):
+                                 ("---\nname: 简历\ndescription: 用途\n---\n" + "字" * 12001, "正文"),
+                                 ("---\nname: 简历\ndescription: 用途\x00\n---\n正文", "不是合法的 YAML"),
+                                 ("---\nname: a\u2028---\ndescription: b\n---\n正文", "多个 YAML 文档")):
             response = client.post(PREVIEW, json={"content": content})
             assert response.status_code == 422 and response.headers["cache-control"] == "no-store", content
             assert (response.json()["error"]["code"], problem in response.json()["error"]["message"]) == ("http_422", True), content

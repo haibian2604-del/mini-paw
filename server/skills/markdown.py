@@ -6,6 +6,7 @@ NULL = "tag:yaml.org,2002:null"
 ANCHOR = "头部不支持锚点（&）和别名（*），请改写为普通文本。"
 NOT_MAPPING = "文件头部必须是 name、description 的键值映射。"
 NESTED = "头部的键和值必须是文本，不能使用列表或嵌套结构。"
+MULTI_DOCUMENT = "文件包含多个 YAML 文档。"
 KNOWN_KEYS = ("name", "description")
 COLLECTION_START = (yaml.events.SequenceStartEvent, yaml.events.MappingStartEvent)
 COLLECTION_END = (yaml.events.SequenceEndEvent, yaml.events.MappingEndEvent)
@@ -45,13 +46,19 @@ def _split(text: str) -> tuple[str, str]:
 
 def _header(source: str) -> dict[str, str]:
     """只接受一层「键: 文本」映射：逐事件检查、不构造对象，锚点、别名、标签、嵌套与重复键一律报错。"""
-    loader = yaml.SafeLoader(source)
+    loader = None  # 构造时 Reader 就会因控制字符抛 ReaderError，所以构造也要在 try 内
     fields: dict[str, str] = {}
     pending: str | None = None  # 根映射中正在等待取值的键
     depth = 0  # 根映射开始后为 1；嵌套集合在开始事件处即报错
+    documents = 0  # 只允许一个 YAML 文档：U+2028、NEL 会被当成换行，其后的 --- 会开启第二个文档
     try:
+        loader = yaml.SafeLoader(source)
         while loader.check_event():
             event = loader.get_event()
+            if isinstance(event, yaml.events.DocumentStartEvent):
+                documents += 1
+                if documents > 1:
+                    raise SkillMarkdownError(MULTI_DOCUMENT)
             label = "的键" if pending is None else f"「{pending}」"
             if isinstance(event, yaml.events.AliasEvent) or getattr(event, "anchor", None):
                 raise SkillMarkdownError(ANCHOR)
@@ -84,7 +91,8 @@ def _header(source: str) -> dict[str, str]:
         mark = getattr(exc, "problem_mark", None)
         raise SkillMarkdownError(f"头部不是合法的 YAML（第 {mark.line + 2} 行）。" if mark else "头部不是合法的 YAML。") from exc
     finally:
-        loader.dispose()
+        if loader is not None:
+            loader.dispose()
     if not fields:
         raise SkillMarkdownError(NOT_MAPPING)
     return fields

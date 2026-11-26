@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ValidationError, field_validator
+from pydantic import BaseModel, ValidationError, field_validator, model_validator
 
 from server.skills import repository as repo
 from server.skills.markdown import SkillMarkdownError, parse_skill_markdown, render_skill_markdown
@@ -41,6 +41,17 @@ class SkillInput(BaseModel):
         if not 1 <= len(body) <= 12000 or not body.strip():
             raise ValueError("Invalid body")
         return body
+
+    @model_validator(mode="after")
+    def utf8_text(self):
+        # JSON 转义的孤立代理项（如 \ud800）能通过 str 校验，但 sqlite3 按 UTF-8 编码字段时会抛 UnicodeEncodeError → 500。
+        # 逐字段检查：相邻两个字段拼起来可能恰好是合法代理对。
+        try:
+            for value in (self.name, self.description, self.body):
+                value.encode("utf-8")
+        except UnicodeEncodeError:
+            raise HTTPException(422, "内容不是有效的 UTF-8 文本。") from None
+        return self
 
 
 class ImportInput(BaseModel):

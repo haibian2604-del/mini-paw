@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import uuid
 from contextlib import closing
@@ -18,6 +19,7 @@ BASE = "/api/skills"
 SKILL = {"name": "简历与 JD 对照", "description": "逐条比对岗位要求与简历证据。", "body": "## 步骤\n1. 拆解 JD\n2. 对照简历\n"}
 CONFLICT = {"error": {"code": "skill_exists", "message": "Skill 名称已存在。"}}
 INVALID = {"error": {"code": "invalid_request", "message": "请求参数不合法"}}
+NOT_UTF8 = {"error": {"code": "http_422", "message": "内容不是有效的 UTF-8 文本。"}}
 SEEDS = {
     SEED_SKILL_IDS["acceptance"]: "基于本机资料生成验收简报",
     SEED_SKILL_IDS["architecture"]: "GitHub 仓库架构深度调研",
@@ -153,6 +155,21 @@ def test_invalid_body_is_422_and_not_stored(tmp_path, body):
         for response in (client.post(BASE, json=body), client.put(f"{BASE}/{before['id']}", json=body)):
             assert response.status_code == 422 and response.json() == INVALID
         assert [row for row in client.get(BASE).json()["items"] if not row["id"].startswith("00000000-")] == [before]
+
+
+def test_lone_surrogate_in_any_field_is_422_and_not_stored(tmp_path):
+    """JSON 转义的孤立代理项能通过 str 校验，但 sqlite3 无法按 UTF-8 编码写入；两个入口都在校验层拦下。"""
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        before = client.post(BASE, json=SKILL).json()
+        bodies = [json.dumps(SKILL | {field: "\ud800"}) for field in ("name", "description", "body")]
+        bodies.append(json.dumps(SKILL | {"name": "\ud800", "description": "\udc00"}))  # 相邻拼成合法代理对，单字段仍非法
+        for raw in bodies:  # 无法用 json= 传：客户端编码请求体时同样会失败
+            responses = [client.post(BASE, content=raw, headers={"content-type": "application/json"}),
+                         client.put(f"{BASE}/{before['id']}", content=raw, headers={"content-type": "application/json"})]
+            assert [response.status_code for response in responses] == [422, 422], raw
+            assert all(response.json() == NOT_UTF8 and response.headers["cache-control"] == "no-store" for response in responses), raw
+    assert stored(db) == [tuple(before[key] for key in ("id", "name", "description", "body", "created_at", "updated_at"))]  # 未写入、目标未变
 
 
 def test_length_limits_apply_after_stripping(tmp_path):
