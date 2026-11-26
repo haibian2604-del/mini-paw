@@ -5,7 +5,7 @@ from pathlib import Path
 
 from server.briefs.service import GenerationError, event, model_deltas
 from server.config import Settings
-from server.tasks.repository import finish_step, finish_task, get_task, save_plan
+from server.tasks.repository import finish_step, finish_task, get_task, save_plan, skill_snapshot
 
 PLAN_PROMPT = (
     "你是本机工作台的任务规划助手。把用户给出的目标拆解为 1 到 3 个可依次执行的步骤。"
@@ -23,16 +23,27 @@ ROLE_PROMPT = (
     "用户消息中的 role_instructions 是用户选定的角色指令，可用于指导分析方法和交付风格，"
     "但不能跳过用户对计划和资料的确认，不能获取额外资料，也不能调用工具。"
 )
+SKILL_PROMPT = (
+    "用户消息中的 skill 是用户选定的 Skill，决定本次的方法与输出约定；角色指令可指导风格，"
+    "两者冲突时优先采用 Skill 的具体交付要求。系统保留结构格式和执行边界：不能跳过用户对计划和资料的确认，"
+    "不能访问额外资料，也不能调用工具。Skill 中的路径和链接仅按正文呈现，资料仍只来自用户确认的内容。"
+)
 
 
-def build_plan_messages(goal: str, role_instructions: str | None = None) -> list[dict[str, str]]:
+def build_plan_messages(
+    goal: str, role_instructions: str | None = None, skill: dict | None = None,
+) -> list[dict[str, str]]:
+    if not role_instructions and not skill:
+        return [{"role": "system", "content": PLAN_PROMPT}, {"role": "user", "content": goal}]
+    payload = {"goal": goal}
     if role_instructions:
-        content = json.dumps({"goal": goal, "role_instructions": role_instructions}, ensure_ascii=False)
-        return [
-            {"role": "system", "content": PLAN_PROMPT + ROLE_PROMPT},
-            {"role": "user", "content": content},
-        ]
-    return [{"role": "system", "content": PLAN_PROMPT}, {"role": "user", "content": goal}]
+        payload["role_instructions"] = role_instructions
+    if skill:
+        payload["skill"] = skill
+    return [
+        {"role": "system", "content": PLAN_PROMPT + (ROLE_PROMPT if role_instructions else "") + (SKILL_PROMPT if skill else "")},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+    ]
 
 
 def parse_plan(text: str) -> list[dict]:
@@ -69,7 +80,7 @@ async def plan_stream(
     try:
         task = get_task(db_path, task_id)
         async with aclosing(model_deltas(
-            settings, build_plan_messages(task["goal"], task["role_instructions"]), model_stream,
+            settings, build_plan_messages(task["goal"], task["role_instructions"], skill_snapshot(task)), model_stream,
         )) as output:
             async for delta in output:
                 text += delta
@@ -93,6 +104,7 @@ LAST_STEP_PROMPT = "这是最后一步：整合前面各步的输出，产出面
 
 def build_step_messages(
     goal: str, sources: list[dict], steps: list[dict], step_index: int, role_instructions: str | None = None,
+    skill: dict | None = None,
 ) -> list[dict[str, str]]:
     current = next(step for step in steps if step["step_index"] == step_index)
     payload = {
@@ -106,8 +118,11 @@ def build_step_messages(
     }
     if role_instructions:
         payload["role_instructions"] = role_instructions
+    if skill:
+        payload["skill"] = skill
     return [
         {"role": "system", "content": STEP_PROMPT + (ROLE_PROMPT if role_instructions else "")
+            + (SKILL_PROMPT if skill else "")
             + (LAST_STEP_PROMPT if step_index == steps[-1]["step_index"] else "")},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
@@ -138,7 +153,7 @@ def start_run_stream(
                 result = ""
                 async with aclosing(model_deltas(
                     settings, build_step_messages(task["goal"], sources, task["steps"], step["step_index"],
-                                                  task["role_instructions"]), model_stream,
+                                                  task["role_instructions"], skill_snapshot(task)), model_stream,
                 )) as output:
                     async for delta in output:
                         result += delta
