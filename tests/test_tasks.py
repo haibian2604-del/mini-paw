@@ -294,7 +294,8 @@ def test_unknown_task_is_404_and_list_excludes_steps(tmp_path):
             with closing(connect(db)) as connection, connection:
                 connection.execute("UPDATE tasks SET created_at=? WHERE id=?", (timestamp, task_id))
         repo.save_plan(db, "task1", [STEP])
-        assert client.get("/api/tasks/nope").status_code == 404
+        missing = client.get("/api/tasks/nope")
+        assert (missing.status_code, missing.headers["cache-control"]) == (404, "no-store")
         items = client.get("/api/tasks").json()["items"]
         detail = client.get("/api/tasks/task1").json()
         assert detail["steps"][0]["title"] == STEP["title"]
@@ -737,7 +738,9 @@ def test_role_snapshot_reaches_plan_and_every_step_and_outlives_the_preset(tmp_p
     assert "EDITED" not in json.dumps(seen, ensure_ascii=False)
 
 
-def test_plan_with_deleted_role_is_404_before_slot_or_task(tmp_path):
+@pytest.mark.parametrize("skill_id", [None, "not-a-uuid"], ids=["skill unset", "role precedes skill"])
+def test_plan_with_deleted_role_is_404_before_slot_or_task(tmp_path, skill_id):
+    """角色检查先于 Skill 检查：两者都失效时仍是 role_preset_not_found。"""
     settings, db = prepare(tmp_path)
     preset_id = create_preset(db, ROLE["name"], ROLE["instructions"])["id"]
     delete_preset(db, preset_id)
@@ -749,7 +752,7 @@ def test_plan_with_deleted_role_is_404_before_slot_or_task(tmp_path):
         app = create_app(settings)
         async with app.router.lifespan_context(app):
             app.state.model_stream = forbidden
-            async with StreamConnection(app, PLAN_BODY | {"role_preset_id": preset_id}, PLAN_PATH) as stream:
+            async with StreamConnection(app, PLAN_BODY | {"role_preset_id": preset_id, "skill_id": skill_id}, PLAN_PATH) as stream:
                 assert stream.status == 404
                 assert (await stream.json()) == {"error": {
                     "code": "role_preset_not_found", "message": "所选角色预设已不存在，请重新选择。"}}

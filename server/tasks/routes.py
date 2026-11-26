@@ -13,7 +13,6 @@ from server.tasks.role_presets import PresetExists, create_preset, delete_preset
 from server.tasks.service import plan_stream, start_run_stream
 
 router = APIRouter(prefix="/api/tasks")
-NO_STORE = {"Cache-Control": "no-store"}
 
 
 class PlanRequest(BaseModel):
@@ -223,7 +222,7 @@ def _public(task: dict) -> dict:
 
 @router.get("")
 def history(request: Request):
-    return JSONResponse({"items": [_public(task) for task in list_tasks(request.app.state.db_path)]}, headers=NO_STORE)
+    return {"items": [_public(task) for task in list_tasks(request.app.state.db_path)]}
 
 
 @router.get("/{task_id}")
@@ -231,4 +230,4 @@ def detail(task_id: str, request: Request):
     task = get_task(request.app.state.db_path, task_id)
     if task is None:
         raise HTTPException(404, "找不到该任务")
-    return JSONResponse(_public(task) | {"skill_snapshot": skill_snapshot(task)}, headers=NO_STORE)
+    return _public(task) | {"skill_snapshot": skill_snapshot(task)}
