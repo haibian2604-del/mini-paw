@@ -169,6 +169,13 @@ export function createSkillsFlow(deps: SkillDeps, notify: () => void) {
       // 失败时保留已填写的内容，只提示服务端消息（含 409 重名）。
       formError = message(err, "保存失败，请重试。");
       notice = undefined;
+      // 预览之后才被别的窗口占用了同名：重新查一次同名记录，把「覆盖」按钮还回来，而不是死胡同。
+      if (!draft.id) {
+        try {
+          const existing = (await deps.listSkills()).find((skill) => skill.name === input.name);
+          if (existing) conflict = { id: existing.id, name: existing.name };
+        } catch { /* 列表读取失败时保留服务端原始错误 */ }
+      }
     } finally {
       pending = undefined;
       notify();

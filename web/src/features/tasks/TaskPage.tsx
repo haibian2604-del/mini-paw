@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { AssistantModel, HistoryDrawer, SaveAssistantBrief, SourceChips, SourcePickerModal } from "@/features/assistant/Controls";
-import { TASK_GOAL_KEY, WorkflowCards, recommendedRole } from "@/features/assistant/Workflows";
+import { WorkflowCards, recommendedRole } from "@/features/assistant/Workflows";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -374,6 +374,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
             <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
             <TaskRole name={task.role_name} />
             <TaskSkill name={task.skill_name} />
+            <TaskSkillSnapshot snapshot={task.skill_snapshot} />
             <h3 className="pane-title">任务交付物</h3>
             {task.result ? <>
               <SafeMarkdown text={task.result} />
@@ -401,6 +402,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
           <p className="wrap-anywhere">{task.goal}</p>
           <TaskRole name={task.role_name} />
           <TaskSkill name={task.skill_name} />
+          <TaskSkillSnapshot snapshot={task.skill_snapshot} />
           <p role="status" className="flex flex-wrap items-center gap-2 text-sm">
             <span className="work-tag">{statusLabels[task.status]}</span>
             {task.error_code && (
@@ -458,10 +460,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
     booted.current = true;
     let draft: TaskDraft | null = null;
     try {
-      // 启动时先合并跨页草稿（目标 + 角色），卡片目标优先于草稿。
-      const cardGoal = sessionStorage.getItem(TASK_GOAL_KEY);
-      if (cardGoal) sessionStorage.removeItem(TASK_GOAL_KEY);
-      draft = bootTaskDraft(cardGoal);
+      // 启动时还原跨页草稿（目标 + 角色）；工作流卡片已经就地写入表单，不再走存储交接。
+      draft = bootTaskDraft();
       if (draft?.goal) setGoal(draft.goal);
       // 跨页交接：只拿到待选 ID，写入后立即从存储中消费掉。
       pendingSkill.current = takePendingSkill(sessionStorage);

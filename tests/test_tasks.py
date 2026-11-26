@@ -981,6 +981,27 @@ def test_plan_with_missing_skill_is_404_before_slot_or_task(tmp_path, malformed)
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("skill_id", ["", "x" * 65], ids=["empty", "overlong"])
+def test_plan_with_malformed_skill_id_is_422_before_slot_or_task(tmp_path, skill_id):
+    """空或超长的 skill_id 被请求体校验拦住：不占名额、不建任务、不碰模型。"""
+    settings, db = prepare(tmp_path)
+
+    async def scenario():
+        async def forbidden(*args):
+            pytest.fail("Rejected request reached model")
+            yield ""
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            app.state.model_stream = forbidden
+            async with StreamConnection(app, PLAN_BODY | {"skill_id": skill_id}, PLAN_PATH) as stream:
+                assert stream.status == 422
+                assert (await stream.json()) == {"error": {
+                    "code": "invalid_request", "message": "请求参数不合法"}}
+            assert app.state.generation_busy is False
+        assert list_tasks(db) == []
+    asyncio.run(scenario())
+
+
 def test_duplicate_request_is_found_before_the_skill_lookup(tmp_path):
     """重复请求仍按 request_id 返回原任务：即使它用的 Skill 已删除，也不该是 404。"""
     settings, db = prepare(tmp_path)

@@ -204,6 +204,25 @@ test("a name conflict can be resolved by overwriting the existing record or savi
   expect(flow.view()).toMatchObject({ form: undefined, selectedId: "a", notice: "已保存 Skill「简历与 JD 对照」。" });
 });
 
+test("a name taken after the preview hands overwriting back instead of a dead end", async () => {
+  // 预览时没有同名记录；保存前另一个窗口建了同名 Skill，服务端返回 409。
+  const { deps } = store([skill("a", "简历与 JD 对照", { body: "旧正文" })]);
+  const flow = createSkillsFlow(deps, () => {});
+  await flow.load();
+  await flow.startImport(importFile("---\nname: 简历与 JD 对照\n---\n新正文"));
+  expect(flow.view().conflict).toBeNull();
+  vi.mocked(deps.createSkill).mockRejectedValueOnce(new Error("Skill 名称已存在。"));
+  await flow.save();
+  // 保留表单与服务端文案，同时重新查出同名记录，让「覆盖同名 Skill」重新可用。
+  expect(flow.view()).toMatchObject({
+    formError: "Skill 名称已存在。", conflict: { id: "a", name: "简历与 JD 对照" },
+  });
+  await flow.save(true);
+  expect(deps.updateSkill).toHaveBeenCalledWith("a", {
+    name: "简历与 JD 对照", description: "对照岗位要求与简历证据。", body: "## 方法\n\n逐条比对。",
+  });
+});
+
 test("another name saves a new record and keeps the conflicting one untouched", async () => {
   const { deps, items } = store([skill("a", "简历与 JD 对照", { body: "旧正文" })]);
   vi.mocked(deps.previewImport).mockResolvedValueOnce(preview({ conflict: { id: "a", name: "简历与 JD 对照" } }));

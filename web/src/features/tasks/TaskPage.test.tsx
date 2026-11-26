@@ -92,10 +92,16 @@ test("the disclosure names the selected role and skill and degrades gracefully",
   expect(html).toContain(SKILL_SECRET_NOTICE);
 });
 
-test("every task screen shows the snapshot skill name, and nothing when there is none", () => {
+test("every task screen shows the snapshot skill name and body in review, after completion and in history", () => {
   const view = idleView({ task: detail(), phase: "ready" });
   for (const phase of ["ready", "running", "done", "idle"] as const) {
     expect(renderToStaticMarkup(<TaskStage view={{ ...view, phase }} preview={false} />)).toContain("Skill · 求职技能");
+  }
+  // 完成后和历史回查都得能读回原 Skill 正文，否则「可回查」只在审阅阶段成立。
+  for (const phase of ["ready", "done", "idle"] as const) {
+    const html = renderToStaticMarkup(<TaskStage view={{ ...view, phase }} preview={false} />);
+    expect(html).toContain("查看 Skill 正文");
+    expect(html).toContain("逐条比对岗位要求与简历证据");
   }
   // 没有 Skill 快照时只显示角色，披露也只提角色。
   const roleOnly = renderToStaticMarkup(

@@ -9,7 +9,7 @@
 - 非 GET 请求均带 `Origin: http://127.0.0.1:8000`；SSE 用 `curl -sN`。密钥未记录、未打印。
 - **验收开始时真机模型被账号限额阻塞**（GLM-5.3-Flash，429 code 1308），因此先拆成两段：不需要模型的接口项在 8000 上验证；需要模型流的「传参 / 快照 / 失效 / 无 Skill」四条路径用本机假模型完整验证，原始捕获在 `/tmp/fake-model-requests.jsonl`。
 - 之后在同一份代码上用 **DeepSeek 覆盖**（`deepseek-flash`）另起 8001 实例 + 临时数据目录，把 ②③⑤ 与角色/Skill 冲突探针补成**真实模型输出**验收（见第二节）。未改动 `settings.env`、未触碰 8000 实例。
-- 单元与构建：`pnpm --dir web exec vitest run` → **161 passed**（基线 109；本任务与其复审修复合计 +52）；`pnpm --dir web build` 通过；`uv run pytest -q` → **394 passed**（后端未改动）。
+- 单元与构建（终审修复后重跑）：`pnpm --dir web exec vitest run` → **165 passed**（基线 109；本任务与其复审/终审修复合计 +56）；`pnpm --dir web build` 通过；`uv run pytest -q` → **396 passed**（后端逻辑未改动，新增 2 条参数化断言：`skill_id` 为空/超长返回 422）。
 - **验收结束时 8000 仍在运行**（`pgrep -f "uvicorn server.app"` 可查，pid 87096/87100，`/api/health` → `{"status":"ok"}`，未被本次验收重启或写入）；8001 假模型实例与假模型进程（9911）已停止，临时数据目录 `/tmp/acc-data`、`/tmp/acc-sources` 已删除；DeepSeek 覆盖用的 8001 实例已停，`/tmp/mp-skill-accept/` 已删除。
 ## 结论汇总
 
@@ -381,9 +381,9 @@ glm-5.4      -> HTTP 429 {"error":{"code":"1308","message":"已达到 5 小时�
 
 ## 五、待人工执行清单（浏览器）
 
-1. **真实模型的浏览器 UI 流程**（接口层已由第二节用真实模型验证，这里只剩 UI 那一半）：Skills 菜单 → 新建或导入「简历与 JD 对照」→ 查看正文 → 在 Agent 中使用 → 选「求职顾问」角色 → 填写目标 → 生成三步计划（确认页展示 Skill 快照）→ 选择 JD 与简历片段 → 确认执行 → 完成后回查 Skill 快照与角色名称；再按计划「验收 3」在生成计划后于另一窗口编辑/删除该 Skill、重启服务，确认待执行任务仍按原快照执行。
+1. **真实模型的浏览器 UI 流程**（接口层已由第二节用真实模型验证，这里只剩 UI 那一半）：Skills 菜单 → 新建或导入「简历与 JD 对照」→ 查看正文 → 在 Agent 中使用 → 选「求职顾问」角色 → 填写目标 → 生成三步计划（确认页展示 Skill 快照）→ 选择 JD 与简历片段 → 确认执行 → 完成后回查 Skill 快照与角色名称（审阅、完成后、历史三个阶段的快照正文都由 `TaskPage.test.tsx` 的静态用例断言存在，浏览器里只需确认展开交互）；再按计划「验收 3」在生成计划后于另一窗口编辑/删除该 Skill、重启服务，确认待执行任务仍按原快照执行。
 2. Skills 页 375px 宽度下的列表/详情布局、`导入 SKILL.md` 的文件选择器（`.md`/`text/markdown`）、`导出 SKILL.md` 的浏览器下载文件名、删除确认框焦点与 Esc。
 3. 键盘走查：列表按钮、编辑/删除、弹窗内三字段与「覆盖同名 Skill / 保存 / 取消」、`aria-required` 与错误提示朗读、状态区（`role="status"`/`role="alert"`）播报。
 4. 跨页草稿保护：「在 Agent 中使用」跳转后目标预填、Skill 已选中；在工作流卡片上「显式选过角色不被卡片推荐覆盖」；有未提交草稿时只切换 Skill。
-5. 多窗口：A 窗打开某 Skill 的编辑、B 窗删除同一 Skill 后 A 窗保存 → 保留表单并提示「找不到该 Skill」；A 窗选中该 Skill 时 B 窗删除 → 计划 404 后复位选择并提示重选。
+5. 多窗口：A 窗打开某 Skill 的编辑、B 窗删除同一 Skill 后 A 窗保存 → 保留表单并提示「找不到该 Skill」；A 窗选中该 Skill 时 B 窗删除 → 计划 404 后复位选择并提示重选；A 窗导入预览后 B 窗抢先建同名 → A 窗保存 409 后弹窗里重新出现「覆盖同名 Skill」。
 6. 预览模式（`?preview=1`）：Skills 页显示示例数据、Actions 禁用、Network 面板无 `/api/skills` 请求；Agent 页示例任务的 Skill 快照可展开。

@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { TASK_GOAL_KEY, recommendedRole, writeTaskHandoff } from "@/features/assistant/Workflows";
+import { recommendedRole } from "@/features/assistant/Workflows";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { TASK_SKILL_KEY, takePendingSkill } from "@/features/skills/api";
 import type { Skill } from "@/features/skills/api";
@@ -778,8 +778,9 @@ test("a workflow-card handoff id is consumed once and selects that skill for the
     removeItem: (key: string) => { values.delete(key); },
     setItem: (key: string, value: string) => { values.set(key, value); },
   };
-  writeTaskHandoff("整理验收记录", "k1", storage);
-  expect(values.get(TASK_GOAL_KEY)).toBe("整理验收记录");
+  writeTaskDraft({ goal: "整理验收记录", roleId: "", roleChosen: false }, storage);
+  // Skill 详情页的「在 Agent 中使用」只写待选 ID（bringSkillToTask），目标仍走草稿。
+  storage.setItem(TASK_SKILL_KEY, "k1");
   // TaskPage 启动时消费待选 ID：读一次就删除，刷新页面不会再次选中。
   const pending = takePendingSkill(storage);
   expect(pending).toBe("k1");
