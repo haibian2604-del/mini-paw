@@ -505,6 +505,8 @@ def test_upgrade_from_v18_keeps_bookmarks_and_anonymous_tracking(tmp_path):
         assert [tuple(row) for row in connection.execute("SELECT * FROM github_tracking")] == [("owner/name", "2026-11-20")]
         assert connection.execute("SELECT * FROM github_connection").fetchall() == []
         assert connection.execute("SELECT * FROM github_credential_refs").fetchall() == []
+        assert connection.execute("SELECT count(*) FROM github_cache_pages").fetchone()[0] == 0
+        assert connection.execute("SELECT count(*) FROM github_repo_preferences").fetchone()[0] == 0
 
 
 def test_concurrent_saves_leave_no_orphaned_credential_refs(serve):

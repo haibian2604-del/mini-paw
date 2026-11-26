@@ -16,7 +16,7 @@ import httpx
 from starlette.concurrency import run_in_threadpool
 
 from server.briefs.repository import now
-from server.github import credentials
+from server.github import credentials, repository
 from server.github.client import GitHubClient, GitHubError
 from server.storage.db import connect
 
@@ -140,6 +140,8 @@ def _persist_locked(db_path, keychain, token: str, user: dict, capabilities: dic
         with closing(connect(db_path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM github_connection")
+            if previous is not None:
+                repository.purge_connection(db, previous["id"])
             db.execute(
                 "INSERT INTO github_connection (id,user_id,login,avatar_url,keychain_ref,state,capabilities_json,"
                 "cleanup_pending,last_sync_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,0,NULL,?,?)",
@@ -164,6 +166,7 @@ def disconnect(db_path, keychain) -> None:
         raise NotConnected("尚未连接 GitHub 账号。")
     with closing(connect(db_path)) as db, db:
         db.execute("BEGIN IMMEDIATE")
+        repository.purge_connection(db, previous["id"])
         db.execute("DELETE FROM github_connection WHERE id=?", (previous["id"],))
         db.execute("UPDATE github_credential_refs SET state='cleanup' WHERE keychain_ref=?",
                    (previous["keychain_ref"],))

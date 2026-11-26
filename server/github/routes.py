@@ -1,6 +1,7 @@
 """GitHub 路由：/api/github。连接、同步、缓存查询与摘要；no-store 由 server/app.py 的中间件统一提供。"""
 
 import re
+import time
 from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -157,7 +158,7 @@ def _validated(db_path, row, resource: str, supplied: dict[str, str]) -> dict:
     return sync.normalise(resource, supplied)
 
 
-def _cache(db_path, row, resource: str, key: str, page: int):
+def _cache(db_path, row, resource: str, key: str, page: int, clock):
     stored = repository.get_page(db_path, row["id"], resource, key, page)
     envelope = {"items": [], "checked_at": None, "stale": False, "partial": False, "next_page": None,
                 "next_allowed_at": None, "error": None}
@@ -169,7 +170,9 @@ def _cache(db_path, row, resource: str, key: str, page: int):
                     error=stored["error_code"])
     if envelope["items"]:
         return envelope
-    if stored["error_code"] == sync.COOLING:
+    cooling = stored["error_code"] == "github_rate_limited" and stored["next_allowed_at"] is not None \
+        and sync.epoch(stored["next_allowed_at"]) > clock()
+    if cooling:  # 限流且无旧正文可回退：按冷却上报，而不是 503
         return _error(429, "github_cooling_down", COOLING, next_allowed_at=stored["next_allowed_at"])
     if stored["error_code"]:
         return _error(503, "github_unavailable", UNAVAILABLE, next_allowed_at=stored["next_allowed_at"])
@@ -211,7 +214,7 @@ def _guard(request: Request, resource: str):
         return _state_error(row)
     supplied = dict(request.query_params)
     raw_page = supplied.pop("page", "1")
-    if not raw_page.isdigit() or int(raw_page) < 1:
+    if not (raw_page.isascii() and raw_page.isdigit()) or int(raw_page) < 1:
         return _error(422, "invalid_request", "请求参数不合法")
     try:
         flt = _validated(db_path, row, resource, supplied)
@@ -225,9 +228,10 @@ def _page(request: Request, resource: str):
     if not isinstance(context, tuple):
         return context
     db_path, row, flt, page = context
+    clock = getattr(request.app.state, "github_clock", None) or time.time
     if resource == "activity":
         return _activity(db_path, row)
-    return _cache(db_path, row, resource, sync.query_key(resource, flt), page)
+    return _cache(db_path, row, resource, sync.query_key(resource, flt), page, clock)
 
 
 @router.get("/repos")

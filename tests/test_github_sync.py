@@ -366,6 +366,25 @@ def test_rate_limit_sets_cooldown_and_blocks_manual_refresh(ws):
     assert ws.sync("repos") == {"updated": ["repos"], "failed": [], "next_allowed_at": None}
 
 
+def test_rate_limited_first_sync_reports_cooling_and_cached_sync_stays_stale(ws):
+    ws.upstream.on("/user/repos", failure(429, **{"Retry-After": "120"}))
+    assert ws.sync("repos")["failed"][0]["error"] == "github_rate_limited"
+
+    body = ws.client.get(f"{BASE}/repos")                       # 无缓存可回退 → 429 冷却
+    assert (body.status_code, body.json()["error"]["code"]) == (429, "github_cooling_down")
+    assert body.json()["next_allowed_at"] == sync.iso(NOW + 120)
+
+    ws.clock.advance(120)
+    ws.upstream.on("/user/repos", ok([repo_item(1, "octocat/hello")]))
+    assert ws.sync("repos")["updated"] == ["repos"]
+    ws.clock.advance(10)
+    ws.upstream.on("/user/repos", failure(429, **{"Retry-After": "120"}))
+    assert ws.sync("repos")["failed"][0]["error"] == "github_rate_limited"
+    body = ws.client.get(f"{BASE}/repos")                       # 已有缓存 → 200 陈旧条目
+    assert (body.status_code, body.json()["error"], len(body.json()["items"])) == (
+        200, "github_rate_limited", 1)
+
+
 def test_rate_limited_403_uses_the_reset_epoch_and_no_hint_defaults_to_60(ws):
     ws.upstream.on("/user/starred", failure(403, **{"X-RateLimit-Remaining": "0",
                                                     "X-RateLimit-Reset": str(int(NOW + 400))}))
@@ -520,6 +539,16 @@ def test_activity_collects_recent_commits_releases_and_merged_pulls(ws):
     assert {item["repo_url"] for item in body["items"]} == {"https://github.com/octocat/hello"}
 
 
+def test_activity_pulls_rejected_next_link_marks_partial(ws):
+    track(ws, 1, "octocat/hello")
+    ws.upstream.on("/repos/octocat/hello/commits", ok([]))
+    ws.upstream.on("/repos/octocat/hello/releases", ok([]))
+    ws.upstream.on("/repos/octocat/hello/pulls",
+                   ok([pull_item(3, NOW - DAY)], Link=link("https://evil.example/repos/octocat/hello/pulls?page=2")))
+    assert ws.sync("activity")["updated"] == ["activity:octocat/hello"]
+    assert ws.client.get(f"{BASE}/activity").json()["partial"] is True
+
+
 def test_summary_counts_from_cached_rows(ws):
     ws.upstream.on("/notifications", ok([
         notification(1, "Issue", "https://api.github.com/repos/octocat/hello/issues/1"),
@@ -582,6 +611,25 @@ def test_identical_requests_merge_and_a_single_account_is_serialised(ws):
     assert ws.upstream.peak == 1                       # 同一账号上游请求串行
 
 
+def test_merged_failures_are_recorded_once(ws):
+    """同一合并请求的两个等待者只记一次失败：退避从 120 继续，而不是跳到 240。"""
+    ws.upstream.on("/user/repos", failure(429, **{"Retry-After": "60"}))
+
+    async def twin():
+        return await asyncio.gather(ws.fetch("repos"), ws.fetch("repos"))
+
+    merged = asyncio.run(twin())
+    assert all(result["failed"][0]["error"] in ("github_rate_limited", "github_cooling_down")
+               for result in merged)
+    assert all(result["next_allowed_at"] == sync.iso(NOW + 60) for result in merged)
+    assert len(ws.upstream.params("/user/repos")) == 1  # 只有一次上游请求
+
+    ws.clock.advance(60)
+    ws.upstream.on("/user/repos", failure(500))
+    result = ws.sync("repos")
+    assert int(sync.epoch(result["failed"][0]["next_allowed_at"]) - ws.clock()) == 120
+
+
 # ---------- 换号 / 解绑 / 换令牌 ----------
 
 def _switch(ws, account, token):
@@ -627,7 +675,8 @@ def test_switching_account_cannot_receive_the_old_response(ws):
     assert ws.client.get(f"{BASE}/repos").json()["items"] == []
 
 
-def test_cache_rows_are_isolated_per_connection_id(ws):
+def test_cache_rows_are_purged_when_the_connection_is_replaced(ws):
+    """旧连接的缓存行随切换一起删除：新连接绝不读到旧账号数据，旧行也不再留存。"""
     ws.upstream.on("/user/repos", ok([repo_item(1, "octocat/hello")]))
     ws.sync("repos")
     _switch(ws, ACCOUNT, NEW_TOKEN)
@@ -635,8 +684,47 @@ def test_cache_rows_are_isolated_per_connection_id(ws):
     ws.sync("repos")
     new_id = rows(ws.db, "SELECT id FROM github_connection")[0][0]
     assert repository.get_page(ws.db, new_id, "repos", sync.query_key("repos", None), 1)["items"] == []
-    assert repository.get_page(ws.db, ws.connection_id, "repos", sync.query_key("repos", None), 1)["items"]
+    assert repository.get_page(ws.db, ws.connection_id, "repos", sync.query_key("repos", None), 1) is None
+    assert rows(ws.db, "SELECT count(*) FROM github_cache_pages") == [(1,)]
     assert ws.client.get(f"{BASE}/repos").json()["items"] == []
+
+
+def test_disconnect_purges_cache_and_preference_rows(ws):
+    ws.upstream.on("/user/repos", ok([repo_item(1, "octocat/hello")]))
+    ws.sync("repos")
+    with closing(connect(ws.db)) as db, db:
+        db.execute("INSERT INTO github_repo_preferences VALUES(?,?,?,?,?,?,?)",
+                   (ws.connection_id, 1, "octocat/hello", 0, 1, "[]", ""))
+    assert rows(ws.db, "SELECT count(*) FROM github_cache_pages") == [(1,)]
+
+    assert ws.client.delete(f"{BASE}/connection").status_code == 204
+    assert rows(ws.db, "SELECT count(*) FROM github_cache_pages") == [(0,)]
+    assert rows(ws.db, "SELECT count(*) FROM github_repo_preferences") == [(0,)]
+
+
+def test_rebind_purges_the_old_connection_rows_only(ws):
+    ws.upstream.on("/user/repos", ok([repo_item(1, "octocat/hello")]))
+    ws.sync("repos")
+    old_id = ws.connection_id
+    with closing(connect(ws.db)) as db, db:
+        db.execute("INSERT INTO github_repo_preferences VALUES(?,?,?,?,?,?,?)",
+                   (old_id, 1, "octocat/hello", 0, 1, "[]", ""))
+
+    _switch(ws, ACCOUNT, NEW_TOKEN)  # 同账号换令牌：旧行必须消失
+    new_id = rows(ws.db, "SELECT id FROM github_connection")[0][0]
+    assert new_id != old_id
+    assert rows(ws.db, "SELECT count(*) FROM github_cache_pages WHERE connection_id=?", (old_id,)) == [(0,)]
+    assert rows(ws.db, "SELECT count(*) FROM github_repo_preferences WHERE connection_id=?", (old_id,)) == [(0,)]
+
+    # 新连接自己的行不受下一次换号影响
+    repository.put_page(ws.db, new_id, "repos", "k", 1, items=[{"a": 1}])
+    with closing(connect(ws.db)) as db, db:
+        db.execute("INSERT INTO github_repo_preferences VALUES(?,?,?,?,?,?,?)",
+                   (new_id, 2, "octocat/other", 0, 1, "[]", ""))
+
+    _switch(ws, OTHER_ACCOUNT, NEW_TOKEN)  # 换账号：上一代连接的行消失，新账号名下无残留
+    assert rows(ws.db, "SELECT count(*) FROM github_cache_pages") == [(0,)]
+    assert rows(ws.db, "SELECT count(*) FROM github_repo_preferences") == [(0,)]
 
 
 # ---------- 缓存、客户端与路由边界 ----------
@@ -650,8 +738,6 @@ def test_cache_rows_are_deterministic_and_repository_helpers_are_parameterised(w
     assert repository.get_page(ws.db, "c1", "repos", "k'or 1=1", 1) is None
     repository.delete_pages(ws.db, "c1", "activity", "repo:9")
     assert repository.get_page(ws.db, "c1", "activity", "repo:9/commits", 1) is None
-    assert repository.cache_counts(ws.db, "c1")["repos"] == {"pages": 2, "partial": False, "error": None,
-                                                             "checked_at": "t1"}
 
 
 def test_client_maps_404_and_never_forwards_caller_headers_that_override_auth():
@@ -663,7 +749,8 @@ def test_client_maps_404_and_never_forwards_caller_headers_that_override_auth():
 
     async def call():
         with pytest.raises(GitHubError) as raised:
-            await client.request("GET", "/repos/o/r/commits", headers={"If-None-Match": '"x"'})
+            await client.request("GET", "/repos/o/r/commits",
+                                 headers={"Authorization": "Bearer forged-token", "If-None-Match": '"x"'})
         return raised.value
 
     error = asyncio.run(call())
@@ -671,7 +758,7 @@ def test_client_maps_404_and_never_forwards_caller_headers_that_override_auth():
 
 
 def test_get_endpoints_validate_filters_and_page(ws):
-    for url in ("/repos?bogus=1", "/repos?page=0", "/repos?page=abc", "/repos?affiliation=nope",
+    for url in ("/repos?bogus=1", "/repos?page=0", "/repos?page=abc", "/repos?page=²", "/repos?affiliation=nope",
                 "/issues?filter=nope", "/issues?repo=other/repo", "/notifications?local_read=nope"):
         response = ws.client.get(f"{BASE}{url}")
         assert response.status_code == 422, url

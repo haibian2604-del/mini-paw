@@ -70,26 +70,15 @@ def delete_pages(db_path, connection_id: str, resource: str | None = None,
         db.execute(sql, params)
 
 
+def purge_connection(db, connection_id: str) -> None:
+    """调用方事务内执行：连接被解绑或替换时，清掉该连接的全部缓存页与仓库偏好。"""
+    db.execute("DELETE FROM github_cache_pages WHERE connection_id=?", (connection_id,))
+    db.execute("DELETE FROM github_repo_preferences WHERE connection_id=?", (connection_id,))
+
+
 def tracked_repos(db_path, connection_id: str) -> list[dict]:
     with closing(connect(db_path)) as db:
         rows = db.execute(
             "SELECT repo_id,full_name,is_private FROM github_repo_preferences "
             "WHERE connection_id=? AND tracked=1 ORDER BY repo_id", (connection_id,)).fetchall()
     return [dict(row) for row in rows]
-
-
-def cache_counts(db_path, connection_id: str) -> dict[str, dict]:
-    """各资源的轻量汇总（不含 items 正文），供列表跨页聚合与 summary 使用。"""
-    counts: dict[str, dict] = {}
-    with closing(connect(db_path)) as db:
-        rows = db.execute(
-            "SELECT resource, partial, error_code, checked_at FROM github_cache_pages WHERE connection_id=?",
-            (connection_id,)).fetchall()
-    for row in rows:
-        entry = counts.setdefault(row["resource"], {"pages": 0, "partial": False, "error": None, "checked_at": None})
-        entry["pages"] += 1
-        entry["partial"] = entry["partial"] or bool(row["partial"])
-        entry["error"] = entry["error"] or row["error_code"]
-        if row["checked_at"] and (entry["checked_at"] is None or row["checked_at"] > entry["checked_at"]):
-            entry["checked_at"] = row["checked_at"]
-    return counts

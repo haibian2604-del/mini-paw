@@ -392,14 +392,18 @@ def _finished(key: tuple, done: asyncio.Task) -> None:
         done.exception()  # 取回异常，避免「未取回的任务异常」告警
 
 
-async def _request(row, token, part, headers, transport, clock):
+async def _request(db_path, row, token, part, headers, transport, clock):
     key = (row["id"], part["path"], tuple(sorted(part["params"].items())), tuple(sorted(headers.items())))
     task = _INFLIGHT.get(key)
     if task is None:
         async def send():
             async with _lock(asyncio.get_running_loop(), row["id"]):
-                return await GitHubClient(token, transport, clock=clock).request(
-                    "GET", part["path"], headers=headers, **part["params"])
+                try:
+                    return await GitHubClient(token, transport, clock=clock).request(
+                        "GET", part["path"], headers=headers, **part["params"])
+                except GitHubError as exc:
+                    # 相同合并请求只记账一次；所有等待者共享同一份失败结果
+                    return _failed(db_path, row, part, exc, clock)
         task = asyncio.ensure_future(send())
         _INFLIGHT[key] = task
         task.add_done_callback(lambda done: _finished(key, done))
@@ -448,7 +452,7 @@ def _parse(part: dict, reply, cutoff: float) -> tuple[list[dict], bool, int | No
     items = [item for item in (parser(raw, repo, cutoff) for raw in _list(reply.data)) if item]
     if part["kind"] == "pulls":
         items = sorted(items, key=lambda item: item["at"], reverse=True)[:PER_REPO]
-        return items, link.next is not None, None  # 还有后续 closed PR 页 → 部分结果
+        return items, link.next is not None or link.rejected, None  # 还有后续 closed PR 页或链接被拒 → 部分结果
     return items, False, None
 
 
@@ -459,7 +463,9 @@ async def _fetch(db_path, row, part, cached, token, transport, clock) -> dict:
             headers["If-None-Match"] = cached["etag"]
         if cached.get("last_modified"):
             headers["If-Modified-Since"] = cached["last_modified"]
-    reply = await _request(row, token, part, headers, transport, clock)
+    reply = await _request(db_path, row, token, part, headers, transport, clock)
+    if isinstance(reply, dict):  # 失败结果已由合并请求的共享任务记账
+        return reply
     now, cutoff = clock(), _window(clock)[0]
     allowed = _cooldown(part, reply.headers, clock)
     if reply.status == 304:  # 未变更：保留正文，只刷新成功检查时间
@@ -512,8 +518,6 @@ async def _partition(db_path, row, part, token, transport, clock) -> dict:
         return {"error": COOLING, "next_allowed_at": cached["next_allowed_at"]}
     try:
         return await _fetch(db_path, row, part, cached, token, transport, clock)
-    except GitHubError as exc:
-        return _failed(db_path, row, part, exc, clock)
     except ConnectionChanged:
         return {"error": CONNECTION_CHANGED}
 

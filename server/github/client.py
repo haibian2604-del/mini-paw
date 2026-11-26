@@ -100,10 +100,10 @@ class GitHubClient:
         if not _allowed(path):
             raise ValueError(f"GitHub 路径不在允许范围内: {path}")
         headers = {
-            "Authorization": f"Bearer {self._token}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": API_VERSION,
-            **(headers or {}),  # 仅条件请求头（If-None-Match/If-Modified-Since），不接受调用方覆盖认证头
+            **(headers or {}),  # 仅条件请求头（If-None-Match/If-Modified-Since）
+            "Authorization": f"Bearer {self._token}",  # 认证头永远以后为准，不接受调用方覆盖
         }
         try:
             async with asyncio.timeout(TIMEOUT):
