@@ -54,7 +54,7 @@ def test_create_returns_full_preset_and_survives_restart(tmp_path):
         created = client.post(BASE, json={"name": "  求职顾问  ", "instructions": "  比对岗位与简历。  "})
         assert created.status_code == 201
         preset = created.json()
-        assert set(preset) == {"id", "name", "instructions", "created_at", "updated_at", "tag", "icon", "isDefault"}
+        assert set(preset) == {"id", "name", "instructions", "created_at", "updated_at", "tag", "icon", "isDefault", "boundary", "skill_ids"}
         uuid.UUID(preset["id"])
         assert (preset["name"], preset["instructions"]) == ("求职顾问", "比对岗位与简历。")
         assert preset["created_at"] == preset["updated_at"]
@@ -183,7 +183,7 @@ def test_upgrade_from_v12_keeps_tasks_and_leaves_role_snapshot_empty(tmp_path):
     migrate(db)
     migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(connect(db)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 16
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 17
         assert tuple(connection.execute("SELECT * FROM tasks").fetchone()) == before + (None, None, None, None, None)  # 角色两列与 Skill 三列
         assert connection.execute("SELECT COUNT(*) FROM task_role_presets").fetchone()[0] == 3
     task = repo.get_task(db, "old")
@@ -201,3 +201,19 @@ def test_agent_default_role_is_unique_and_persisted(tmp_path):
         assert client.put(f"{BASE}/{first['id']}", json=PRESET | {"isDefault": True}).status_code == 200
     with client_for(settings) as client:
         assert [row["id"] for row in client.get(BASE).json()["items"] if row["isDefault"]] == [first["id"]]
+
+
+def test_role_skill_binding_validates_and_persists(tmp_path):
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        skills = client.get("/api/skills").json()["items"]
+        ids = [skill["id"] for skill in skills[:2]]
+        payload = PRESET | {"boundary": "仅负责架构证据分析", "skill_ids": ids}
+        saved = client.post(BASE, json=payload)
+        assert saved.status_code == 201
+        assert saved.json()["skill_ids"] == ids
+        assert saved.json()["boundary"] == payload["boundary"]
+        for invalid in ([ids[0], ids[0]], ["missing"]):
+            response = client.put(f"{BASE}/{saved.json()['id']}", json=payload | {"skill_ids": invalid})
+            assert response.status_code == 422
+        assert next(row for row in client.get(BASE).json()["items"] if row["id"] == saved.json()["id"])["skill_ids"] == ids

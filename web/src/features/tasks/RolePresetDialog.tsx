@@ -104,6 +104,26 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
                     onChange={(event) => actions.change({ tag: event.target.value })} />
                 </label>
               </div>
+              <label className="grid gap-1.5 text-sm font-medium">能力边界说明
+                <Textarea rows={3} maxLength={2000} value={roleForm.boundary ?? ""} disabled={disabled}
+                  placeholder="描述该角色负责的工作和职责边界"
+                  onChange={(event) => actions.change({ boundary: event.target.value })} />
+              </label>
+              <fieldset className="space-y-2" disabled={disabled}>
+                <legend className="text-sm font-medium">绑定 Skills</legend>
+                {view.skillsError && <p role="alert" className="text-sm text-destructive">{view.skillsError}</p>}
+                {!view.skills.length && <a href="#/assets/skills" className="work-link text-sm">前往 Skills / 工作流创建技能</a>}
+                {view.skills.map((skill) => <label key={skill.id} className="flex items-start gap-2 rounded-xl border p-2 text-sm">
+                  <Checkbox checked={roleForm.skill_ids?.includes(skill.id) ?? false}
+                    disabled={disabled || (!roleForm.skill_ids?.includes(skill.id) && (roleForm.skill_ids?.length ?? 0) >= 10)}
+                    onCheckedChange={(checked) => actions.change({ skill_ids: checked
+                      ? [...(roleForm.skill_ids ?? []), skill.id] : roleForm.skill_ids?.filter((id) => id !== skill.id) ?? [] })} />
+                  <span>{skill.name}<span className="block text-xs text-muted-foreground">{skill.description}</span></span>
+                </label>)}
+                {roleForm.skill_ids?.filter((id) => !view.skills.some((skill) => skill.id === id)).map((id) =>
+                  <Button key={id} type="button" size="sm" variant="outline"
+                    onClick={() => actions.change({ skill_ids: roleForm.skill_ids?.filter((item) => item !== id) })}>移除不可用绑定</Button>)}
+              </fieldset>
               <fieldset className="space-y-1.5" disabled={disabled}>
                 <legend className="text-sm font-medium">角色图标</legend>
                 <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label="角色图标">
@@ -138,6 +158,10 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
             </form>
           ) : inspectedRole ? (
             <div className="space-y-3">
+              <p className="text-sm whitespace-pre-wrap">{inspectedRole.boundary}</p>
+              <div className="flex flex-wrap gap-2 text-xs">已绑定 Skills：
+                {(inspectedRole.skill_ids ?? []).map((id) => <span className="work-tag" key={id}>{view.skills.find((skill) => skill.id === id)?.name ?? "Skill 不可用"}</span>)}
+              </div>
               <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">

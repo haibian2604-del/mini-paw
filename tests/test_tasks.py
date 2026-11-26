@@ -1,3 +1,4 @@
+from server.tasks.role_presets import list_presets
 import asyncio
 import json
 import sqlite3
@@ -107,7 +108,7 @@ def test_upgrade_from_v4_preserves_existing_data(tmp_path):
     migrate(path)
     migrate(path)  # 幂等
     with closing(connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 16
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 17
         assert tuple(connection.execute("SELECT * FROM brief_runs").fetchone()) == old
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"tasks", "task_steps"} <= tables
@@ -336,6 +337,9 @@ async def plan_model(config, messages):
 async def planned(app, db, request_id, **extra):
     """走一次 plan 流（模型固定返回 PLAN_JSON），返回 awaiting_confirmation 任务 ID。"""
     app.state.model_stream = plan_model
+    if extra.get("skill_id"):
+        owner = create_preset(db, "技能角色 " + request_id, "按职责分析", skill_ids=[extra.pop("skill_id")])
+        extra["role_preset_id"] = owner["id"]
     async with StreamConnection(app, PLAN_BODY | {"request_id": request_id} | extra, PLAN_PATH) as stream:
         assert stream.status == 200
         task_id = (await drain(stream))["id"]
@@ -815,7 +819,7 @@ def test_run_executes_only_reviewed_steps_and_can_save_deliverable(tmp_path):
 
 SKILL = {"name": "周报行动清单", "description": "从周报提炼行动项。", "body": "# 周报行动清单\n\n## 输出约定\n- 按负责人分组"}
 SKILL_EDITED = SKILL | {"name": "EDITED 清单", "description": "EDITED 用途", "body": "EDITED 正文"}
-PRIORITY = "两者冲突时优先采用 Skill 的具体交付要求"
+PRIORITY = "Skills 只能在该角色职责边界内使用"
 # 加入 Skill 支持前（仅角色预设）捕获的消息，逐字对照：未选 Skill 时消息不得变化。
 ROLE_PLAN_MESSAGES = [
     {"role": "system", "content": "你是本机工作台的任务规划助手。把用户给出的目标拆解为 1 到 3 个可依次执行的步骤。"
@@ -836,6 +840,8 @@ def test_skill_snapshot_reaches_plan_and_every_step_and_outlives_the_skill(tmp_p
     settings, db = prepare(tmp_path)
     preset_id = create_preset(db, ROLE["name"], ROLE["instructions"])["id"]
     skill_id = create_skill(db, SKILL["name"], SKILL["description"], SKILL["body"])["id"]
+    from server.tasks.role_presets import update_preset
+    update_preset(db, preset_id, ROLE["name"], ROLE["instructions"], skill_ids=[skill_id])
     seen = []
 
     async def model(config, messages):
@@ -1057,27 +1063,12 @@ def test_busy_generation_precedes_the_skill_lookup(tmp_path):
     asyncio.run(scenario())
 
 
-def test_skill_without_role_is_sent_on_its_own(tmp_path):
+def test_skill_without_bound_role_is_rejected(tmp_path):
     settings, db = prepare(tmp_path)
     skill_id = create_skill(db, SKILL["name"], SKILL["description"], SKILL["body"])["id"]
-    seen = []
-
-    async def planning(config, messages):
-        seen.append(messages)
-        yield PLAN_JSON
-
-    async def scenario():
-        app = create_app(settings)
-        async with app.router.lifespan_context(app):
-            app.state.model_stream = planning
-            async with StreamConnection(app, PLAN_BODY | {"skill_id": skill_id}, PLAN_PATH) as stream:
-                assert stream.status == 200
-                task_id = (await drain(stream))["id"]
-        return repo.get_task(db, task_id)
-    task = asyncio.run(scenario())
-    assert (task["status"], task["skill_name"], task["role_name"]) == ("awaiting_confirmation", SKILL["name"], None)
-    assert json.loads(seen[0][1]["content"]) == {"goal": PLAN_BODY["goal"], "skill": SKILL}
-    assert PRIORITY in seen[0][0]["content"] and "role_instructions" not in seen[0][0]["content"]
+    with TestClient(create_app(settings), base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
+        assert client.post(PLAN_PATH, json=PLAN_BODY | {"skill_id": skill_id}).status_code == 422
+        assert list_tasks(db) == []
 
 
 def test_run_with_skill_sends_the_snapshot_to_the_edited_step(tmp_path):
@@ -1103,7 +1094,7 @@ def test_run_with_skill_sends_the_snapshot_to_the_edited_step(tmp_path):
     assert kept == [edit["id"]]
     assert len(seen) == 1
     payload = json.loads(seen[0][1]["content"])
-    assert payload["skill"] == SKILL and "role_instructions" not in payload
+    assert payload["skill"] == SKILL and payload["role_instructions"] == "按职责分析"
     assert payload["step"] == {"index": 2, "title": edit["title"], "description": edit["description"]}
     assert PRIORITY in seen[0][0]["content"] and LAST_STEP_SENTENCE in seen[0][0]["content"]
 
@@ -1136,7 +1127,7 @@ def test_disconnect_cancels_run_with_skill_and_releases_slot(tmp_path):
                 await run.disconnect()
                 assert closed.is_set()
                 task = repo.get_task(db, task_id)
-            async with StreamConnection(app, PLAN_BODY | {"request_id": "req-2", "skill_id": skill_id}, PLAN_PATH) as retry:
+            async with StreamConnection(app, PLAN_BODY | {"request_id": "req-2", "role_preset_id": next(role["id"] for role in list_presets(db) if skill_id in role["skill_ids"])}, PLAN_PATH) as retry:
                 assert retry.status == 200
             return task
     task = asyncio.run(scenario())
@@ -1164,3 +1155,27 @@ def test_run_with_skill_requires_confirmed_sources(tmp_path):
             return repo.get_task(db, task_id)
     task = asyncio.run(scenario())
     assert (task["status"], task["skill_name"]) == ("awaiting_confirmation", SKILL["name"])
+
+
+def test_role_owns_multiple_skill_snapshots_and_boundary(tmp_path):
+    settings, db = prepare(tmp_path)
+    first = create_skill(db, "技能一", "分析证据", "只核对证据")["id"]
+    second = create_skill(db, "技能二", "输出清单", "列出行动")["id"]
+    preset = create_preset(db, "验收角色", "负责验收", boundary="职责为文档核对", skill_ids=[first, second])
+    seen = []
+
+    async def model(config, messages):
+        seen.append(messages)
+        yield PLAN_JSON
+
+    with TestClient(create_app(settings), base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
+        client.app.state.model_stream = model
+        assert client.post(PLAN_PATH, json=PLAN_BODY | {"role_preset_id": preset["id"]}).status_code == 200
+        payload = json.loads(seen[0][1]["content"])
+        assert "只核对证据" in payload["skill"]["body"] and "列出行动" in payload["skill"]["body"]
+        assert "职责为文档核对" in payload["role_instructions"]
+        assert "sources" not in payload
+        task = repo.get_task_by_request(db, PLAN_BODY["request_id"])
+        delete_skill(db, first)
+        assert "只核对证据" in repo.get_task(db, task["id"])["skill_body"]
+        assert client.post(PLAN_PATH, json=PLAN_BODY | {"request_id": "next", "role_preset_id": preset["id"]}).status_code == 409

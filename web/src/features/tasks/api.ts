@@ -15,13 +15,15 @@ export type RolePreset = {
   id: string;
   name: string;
   instructions: string;
+  boundary?: string;
+  skill_ids?: string[];
   tag?: string;
   icon?: string;
   isDefault?: boolean;
   created_at: string;
   updated_at: string;
 };
-export type RolePresetInput = { name: string; instructions: string; tag?: string; icon?: string; isDefault?: boolean };
+export type RolePresetInput = { name: string; instructions: string; boundary?: string; skill_ids?: string[]; tag?: string; icon?: string; isDefault?: boolean };
 
 export type Task = {
   id: string;

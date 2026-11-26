@@ -69,10 +69,10 @@ test("real mode builds the flow once, offers the role and skill selectors and th
   expect(html).toContain('aria-label="角色预设"');
   expect(html).toContain("不使用角色预设");
   expect(html).toContain("管理角色");
-  expect(html).toContain('aria-label="Skill"');
-  expect(html).toContain("不使用 Skill");
+  expect(html).not.toContain('aria-label="Skill"');
+  expect(html).not.toContain("不使用 Skill");
   // 没有角色和 Skill 时披露退化为只发目标。
-  expect(html).toContain(NONE);
+  expect(html).toContain("该角色已绑定的 Skills");
   expect(html).toContain('id="task-goal"');
   expect(html).toContain("生成计划");
   expect(html).toContain("历史记录");
@@ -85,11 +85,9 @@ test("the disclosure names the selected role and skill and degrades gracefully",
   expect(planDisclosure(null, null)).toBe(NONE);
   const html = renderToStaticMarkup(<TaskStage
     view={idleView({ roles: exampleRolePresets, roleId: exampleRolePresets[0]!.id, roleChosen: true, skills: exampleSkills, skillId: exampleSkills[0]!.id })} preview={false} />);
-  expect(html).toContain(`本次将发送：目标、角色「${exampleRolePresets[0]!.name}」的指令、Skill「${exampleSkills[0]!.name}」的正文；资料片段在确认执行后发送。`);
-  // 选中的 Skill 可以就地展开正文，并复用同一个密钥提示。
-  expect(html).toContain("查看 Skill");
-  expect(html).toContain("逐项核对");
-  expect(html).toContain(SKILL_SECRET_NOTICE);
+  expect(html).toContain("已绑定 Skills");
+  expect(html).toContain("角色指令与职责边界");
+  expect(html).not.toContain('aria-label="Skill"');
 });
 
 test("every task screen shows the snapshot skill name and body in review, after completion and in history", () => {
@@ -157,7 +155,7 @@ test("a failed skill list keeps planning possible and offers a retry", () => {
   const html = renderToStaticMarkup(<TaskStage view={idleView({ skillsError: "连接失败" })} preview={false} />);
   expect(html).toMatch(/role="alert"[^>]*>无法读取 Skill 列表。连接失败/);
   // 不带 Skill 仍能照常填写目标并生成计划。
-  expect(html).toContain("不使用 Skill");
+  expect(html).not.toContain("不使用 Skill");
   expect(html).toContain("生成计划");
 });
 

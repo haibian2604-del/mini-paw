@@ -46,7 +46,6 @@ export function planDisclosure(roleName?: string | null, skillName?: string | nu
 }
 // 下拉框里「不使用角色预设」的值；空字符串会被选择器当成占位符。
 const NO_ROLE = "none";
-const NO_SKILL = "none";
 
 // 创建任务时固化的角色名称；快照指令只在服务端。
 function TaskRole({ name }: { name: string | null }) {
@@ -190,7 +189,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
   const { task, phase } = view;
   const disabled = !actions;
   const selectedRole = view.roles.find(({ id }) => id === view.roleId);
-  const selectedSkill = view.skills.find(({ id }) => id === view.skillId);
+  const boundSkills = (selectedRole?.skill_ids ?? []).map((id) => view.skills.find((skill) => skill.id === id));
   const current = phase === "ready" ? (actions?.sources.length ? 1 : 0) : phase === "running" || phase === "done" ? 2 : 0;
   return (
     <>
@@ -229,37 +228,23 @@ export function TaskStage({ view, preview, actions, roleActions }: {
                 {selectedRole?.tag && <span className="work-tag">{selectedRole.tag}</span>}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                {roleActions && <RolePresetDialog view={view} actions={roleActions} disabled={view.busy} />}
+
                 {actions && selectedRole && (
                   <Button size="sm" variant="ghost" onClick={() => actions.selectRole("")}>清除</Button>
                 )}
               </div>
             </div>
+            {selectedRole && <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span>已绑定 Skills：</span>
+              {boundSkills.length ? boundSkills.map((skill, index) =>
+                <span key={selectedRole.skill_ids?.[index]} className="work-tag">{skill?.name ?? "Skill 不可用，请检查绑定"}</span>)
+                : <span className="text-muted-foreground">暂未绑定</span>}
+            </div>}
             {selectedRole && (
               <details className="rounded-xl bg-[#FAF9F6] px-3 py-2 text-sm text-muted-foreground">
-                <summary className="cursor-pointer font-medium text-foreground/80">查看角色指令</summary>
+                <summary className="cursor-pointer font-medium text-foreground/80">角色指令与职责边界</summary>
                 <p className="mt-2 leading-relaxed whitespace-pre-wrap wrap-anywhere">{selectedRole.instructions}</p>
-              </details>
-            )}
-          </div>
-          <div className="space-y-2 rounded-2xl border bg-white p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium text-foreground">Skill</span>
-                <ChoiceSelect className="w-48 max-w-full" aria-label="Skill" value={view.skillId || NO_SKILL}
-                  disabled={disabled || view.busy}
-                  items={[{ value: NO_SKILL, label: "不使用 Skill" }, ...view.skills.map(({ id, name }) => ({ value: id, label: name }))]}
-                  onValueChange={(id) => actions?.selectSkill(id === NO_SKILL ? "" : id)} />
-              </div>
-              {actions && selectedSkill && (
-                <Button size="sm" variant="ghost" onClick={() => actions.selectSkill("")}>清除</Button>
-              )}
-            </div>
-            {selectedSkill && (
-              <details className="rounded-xl bg-[#FAF9F6] px-3 py-2 text-sm text-muted-foreground">
-                <summary className="cursor-pointer font-medium text-foreground/80">查看 Skill</summary>
-                <p className="mt-2 text-xs text-muted-foreground">{SKILL_SECRET_NOTICE}</p>
-                <div className="mt-2"><SafeMarkdown text={selectedSkill.body} /></div>
+                <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{selectedRole.boundary || "请在管理角色中补充职责边界。"}</p>
               </details>
             )}
           </div>
@@ -272,7 +257,7 @@ export function TaskStage({ view, preview, actions, roleActions }: {
             </label>
           </form>
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <p className="min-w-0 flex-1 text-xs text-muted-foreground">{planDisclosure(selectedRole?.name, selectedSkill?.name)}</p>
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">本次将发送：任务目标、角色指令及该角色已绑定的 Skills；资料片段在确认执行后才发送。</p>
             <Button type="submit" form="task-plan-form" size="sm" disabled={disabled || !actions?.goal.trim()}>
               <Play aria-hidden="true" />生成计划
             </Button>
@@ -293,13 +278,11 @@ export function TaskStage({ view, preview, actions, roleActions }: {
       )}
       {phase === "idle" && !task && <section className="space-y-3" aria-label="推荐任务工作流模板">
         <h3 className="pane-title">推荐任务工作流模板</h3>
-        <WorkflowCards onUse={(goal, roleTag, skillId) => {
+        <WorkflowCards onUse={(goal, roleTag) => {
           actions?.setGoal(goal);
-          const recommended = recommendedRole(view.roles, roleTag, view.roleChosen);
-          // 卡片推荐不算用户显式选择，否则后面的卡片就再也推荐不动。
-          if (recommended) actions?.selectRole(recommended, false);
-          // 卡片同时选中对应的初始化 Skill；用户仍可改选。
-          actions?.adoptSkill(skillId);
+          const recommended = recommendedRole(view.roles, roleTag, false);
+          actions?.selectRole(recommended ?? "", false);
+
           document.getElementById("task-goal")?.focus();
         }} />
       </section>}
@@ -470,11 +453,11 @@ export function TaskPage({ preview }: { preview: boolean }) {
     void loadTasks()?.finally(() => setLoaded(true));
     // 角色列表到了再还原：草稿里的角色已被删除就退回默认，不选中不存在的记录。
     void flow.loadRoles().then(() => {
+      const pending = pendingSkill.current;
+      if (pending) { pendingSkill.current = null; void flow.adoptSkill(pending); return; }
       if (draftRole?.id && flow.view().roles.some((role) => role.id === draftRole.id)) flow.selectRole(draftRole.id, draftRole.chosen);
     });
     void flow.loadSkills();
-    const pending = pendingSkill.current;
-    if (pending) { pendingSkill.current = null; void flow.adoptSkill(pending); }
     return () => flow.stop();
   }, [flow]);
 
@@ -639,6 +622,11 @@ export function TaskPage({ preview }: { preview: boolean }) {
           <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
             disabled={displayed.busy} label="规划模型" />
         )}
+        {!displayed.task && <ChoiceSelect className="w-48 max-w-full" aria-label="顶部角色预设" value={displayed.roleId || NO_ROLE}
+          disabled={!actions || displayed.busy}
+          items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...displayed.roles.map(({ id, name }) => ({ value: id, label: name }))]}
+          onValueChange={(id) => flow?.selectRole(id === NO_ROLE ? "" : id)} />}
+        {roleActions && <RolePresetDialog view={displayed} actions={roleActions} disabled={displayed.busy} />}
         <Button variant="outline" size="sm" disabled={!actions || displayed.busy} onClick={() => {
           setGoal("");
           void openTask();

@@ -680,7 +680,7 @@ test("the selected skill rides only on the plan request, together with the role"
   flow.selectSkill("k1");
   flow.selectRole("r1");
   await flow.plan("比对岗位与简历");
-  expect(planBodies[1]).toEqual({ request_id: expect.any(String), goal: "比对岗位与简历", role_preset_id: "r1", skill_id: "k1" });
+  expect(planBodies[1]).toEqual({ request_id: expect.any(String), goal: "比对岗位与简历", role_preset_id: "r1" });
   await flow.run([SOURCE]);
   // 执行读任务快照，页面不再传 skill_id。
   expect(runBodies).toEqual([{ sources: [SOURCE] }]);
@@ -732,16 +732,14 @@ test("a failed skill list still plans without a skill", async () => {
   expect(flow.view().phase).toBe("ready");
 });
 
-test("adopting a skill from another page fetches the current record and selects it", async () => {
-  const skills = skillStore([skill("k1", "简历与 JD 对照")]);
-  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, {}, skills), () => {});
+test("adopting a Skill selects its owner role and prompts when none is configured", async () => {
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, roleStore([
+    { ...role("r1"), skill_ids: ["k1"] },
+  ])), () => {});
   await flow.adoptSkill("k1");
-  expect(skills.getSkill).toHaveBeenCalledWith("k1");
-  expect(flow.view()).toMatchObject({ skillId: "k1", error: undefined, skillsError: undefined });
-  expect(flow.view().skills.map(({ id }) => id)).toEqual(["k1"]);
-  // 交接的 ID 已被删除：提示重选并刷新列表。
+  expect(flow.view().roleId).toBe("r1");
   await flow.adoptSkill("gone");
-  expect(flow.view()).toMatchObject({ skillId: "", error: "所选 Skill 已不存在，请重新选择。" });
+  expect(flow.view().error).toContain("绑定到角色");
 });
 
 test("open() resets the skill and selectSkill is ignored while planning", async () => {
@@ -787,18 +785,18 @@ test("a workflow-card handoff id is consumed once and selects that skill for the
   expect(values.has(TASK_SKILL_KEY)).toBe(false);
 
   const store = { tasks: [] as TaskDetail[] };
-  const planBodies: { skill_id?: string }[] = [];
+  const planBodies: { role_preset_id?: string }[] = [];
   const flow = createTaskFlow(storeDeps(store, {
     plan: async (body) => {
       planBodies.push(body);
       store.tasks.push(task("t1", { request_id: body.request_id, skill_name: "验收" }));
       return sse('event: started\r\ndata: {"id":"t1"}\r\n\r\nevent: completed\r\ndata: {"id":"t1"}\r\n\r\n');
     },
-  }, {}, skillStore([skill("k1", "验收")])), () => {});
+  }, roleStore([{ ...role("r1"), skill_ids: ["k1"] }]), skillStore([skill("k1", "验收")])), () => {});
   await flow.adoptSkill(pending!);
-  expect(flow.view().skillId).toBe("k1");
+  expect(flow.view().roleId).toBe("r1");
   await flow.plan("整理验收记录");
-  expect(planBodies[0]?.skill_id).toBe("k1");
+  expect(planBodies[0]?.role_preset_id).toBe("r1");
 });
 
 test("a card recommendation never counts as an explicit role choice, so the next card still recommends", async () => {
@@ -868,23 +866,23 @@ test("a restored draft saved as explicit keeps its role against a card", async (
 
 test("a failing skill list load cannot wipe a skill adopted from another page", async () => {
   const skills = skillStore([skill("k1", "验收")]);
-  const deps = storeDeps({ tasks: [] }, {}, {}, skills);
+  const deps = storeDeps({ tasks: [] }, {}, roleStore([{ ...role("r1"), skill_ids: ["k1"] }]), skills);
   const flow = createTaskFlow(deps, () => {});
   await flow.adoptSkill("k1");
   vi.mocked(deps.listSkills).mockRejectedValueOnce(new Error("连接失败"));
   await flow.loadSkills();
   // 交接的 Skill 已经过服务端确认，后到的列表失败不能把它清掉。
-  expect(flow.view()).toMatchObject({ skillId: "k1", skillsError: "连接失败" });
+  expect(flow.view()).toMatchObject({ roleId: "r1", skillsError: "连接失败" });
 });
 
 test("adopting a skill switches only the skill and keeps the chosen role", async () => {
   const skills = skillStore([skill("k1", "验收"), skill("k2", "架构")]);
-  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, roleStore([role("r1", "文档验收员")]), skills), () => {});
+  const flow = createTaskFlow(storeDeps({ tasks: [] }, {}, roleStore([role("r1", "文档验收员"), { ...role("r2"), skill_ids: ["k2"] }]), skills), () => {});
   await flow.loadRoles();
   await flow.loadSkills();
   flow.selectRole("r1");
   await flow.adoptSkill("k2");
-  expect(flow.view()).toMatchObject({ roleId: "r1", roleChosen: true, skillId: "k2" });
+  expect(flow.view()).toMatchObject({ roleId: "r2", roleChosen: true, skillId: "" });
 });
 
 test("a restored draft role that no longer exists falls back to no role without crashing", async () => {

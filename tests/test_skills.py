@@ -248,7 +248,7 @@ def test_upgrade_from_v15_keeps_task_and_seeds_skills_once(tmp_path):
     migrate(db)
     migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(connect(db)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 16
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 17
         assert {"skill_name", "skill_description", "skill_body"} <= {row[1] for row in connection.execute("PRAGMA table_info(tasks)")}
         assert tuple(connection.execute("SELECT * FROM tasks").fetchone()) == before + (None, None, None)  # 旧任务快照为空
         assert {row[0]: row[1] for row in connection.execute("SELECT id,name FROM skills")} == SEEDS

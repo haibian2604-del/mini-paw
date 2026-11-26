@@ -192,27 +192,17 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
 
   // 跨页交接：按服务端当前记录确认后选中，已删除则提示重选并刷新列表。
   async function adoptSkill(id: string) {
-    if (abort) return;
-    try {
-      const skill = await deps.getSkill(id);
-      skills = [skill, ...skills.filter((item) => item.id !== skill.id)];
-      skillId = skill.id;
-      skillAdopted = true;
-      skillsError = undefined;
-      error = undefined;
-    } catch {
-      skillId = "";
-      skillAdopted = false;
-      error = SKILL_GONE;
-      await loadSkills();
-      return;
-    }
+    if (abort || task) return;
+    await loadRoles();
+    const owner = roles.find((role) => role.skill_ids?.includes(id));
+    if (owner) { selectRole(owner.id); error = undefined; }
+    else error = "请在管理角色中将此 Skill 绑定到角色后，再选用该角色。";
     notify();
   }
 
   function editRole(role?: RolePreset) {
     roleForm = role
-      ? { id: role.id, name: role.name, instructions: role.instructions, tag: role.tag ?? "", icon: role.icon ?? "", isDefault: role.isDefault ?? false }
+      ? { id: role.id, name: role.name, instructions: role.instructions, boundary: role.boundary ?? "", skill_ids: role.skill_ids ?? [], tag: role.tag ?? "", icon: role.icon ?? "", isDefault: role.isDefault ?? false }
       : { name: "", instructions: "", tag: "", icon: "", isDefault: false };
     roleError = undefined;
     roleNotice = undefined;
@@ -243,7 +233,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     roleError = undefined;
     notify();
     try {
-      const input = { name, instructions, ...(draft.tag?.trim() && { tag: draft.tag.trim() }), ...(draft.icon?.trim() && { icon: draft.icon.trim() }), ...(draft.isDefault && { isDefault: true }) };
+      const input = { name, instructions, ...(draft.boundary !== undefined && { boundary: draft.boundary }), ...(draft.skill_ids !== undefined && { skill_ids: draft.skill_ids }), ...(draft.tag?.trim() && { tag: draft.tag.trim() }), ...(draft.icon?.trim() && { icon: draft.icon.trim() }), ...(draft.isDefault && { isDefault: true }) };
       if (draft.id) Object.assign(input, { tag: draft.tag?.trim() ?? "", icon: draft.icon?.trim() ?? "", isDefault: draft.isDefault ?? false });
       const saved = draft.id ? await deps.updateRolePreset(draft.id, input) : await deps.createRolePreset(input);
       if (saved.isDefault) roles = roles.map((role) => ({ ...role, isDefault: false }));
@@ -299,7 +289,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     if (modelProfileId) request.model_profile_id = modelProfileId;
     if (roleId) request.role_preset_id = roleId;
     // Skill 只在计划阶段提交，执行按任务快照。
-    if (skillId) request.skill_id = skillId;
+
     task = undefined;
     reset();
     phase = "planning";

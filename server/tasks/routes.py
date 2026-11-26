@@ -55,19 +55,27 @@ async def plan(selection: PlanRequest, request: Request):
             {"error": {"code": "role_preset_not_found", "message": "所选角色预设已不存在，请重新选择。"}},
             status_code=404,
         )
-    skill = get_skill(state.db_path, selection.skill_id) if selection.skill_id else None
-    if selection.skill_id and skill is None:  # 含非 UUID 的 ID：与角色一样按不存在处理
-        return JSONResponse(
-            {"error": {"code": "skill_not_found", "message": "所选 Skill 已不存在，请重新选择。"}},
-            status_code=404,
-        )
+    if selection.skill_id and get_skill(state.db_path, selection.skill_id) is None:
+        return JSONResponse({"error": {"code": "skill_not_found", "message": "所选 Skill 已不存在，请重新选择。"}}, status_code=404)
+    bound = [get_skill(state.db_path, id) for id in preset["skill_ids"]] if preset else []
+    if any(skill is None for skill in bound):
+        raise HTTPException(409, "角色绑定的 Skill 已不存在，请在管理角色中重新配置")
+    if selection.skill_id and (not preset or selection.skill_id not in preset["skill_ids"]):
+        raise HTTPException(422, "请先在角色预设中绑定该 Skill")
+    skill = {
+        "name": "、".join(item["name"] for item in bound),
+        "description": "\n".join(item["description"] for item in bound),
+        "body": "\n\n".join(f'## {item["name"]}\n{item["body"]}' for item in bound),
+    } if bound else None
+    if len(bound) == 1:
+        skill = {key: bound[0][key] for key in ("name", "description", "body")}
 
     # Check and assignment have no await between them in the single-process server.
     state.generation_busy = True
     try:
         task_id = str(uuid4())
         create_task(state.db_path, task_id, selection.request_id, selection.goal, settings.model_id, profile_id,
-                    role_name=preset and preset["name"], role_instructions=preset and preset["instructions"],
+                    role_name=preset and preset["name"], role_instructions=preset and (preset["instructions"] + ("\n\n职责边界\n" + preset["boundary"] if preset["boundary"] else "")),
                     skill_name=skill and skill["name"], skill_description=skill and skill["description"],
                     skill_body=skill and skill["body"])
         return GenerationResponse(
@@ -150,6 +158,8 @@ def _clean(text: str, limit: int) -> str:
 
 
 class PresetRequest(BaseModel):
+    boundary: str | None = Field(default=None, max_length=2000)
+    skill_ids: list[str] | None = Field(default=None, max_length=10)
     name: str
     instructions: str
     tag: str | None = Field(default=None, max_length=40)
@@ -188,9 +198,11 @@ def role_presets(request: Request):
 @router.post("/role-presets")
 def create_role_preset(payload: PresetRequest, request: Request):
     try:
-        preset = create_preset(request.app.state.db_path, payload.name, payload.instructions, (payload.tag or "").strip(), bool(payload.isDefault), (payload.icon or "").strip())
+        preset = create_preset(request.app.state.db_path, payload.name, payload.instructions, (payload.tag or "").strip(), bool(payload.isDefault), (payload.icon or "").strip(), (payload.boundary or "").strip(), payload.skill_ids)
     except PresetExists:
         return _conflict()
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
     return JSONResponse(preset, status_code=201)
 
 
@@ -198,9 +210,11 @@ def create_role_preset(payload: PresetRequest, request: Request):
 def update_role_preset(id: str, payload: PresetRequest, request: Request):
     _preset_id(id)
     try:
-        preset = update_preset(request.app.state.db_path, id, payload.name, payload.instructions, payload.tag.strip() if payload.tag is not None else None, payload.isDefault, payload.icon.strip() if payload.icon is not None else None)
+        preset = update_preset(request.app.state.db_path, id, payload.name, payload.instructions, payload.tag.strip() if payload.tag is not None else None, payload.isDefault, payload.icon.strip() if payload.icon is not None else None, payload.boundary.strip() if payload.boundary is not None else None, payload.skill_ids)
     except PresetExists:
         return _conflict()
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
     if preset is None:
         raise HTTPException(404, "找不到该角色预设")
     return JSONResponse(preset)
