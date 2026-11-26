@@ -5,7 +5,10 @@
 
 import asyncio
 import json
+import re
+import time
 from collections import namedtuple
+from urllib.parse import parse_qsl, urlsplit
 
 import httpx
 
@@ -17,6 +20,9 @@ ALLOWED_PREFIXES = ("/user", "/notifications", "/repos/", "/search/")
 REDIRECTS = frozenset({301, 302, 303, 307, 308})
 
 Reply = namedtuple("Reply", "status headers data")
+Link = namedtuple("Link", "next rejected")  # next=(path, params)；rejected 表示有 rel=next 但未通过校验
+
+_NEXT = re.compile(r'<(?P<url>[^>]*)>\s*;\s*(?P<params>[^,]*rel="?next"?[^,]*)')
 
 
 class GitHubError(Exception):
@@ -48,17 +54,47 @@ def _forbidden(headers: httpx.Headers) -> str:
     return "GitHub 拒绝访问该资源，请检查令牌权限或稍后重试。"
 
 
-def _retry_after(headers: httpx.Headers) -> int | None:
+def _retry_after(headers: httpx.Headers, clock) -> int | None:
+    """Retry-After 秒数，其次 X-RateLimit-Reset 与当前时间之差；都没有则 None。"""
     value = headers.get("Retry-After", "").strip()
-    return int(value) if value.isdigit() else None
+    if value.isdigit():
+        return int(value)
+    reset = headers.get("X-RateLimit-Reset", "").strip()
+    if reset.isdigit():
+        return max(0, int(reset) - int(clock()))
+    return None
+
+
+def _rate_limited(headers: httpx.Headers) -> bool:
+    """限流 403：额度耗尽，或带 Retry-After 的次限流（权限/SSO 只在确实声明时才当授权失败）。"""
+    if headers.get("X-RateLimit-Remaining", "").strip() == "0":
+        return True
+    return ("Retry-After" in headers and not headers.get("X-Accepted-GitHub-Permissions")
+            and not headers.get("X-GitHub-SSO"))
+
+
+# GitHub 的 Link 头只放行固定主机 + 同一份路径白名单，避免被上游引到别处
+def parse_link(headers: httpx.Headers) -> Link:
+    value = headers.get("Link", "")
+    match = _NEXT.search(value)
+    if match is None:
+        return Link(None, False)
+    parts = urlsplit(match["url"])
+    if parts.scheme != "https" or parts.hostname != "api.github.com" or parts.fragment:
+        return Link(None, True)
+    if not _allowed(parts.path):
+        return Link(None, True)
+    return Link((parts.path, dict(parse_qsl(parts.query))), False)
 
 
 class GitHubClient:
-    def __init__(self, token: str, transport: httpx.AsyncBaseTransport | None = None):
+    def __init__(self, token: str, transport: httpx.AsyncBaseTransport | None = None,
+                 clock=time.time):
         self._token = token
         self._transport = transport
+        self._clock = clock
 
-    async def request(self, method: str, path: str, **params) -> Reply:
+    async def request(self, method: str, path: str, headers: dict | None = None, **params) -> Reply:
         if method.upper() != "GET":
             raise ValueError("GitHub 客户端只支持查询")
         if not _allowed(path):
@@ -67,6 +103,7 @@ class GitHubClient:
             "Authorization": f"Bearer {self._token}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": API_VERSION,
+            **(headers or {}),  # 仅条件请求头（If-None-Match/If-Modified-Since），不接受调用方覆盖认证头
         }
         try:
             async with asyncio.timeout(TIMEOUT):
@@ -90,11 +127,16 @@ class GitHubClient:
             raise GitHubError(502, "github_unexpected_redirect", "GitHub 返回了意外的重定向。")
         if status == 401:
             raise GitHubError(401, "github_reauth_required", "GitHub 令牌无效或已过期，请重新连接。")
+        if status == 403 and _rate_limited(response_headers):
+            raise GitHubError(429, "github_rate_limited", "GitHub 请求过于频繁，请稍后重试。",
+                              _retry_after(response_headers, self._clock))
         if status == 403:
             raise GitHubError(403, "github_forbidden", _forbidden(response_headers))
         if status == 429:
             raise GitHubError(429, "github_rate_limited", "GitHub 请求过于频繁，请稍后重试。",
-                              _retry_after(response_headers))
+                              _retry_after(response_headers, self._clock))
+        if status == 404:
+            raise GitHubError(404, "github_not_found", "GitHub 未找到该资源。")
         if status >= 500:
             raise GitHubError(503, "github_unavailable", "GitHub 服务暂时不可用，请稍后重试。")
         if status >= 400:
