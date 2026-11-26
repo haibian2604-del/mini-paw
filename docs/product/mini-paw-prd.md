@@ -129,3 +129,7 @@ AI 助手提供「思考程度」选项。Chat 按本轮选择发送；Agent 在
 ## GitHub 个人工作区
 
 在「连接与动态 → GitHub」查看单账号的自有、协作及获授权私有仓库、个人通知、Issue、PR 和 Stars。支持重点仓库近期 Commit、已合并 PR 与 Release，本地标签、备注及本地已读。Issue 和 PR 按个人参与方式、仓库、状态筛选，具体操作跳转 GitHub。「平台与集成」通过 classic PAT 管理账号，凭据保存在 macOS 钥匙串。前台每 5 分钟同步，支持进入页面和手动刷新，遵守上游限流与轮询间隔，失败展示缓存。工作台与消息流复用同步结果，账号切换和解绑清理私有缓存。repo scope 包含仓库读写权限，绑定时明确告知，首版上游调用均为查询。[设计、接口与开发计划](../superpowers/plans/2026-11-26-github-personal-integration.md)
+
+## Agent 输出质量测评
+
+基础功能完成后，用独立的 DeepEval 套件评估 Agent 的规划与最终交付。首批覆盖文档验收、架构分析和简历与 JD 对照，使用合成资料检查任务完成度、资料依据及角色和 Skill 约定。Codex 测评 Skill 调用仓库内的固定样例与评分规则，复核结果并补充浏览器验收记录。首轮校准基线后确定发布门槛。 [测评开发计划](../superpowers/plans/2026-11-26-agent-deepeval.md)
