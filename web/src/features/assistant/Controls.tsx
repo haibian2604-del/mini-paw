@@ -30,7 +30,7 @@ export function AssistantModel({ settings, value, onChange, disabled, label }: {
   if (!settings) return <a className="work-link text-xs" href="#/settings">模型设置</a>;
   return <ChoiceSelect className="w-48 max-w-full" aria-label={label} value={value} onValueChange={onChange} disabled={disabled}
     items={[{ value: "default", label: "助手默认 · 按设置分配" },
-      ...(settings.models ?? []).map(({ id, model_id, base_url }) => ({ value: id, label: `${model_id} · ${new URL(base_url).host}` }))]} />;
+      ...(settings.models ?? []).map(({ id, model_id }) => ({ value: id, label: model_id }))]} />;
 }
 
 export function SourceChips({ sources, onChange, disabled }: {
