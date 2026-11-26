@@ -14,6 +14,7 @@ API_VERSION = "2026-03-10"
 TIMEOUT = 10.0
 MAX_BODY = 2 * 1024 * 1024
 ALLOWED_PREFIXES = ("/user", "/notifications", "/repos/", "/search/")
+REDIRECTS = frozenset({301, 302, 303, 307, 308})
 
 Reply = namedtuple("Reply", "status headers data")
 
@@ -30,7 +31,7 @@ class GitHubError(Exception):
 def _allowed(path) -> bool:
     if not isinstance(path, str) or not path.startswith("/") or " " in path or "#" in path or "?" in path:
         return False
-    if "//" in path or "\\" in path:
+    if "//" in path or "\\" in path or "%" in path:  # 拒绝百分号编码，%2e%2e 之类不做过期解码
         return False
     segments = path.split("/")[1:]
     if any(segment in (".", "..") for segment in segments):
@@ -72,12 +73,12 @@ class GitHubClient:
                 async with httpx.AsyncClient(base_url=BASE_URL, timeout=TIMEOUT, follow_redirects=False,
                                              transport=self._transport) as client:
                     async with client.stream("GET", path, params=params, headers=headers) as response:
+                        status, response_headers = response.status_code, response.headers
                         body = bytearray()
                         async for chunk in response.aiter_bytes():
                             body.extend(chunk)
                             if len(body) > MAX_BODY:
-                                raise GitHubError(502, "github_response_too_large", "GitHub 返回的数据过大。")
-                        status, response_headers = response.status_code, response.headers
+                                break  # 先停读，状态映射优先于体积判定
         except GitHubError:
             raise
         except (httpx.TimeoutException, TimeoutError):
@@ -85,7 +86,7 @@ class GitHubClient:
         except httpx.HTTPError:
             raise GitHubError(503, "github_unavailable", "无法连接 GitHub，请检查网络后重试。") from None
 
-        if 300 <= status < 400:
+        if status in REDIRECTS:
             raise GitHubError(502, "github_unexpected_redirect", "GitHub 返回了意外的重定向。")
         if status == 401:
             raise GitHubError(401, "github_reauth_required", "GitHub 令牌无效或已过期，请重新连接。")
@@ -98,6 +99,10 @@ class GitHubClient:
             raise GitHubError(503, "github_unavailable", "GitHub 服务暂时不可用，请稍后重试。")
         if status >= 400:
             raise GitHubError(502, "github_request_failed", "GitHub 未完成该请求，请稍后重试。")
+        if status == 304:  # 条件请求未变更：交给调用方按空正文处理
+            return Reply(status, response_headers, None)
+        if len(body) > MAX_BODY:
+            raise GitHubError(502, "github_response_too_large", "GitHub 返回的数据过大。")
         try:
             data = json.loads(body)
         except ValueError:

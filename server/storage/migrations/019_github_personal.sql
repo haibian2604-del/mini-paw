@@ -18,3 +18,5 @@ CREATE TABLE github_credential_refs (
     created_at TEXT NOT NULL
 );
 CREATE INDEX github_credential_refs_state ON github_credential_refs(state);
+-- 单活动连接是结构性约束：常量唯一索引让第二行插入直接失败
+CREATE UNIQUE INDEX github_single_connection ON github_connection((1));

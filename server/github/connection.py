@@ -12,6 +12,7 @@ from typing import Callable
 from uuid import uuid4
 
 import httpx
+from starlette.concurrency import run_in_threadpool
 
 from server.briefs.repository import now
 from server.github import credentials
@@ -19,7 +20,6 @@ from server.github.client import GitHubClient, GitHubError
 from server.storage.db import connect
 
 LOGGER = logging.getLogger(__name__)
-STATES = ("active", "reauth_required", "forbidden")
 WARN_NOTIFICATIONS = "无法读取 GitHub 通知，请检查令牌的通知权限或组织 SSO 设置。"
 WARN_MISSING_NOTIFICATIONS = "令牌缺少 notifications 权限，无法读取 GitHub 通知。"
 WARN_MISSING_REPO = "令牌缺少 repo 权限，无法访问私有仓库。"
@@ -52,13 +52,6 @@ def public(row, configured: bool) -> dict:
         "cleanup_pending": bool(row["cleanup_pending"]),
         "last_sync_at": row["last_sync_at"],
     }
-
-
-def set_state(db_path, connection_id: str, state: str) -> None:
-    if state not in STATES:
-        raise ValueError(f"未知的 GitHub 连接状态: {state}")
-    with closing(connect(db_path)) as db, db:
-        db.execute("UPDATE github_connection SET state=?, updated_at=? WHERE id=?", (state, now(), connection_id))
 
 
 def _account(data) -> dict:
@@ -118,9 +111,12 @@ def _discard_candidate(db_path, keychain, ref: str) -> None:
 
 
 async def save(db_path, keychain, token: str, transport: httpx.AsyncBaseTransport | None = None) -> dict:
-    client = GitHubClient(token, transport)
-    user, capabilities, _warnings = await probe(client)
+    """上游校验在事件循环上，钥匙串与数据库写入放到线程池（钥匙串弹窗不会卡住其它路由）。"""
+    user, capabilities, _warnings = await probe(GitHubClient(token, transport))
+    return await run_in_threadpool(_persist, db_path, keychain, token, user, capabilities)
 
+
+def _persist(db_path, keychain, token: str, user: dict, capabilities: dict) -> dict:
     connection_id, ref = str(uuid4()), str(uuid4())
     previous = get(db_path)
     with closing(connect(db_path)) as db, db:

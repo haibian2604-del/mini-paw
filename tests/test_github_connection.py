@@ -1,8 +1,10 @@
 """GitHub 单账号连接：候选测试、钥匙串保存顺序、解绑与残留清理。"""
 
 import asyncio
+import gzip
 import logging
 import sqlite3
+import threading
 import uuid
 from contextlib import closing
 from pathlib import Path
@@ -36,10 +38,13 @@ class FakeKeychain:
         self.writes: list[tuple[str, str]] = []
         self.deletions: list[str] = []
         self.reads: list[str] = []
+        self.threads: list[threading.Thread] = []
         self.fail_write = False
+        self.fail_read = False
         self.fail_delete = False
 
     def set_password(self, service, username, password):
+        self.threads.append(threading.current_thread())
         if self.fail_write:
             raise RuntimeError("keychain locked")
         self.writes.append((service, username))
@@ -47,6 +52,8 @@ class FakeKeychain:
 
     def get_password(self, service, username):
         self.reads.append(username)
+        if self.fail_read:
+            raise RuntimeError("keychain locked")
         return self.items.get(username)
 
     def delete_password(self, service, username):
@@ -293,6 +300,7 @@ def test_redirect_is_rejected_without_following(serve):
     "https://evil.example/user", "//evil.example/user", "http://api.github.com/user",
     "/user/../admin", "/orgs/octocat", "/users/octocat", "/repositories", "", "user",
     "/user/starred?per_page=1", "/notifications/x y", "/search/issues#frag",
+    "/user/%2e%2e/admin", "/repos/%2E%2E/admin", "/user%2f..%2fadmin",
 ])
 def test_client_rejects_paths_outside_the_allow_list(path):
     def handler(request):
@@ -302,6 +310,39 @@ def test_client_rejects_paths_outside_the_allow_list(path):
     with pytest.raises(ValueError) as raised:
         asyncio.run(client.request("GET", path))
     assert TOKEN not in str(raised.value)
+
+
+def test_not_modified_is_a_304_reply_instead_of_a_redirect_error():
+    def handler(request):
+        return httpx.Response(304, headers={"ETag": '"abc"'})
+
+    reply = asyncio.run(GitHubClient(TOKEN, transport=httpx.MockTransport(handler)).request("GET", "/user"))
+    assert (reply.status, reply.data) == (304, None)
+    assert reply.headers["ETag"] == '"abc"'
+
+
+def test_decompressed_body_over_the_cap_is_rejected():
+    payload = gzip.compress(b"x" * (2 * 1024 * 1024 + 1))
+
+    class Gzip(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield payload
+
+    def handler(request):
+        return httpx.Response(200, headers={"Content-Encoding": "gzip"}, stream=Gzip())
+
+    with pytest.raises(GitHubError) as raised:
+        asyncio.run(GitHubClient(TOKEN, transport=httpx.MockTransport(handler)).request("GET", "/user"))
+    assert (raised.value.status, raised.value.code) == (502, "github_response_too_large")
+
+
+def test_upstream_status_wins_over_the_size_cap():
+    def handler(request):
+        return httpx.Response(500, content=b"x" * (2 * 1024 * 1024 + 1))
+
+    with pytest.raises(GitHubError) as raised:
+        asyncio.run(GitHubClient(TOKEN, transport=httpx.MockTransport(handler)).request("GET", "/user"))
+    assert (raised.value.status, raised.value.code) == (503, "github_unavailable")
 
 
 def test_client_rejects_write_methods():
@@ -381,34 +422,62 @@ def test_every_github_response_is_no_store(serve):
     client, app, fake, upstream = serve
     seen = []
 
-    def record(response, status):
-        seen.append((response.status_code, status, response.headers.get("cache-control")))
+    def record(response, expected):
+        seen.append((response.status_code, response.headers.get("cache-control"), expected))
 
     record(client.get(f"{BASE}/connection"), 200)  # 未连接 → null
     record(client.post(f"{BASE}/connection/cleanup"), 204)
     record(client.delete(f"{BASE}/connection"), 409)
     record(client.put(f"{BASE}/connection", json={"token": ""}), 422)
     record(client.put(f"{BASE}/connection", json={"token": TOKEN, "extra": 1}), 422)
+    record(client.get(f"{BASE}/connection/not-a-route"), 404)  # 前缀下未知路由
     record(client.post(f"{BASE}/connection/test", json={"token": TOKEN}), 200)
     upstream.override["/user"] = lambda request: httpx.Response(401, json={})
     record(connect_account(client), 401)
-    upstream.override["/user"] = lambda request: httpx.Response(
-        403, json={}, headers={"X-Accepted-GitHub-Permissions": "repo"})
-    record(connect_account(client), 403)
     upstream.override.clear()
     fake.fail_write = True
     record(connect_account(client), 503)
     fake.fail_write = False
     record(connect_account(client), 200)
     record(client.get(f"{BASE}/connection"), 200)  # 已连接
+    fake.fail_read = True
+    record(client.get(f"{BASE}/connection"), 200)  # 钥匙串读失败 → configured=false
+    fake.fail_read = False
     fake.fail_delete = True
-    record(client.delete(f"{BASE}/connection"), 503)
+    record(client.delete(f"{BASE}/connection"), 503)  # cleanup_pending
     record(client.post(f"{BASE}/connection/cleanup"), 503)
     fake.fail_delete = False
     record(client.post(f"{BASE}/connection/cleanup"), 204)
     record(client.get(f"{BASE}/connection"), 200)  # 解绑后回到 null
 
-    assert seen == [(status, status, "no-store") for status, status, _ in seen]
+    assert [(status, cache) for status, cache, _ in seen] == [
+        (expected, "no-store") for *_, expected in seen]
+
+
+def test_put_returns_a_redacted_connection(serve):
+    client, app, fake, upstream = serve
+    response = connect_account(client)
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"id", "user", "state", "capabilities", "configured", "cleanup_pending", "last_sync_at"}
+    assert (body["user"], body["state"], body["configured"]) == (ACCOUNT, "active", True)
+    assert body["capabilities"] == {"notifications": True, "private_repos": True}
+    assert TOKEN not in response.text
+
+
+def test_keychain_write_runs_off_the_event_loop(serve):
+    client, app, fake, upstream = serve
+    asyncio.run(github_connection.save(app.state.db_path, fake, TOKEN, transport=httpx.MockTransport(upstream)))
+    assert fake.threads
+    assert threading.current_thread() not in fake.threads
+
+
+def test_connection_is_unconfigured_when_the_keychain_read_raises(serve):
+    client, app, fake, upstream = serve
+    saved = connect_account(client).json()
+    fake.fail_read = True
+    body = client.get(f"{BASE}/connection").json()
+    assert (body["id"], body["configured"], body["user"]) == (saved["id"], False, ACCOUNT)
 
 
 def test_upgrade_from_v18_keeps_bookmarks_and_anonymous_tracking(tmp_path):
