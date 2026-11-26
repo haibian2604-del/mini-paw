@@ -622,10 +622,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
   return (
     <>
       <AssistantHeader active="/task" title={title} preview={preview}>
-        {displayed.task ? <span className="work-tag">模型 · {displayed.task.model_id}</span> : (
-          <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
-            disabled={displayed.busy} label="规划模型" />
-        )}
+        {displayed.task && <span className="work-tag">模型 · {displayed.task.model_id}</span>}
         {displayed.task && <span className="work-tag">思考 · {reasoningLabels[displayed.task.reasoning_effort ?? "default"]}</span>}
         {!displayed.task && <ChoiceSelect className="w-48 max-w-full" aria-label="顶部角色预设" value={displayed.roleId || NO_ROLE}
           disabled={!actions || displayed.busy}
@@ -640,7 +637,11 @@ export function TaskPage({ preview }: { preview: boolean }) {
       </AssistantHeader>
       <div className="mx-auto w-full max-w-4xl space-y-4 px-3 py-5 sm:px-6">
         <TaskStage view={displayed} preview={preview} actions={actions} roleActions={roleActions} reasoningControl={
-          <ReasoningSelect settings={modelSettings} profile={modelProfileId} value={effort} onChange={setEffort} disabled={displayed.busy || preview} />
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
+              disabled={displayed.busy || preview} label="规划模型" />
+            <ReasoningSelect settings={modelSettings} profile={modelProfileId} value={effort} onChange={setEffort} disabled={displayed.busy || preview} />
+          </div>
         } />
         {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
       </div>

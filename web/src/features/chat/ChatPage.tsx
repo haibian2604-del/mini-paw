@@ -351,8 +351,6 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
     <div className="chat-layout">
       <div className="chat-stage">
         <AssistantHeader active="/chat" title={view.detail?.title ?? "新对话"} preview={false}>
-          <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
-            disabled={view.running} label="聊天模型" />
           <Button variant="outline" size="sm" disabled={view.running} onClick={() => {
             setNotice("");
             chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));
@@ -437,6 +435,8 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
               <PromptPicker disabled={view.running} onUse={(text) => chat.session.setDraft(text)} />
             </div>
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
+                disabled={view.running} label="聊天模型" />
               <ReasoningSelect settings={modelSettings} profile={modelProfileId} value={effort} onChange={setEffort} disabled={view.running} />
               <span className="text-xs text-muted-foreground">{Array.from(view.running ? "" : view.draft).length} / 4,000</span>
               <Button type="submit" form="chat-send-form" size="sm" disabled={view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button>

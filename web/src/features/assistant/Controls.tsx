@@ -28,7 +28,7 @@ export function AssistantModel({ settings, value, onChange, disabled, label }: {
   settings?: ModelSettings; value: string; onChange: (id: string) => void; disabled?: boolean; label: string;
 }) {
   if (!settings) return <a className="work-link text-xs" href="#/settings">模型设置</a>;
-  return <ChoiceSelect className="w-48 max-w-full" aria-label={label} value={value} onValueChange={onChange} disabled={disabled}
+  return <ChoiceSelect className="h-7 w-44 max-w-full rounded-full border-transparent bg-transparent text-xs shadow-none hover:bg-[#F4F1EA]" aria-label={label} value={value} onValueChange={onChange} disabled={disabled}
     items={[{ value: "default", label: "助手默认 · 按设置分配" },
       ...(settings.models ?? []).map(({ id, model_id }) => ({ value: id, label: model_id }))]} />;
 }
