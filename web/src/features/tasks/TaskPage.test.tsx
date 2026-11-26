@@ -66,7 +66,8 @@ test("preview shows the example task under review with disabled controls and nev
 test("real mode builds the flow once, offers the role and skill selectors and their management entries", () => {
   const html = renderToStaticMarkup(<TaskPage preview={false} />);
   expect(createFlow).toHaveBeenCalledTimes(1);
-  expect(html).toContain('aria-label="角色预设"');
+  expect(html).toContain('aria-label="顶部角色预设"');
+  expect(html).not.toContain('aria-label="角色预设"');
   expect(html).toContain("不使用角色预设");
   expect(html).toContain("管理角色");
   expect(html).not.toContain('aria-label="Skill"');

@@ -216,17 +216,14 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
       </ol>}
       {phase === "idle" && !task && (
         <section className="work-pane task-goal-pane space-y-4" aria-label="新建任务">
-          <div className="space-y-2 rounded-2xl border bg-white p-3.5">
+          <div className="space-y-2 rounded-2xl border bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="grid size-7 shrink-0 place-items-center rounded-xl bg-[#F4F1EA] text-primary">
                   <RoleIcon icon={selectedRole?.icon} className="size-4" />
                 </span>
                 <span className="text-sm font-medium text-foreground">角色预设</span>
-                <ChoiceSelect className="w-48 max-w-full" aria-label="角色预设" value={view.roleId || NO_ROLE}
-                  disabled={disabled || view.busy}
-                  items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...view.roles.map(({ id, name }) => ({ value: id, label: name }))]}
-                  onValueChange={(id) => actions?.selectRole(id === NO_ROLE ? "" : id)} />
+                <span className="text-sm text-foreground">{selectedRole?.name ?? "不使用角色预设"}</span>
                 {selectedRole?.tag && <span className="work-tag">{selectedRole.tag}</span>}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -258,13 +255,13 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
                 onChange={(event) => actions?.setGoal(event.target.value)} />
             </label>
           </form>
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <p className="min-w-0 flex-1 text-xs text-muted-foreground">本次将发送：任务目标、角色指令及该角色已绑定的 Skills；资料片段在确认执行后才发送。</p>
+          <div className="task-plan-toolbar flex flex-wrap items-center justify-end gap-2 pt-1">
             {reasoningControl}
             <Button type="submit" form="task-plan-form" size="sm" disabled={disabled || !actions?.goal.trim()}>
               <Play aria-hidden="true" />生成计划
             </Button>
           </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">本次将发送任务目标、角色指令及该角色已绑定的 Skills，资料片段在确认执行后发送</p>
           {/* 列表读取失败不影响不带角色的任务；重试入口就在表单里。 */}
           {view.rolesError && (
             <p role="alert" className="text-sm text-destructive">无法读取角色预设。{view.rolesError}
