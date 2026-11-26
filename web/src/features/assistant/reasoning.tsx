@@ -49,13 +49,12 @@ export function ReasoningSelect({ settings, profile, value, onChange, disabled }
     <Popover.Portal>
       <Popover.Positioner side="top" align="end" sideOffset={10} className="z-50 outline-none">
         <Popover.Popup className="w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#E8E4DC] bg-[#FAF9F6] p-4 text-sm text-foreground shadow-lg outline-none">
-          <div className="flex items-start justify-between gap-3">
-            <Zap className="mt-1 size-4 text-primary" aria-hidden="true" />
+          <div className="relative flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1 text-center">
               <Popover.Title className="font-semibold text-primary">{reasoningLabels[selected]}</Popover.Title>
               <Popover.Description className="mt-1 truncate text-xs text-muted-foreground">{modelName || "按模型默认配置"}</Popover.Description>
             </div>
-            <Button type="button" size="icon-sm" variant="ghost" aria-label="恢复模型默认"
+            <Button type="button" size="icon-sm" variant="ghost" className="absolute right-0 top-0" aria-label="恢复模型默认"
               disabled={disabled || selected === "default"} onClick={() => onChange("default")}><RotateCcw className="size-4" /></Button>
           </div>
           {options.length > 1 ? <>
