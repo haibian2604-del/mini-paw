@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Monitor, PanelLeftClose, PanelLeftOpen, RefreshCw } from "lucide-react";
+import { ArrowLeft, Monitor, RefreshCw } from "lucide-react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
@@ -106,15 +106,15 @@ export default function App() {
     <div className={`work-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
       <aside className="work-sidebar">
         <div className="work-sidebar-header">
-          <a href="#/" className="work-brand" aria-label="mini-paw 工作台" title={sidebarCollapsed ? "mini-paw 工作台" : undefined}>
-            <img src="/logo.svg" width="34" height="34" alt="" /><span className="work-sidebar-text">mini-paw</span>
-          </a>
-          <Button variant="ghost" size="icon-sm" className="shrink-0" onClick={toggleSidebar}
-            aria-label={sidebarCollapsed ? "展开菜单栏" : "收起菜单栏"}
-            title={sidebarCollapsed ? "展开菜单栏" : "收起菜单栏"}
-            aria-expanded={!sidebarCollapsed} aria-controls="workspace-navigation">
-            {sidebarCollapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}
-          </Button>
+          <div className="work-brand">
+            <button type="button" className="work-logo-toggle shrink-0 rounded-lg" onClick={toggleSidebar}
+              aria-label={sidebarCollapsed ? "展开菜单栏" : "收起菜单栏"}
+              title={sidebarCollapsed ? "展开菜单栏" : "收起菜单栏"}
+              aria-expanded={!sidebarCollapsed} aria-controls="workspace-navigation">
+              <img src="/logo.svg" width="34" height="34" alt="" />
+            </button>
+            <a href="#/" className="work-sidebar-text" aria-label="mini-paw 工作台">mini-paw</a>
+          </div>
         </div>
         <nav id="workspace-navigation" aria-label="工作台导航">
           {navigation.map(({ name, pages }) => {

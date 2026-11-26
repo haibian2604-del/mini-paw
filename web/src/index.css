@@ -459,15 +459,14 @@
 @media (min-width: 768px) {
   .work-shell { transition: grid-template-columns 240ms cubic-bezier(.32,.72,0,1); }
   .work-sidebar { overflow-x: hidden; transition: padding 240ms cubic-bezier(.32,.72,0,1); }
-  .work-sidebar-header { position: relative; min-height: 64px; align-items: flex-start; }
+  .work-sidebar-header { position: relative; min-height: 34px; align-items: flex-start; }
   .work-sidebar-header .work-brand { flex-shrink: 0; transition: transform 240ms cubic-bezier(.32,.72,0,1); }
-  .work-sidebar-header > button { position: fixed; left: 24px; top: 58px; z-index: 20; }
   .work-sidebar-text { white-space: nowrap; transition: opacity 120ms ease, transform 240ms cubic-bezier(.32,.72,0,1), visibility 120ms; }
   .work-label, .work-nav-link .work-tag { white-space: nowrap; transition: opacity 120ms ease; }
   .work-nav-link { overflow: hidden; white-space: nowrap; }
   .sidebar-collapsed .work-sidebar { gap: 12px; }
   .sidebar-collapsed .work-sidebar-header { flex-direction: row; gap: 4px; }
-  .sidebar-collapsed .work-sidebar-header .work-brand { transform: translateX(11px); }
+  .sidebar-collapsed .work-sidebar-header .work-brand { transform: translateX(8px); }
   .sidebar-collapsed :is(.work-sidebar-text, .work-label, .work-nav-link .work-tag) { display: block; opacity: 0; visibility: hidden; }
   .sidebar-collapsed .work-sidebar-text { transform: translateX(-4px); }
   .sidebar-collapsed .work-group + .work-group { margin-top: 0; padding-top: 0; border-top: 0; }
@@ -477,9 +476,12 @@
   .sidebar-collapsed .work-nav-scroll-hint { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .work-shell, .work-sidebar, .work-sidebar-header .work-brand, .work-sidebar-header > button, .work-sidebar-text, .work-label, .work-nav-link .work-tag { transition: none; }
+  .work-shell, .work-sidebar, .work-sidebar-header .work-brand, .work-sidebar-text, .work-label, .work-nav-link .work-tag { transition: none; }
 }
 
 @media (min-width: 768px) and (max-height: 800px) {
   .sidebar-collapsed .work-nav-scroll-hint { display: block; }
 }
+
+.work-logo-toggle { display: block; cursor: pointer; transition: opacity 120ms ease; }
+.work-logo-toggle:hover { opacity: .8; }
