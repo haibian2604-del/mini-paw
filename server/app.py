@@ -26,6 +26,7 @@ from server.careers.resumes import router as resumes_router
 from server.documents.catalog import router as catalog_router
 from server.config import Settings
 from server.settings import load_model_routing, load_chat_models, load_settings, router as settings_router
+from server.skills.routes import router as skills_router
 from server.documents.files import SourceError
 from server.documents.routes import router as sources_router
 from server.prompts.routes import router as prompts_router
@@ -142,7 +143,7 @@ def create_app(settings: Settings) -> FastAPI:
     async def private_settings(request: Request, call_next):
         response = await call_next(request)
         # 正文校验的 422 由全局校验处理器产生，路由上设置的响应头到不了它，故在此统一设置。
-        if request.url.path.startswith(("/api/settings", "/api/tasks/role-presets")):
+        if request.url.path.startswith(("/api/settings", "/api/tasks/role-presets", "/api/skills")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -162,6 +163,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(suggestions_router)
     app.include_router(resumes_router)
     app.include_router(applications_router)
+    app.include_router(skills_router)
 
     @app.get("/api/health")
     async def health():
