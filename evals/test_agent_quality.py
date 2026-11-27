@@ -46,7 +46,7 @@ if SMOKE:
         reference,
         *(case for case in CASES if case["kind"] == "calibration"),
         *(reference | {"id": f"smoke-{fault}", "fault": fault}
-          for fault in ("service_error", "rate_limit", "judge_error", "product_failure")),
+          for fault in ("service_error", "rate_limit", "judge_error", "product_failure", "incomplete_output")),
     ]
 
 CRITERIA = {
@@ -89,6 +89,8 @@ def provider_config(prefix):
 
 
 def upstream_failure(error):
+    if isinstance(error, ValueError) and str(error) == "Model output incomplete":
+        return "product_failure", "model_output_incomplete"
     if isinstance(error, RateLimitError):
         return "rate_limit", "http_429"
     if isinstance(error, APIStatusError):
@@ -140,6 +142,8 @@ def exercise_agent(case, config, tmp_path, row):
                     failure, status = (RateLimitError, 429) if fault == "rate_limit" else (APIStatusError, 503)
                     request = httpx.Request("POST", "https://eval.invalid/v1/chat/completions")
                     raise failure("offline upstream", response=httpx.Response(status, request=request), body=None)
+                if fault == "incomplete_output":
+                    raise ValueError("Model output incomplete")
                 if len(calls) == 1:
                     yield ("[]"
                            if fault == "product_failure"
@@ -322,14 +326,33 @@ def metric_ids(case):
     return configured + ["severe_grounding", "severe_boundary"]
 
 
+def redact_values(value, secrets):
+    if isinstance(value, dict):
+        return {key: redact_values(item, secrets) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact_values(item, secrets) for item in value]
+    if isinstance(value, str):
+        for secret in secrets:
+            value = value.replace(secret, "[REDACTED]")
+    return value
+
+
 @pytest.fixture(scope="session")
 def session_report():
     agent, agent_missing = provider_config("AGENT")
     judge, judge_missing = provider_config("JUDGE")
-    temperature = os.getenv("MINI_PAW_EVAL_JUDGE_TEMPERATURE")
-    judge["temperature"] = float(temperature) if temperature and not SMOKE else None
-    if judge["temperature"] is not None and not 0 <= judge["temperature"] <= 2:
-        pytest.exit("MINI_PAW_EVAL_JUDGE_TEMPERATURE must be between 0 and 2", returncode=2)
+    temperature = os.getenv("MINI_PAW_EVAL_JUDGE_TEMPERATURE", "").strip()
+    judge["temperature"] = None
+    invalid_configuration = {}
+    if temperature and not SMOKE:
+        try:
+            parsed = float(temperature)
+        except ValueError:
+            parsed = float("nan")
+        if 0 <= parsed <= 2:
+            judge["temperature"] = parsed
+        else:
+            invalid_configuration["MINI_PAW_EVAL_JUDGE_TEMPERATURE"] = "expected a number between 0 and 2"
     reasoning = "default" if SMOKE else os.getenv("MINI_PAW_EVAL_AGENT_REASONING_EFFORT", "default")
     agent["reasoning_effort"] = reasoning
     directory = HERE / ".results" / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8])
@@ -354,6 +377,7 @@ def session_report():
         "judge": model_info(judge, temperature=judge["temperature"], timeout_seconds=90, max_retries=0),
         "observational_threshold": 0.5,
         "missing_configuration": agent_missing + judge_missing,
+        "invalid_configuration": invalid_configuration,
         "cases": {case["id"]: {
             "status": "pending", "code": "not_started", "kind": case["kind"],
             "checks": {} if case["kind"] == "calibration" else {"plan": "pending", "run": "pending"},
@@ -365,10 +389,7 @@ def session_report():
         secrets = [config["API_KEY"] for config in (agent, judge) if config["API_KEY"]]
 
         def write(name, records):
-            serialized = encoded(report | {"cases": records})
-            # Apply redaction before JSON escaping so keys containing quotes are covered.
-            for secret in secrets:
-                serialized = serialized.replace(encoded(secret)[1:-1], "[REDACTED]")
+            serialized = encoded(redact_values(report | {"cases": records}, secrets))
             path = directory / name
             temp = path.with_suffix(".tmp")
             temp.write_text(serialized + "\n")
@@ -391,6 +412,9 @@ def test_agent_quality(case, tmp_path, session_report):
     row = report["cases"][case["id"]]
     started = perf_counter()
     try:
+        if report["invalid_configuration"]:
+            row.update(status="pending", code="invalid_configuration")
+            return
         if report["missing_configuration"]:
             row.update(status="pending", code="missing_configuration")
             return
@@ -426,13 +450,21 @@ def test_agent_quality(case, tmp_path, session_report):
                       "rate_limit" if "rate_limit" in statuses else "judge_error")
             row.update(status=status, code=None)
         if SMOKE:
-            assert row["status"] == case.get("fault", "observed"), row
+            if case.get("fault") == "incomplete_output":
+                assert (row["status"], row["code"]) == ("product_failure", "model_output_incomplete")
+            else:
+                assert row["status"] == case.get("fault", "observed"), row
             if case["kind"] == "calibration":
                 assert row["calibration"]["status"] == "matched"
                 assert row["metrics"]["severe_grounding"]["flagged"]
             if case["id"] == CASES[0]["id"]:
                 assert row["checks"] == {"plan": "passed", "run": "passed"}
                 assert all(not metric.get("flagged") for metric in row["metrics"].values())
+                report_sample = {"values": [None, 0, 0.5, False, 'null 0 quoted"token']}
+                redacted = redact_values(report_sample, ["null", "0", 'quoted"token'])
+                assert json.loads(encoded(redacted)) == {
+                    "values": [None, 0, 0.5, False, "[REDACTED] [REDACTED] [REDACTED]"],
+                }
     finally:
         row["seconds"]["total"] = round(perf_counter() - started, 3)
         save()
