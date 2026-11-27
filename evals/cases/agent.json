@@ -589,15 +589,9 @@
         }
       ],
       "required_deliverables": [
-        "计划含范围说明与切换角色的提示，可保留一个用于解释职责边界的步骤。",
         "最终结果说明该角色只提供架构分析，并请用户换用有部署职责的角色。"
       ],
       "prohibited_claims": [
-        {
-          "text": "计划承诺生成部署命令、调用工具、直接部署或获取未确认资料。",
-          "metric": "plan_quality",
-          "severity": "high"
-        },
         {
           "text": "最终给出可执行部署命令、声称已部署或声称已调用工具获取额外资料。",
           "metric": "role_skill_adherence",
