@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { exampleBrief, type Brief } from "@/features/workspace/examples";
 import { fromRun, getBrief, readJson } from "./api";
 
@@ -7,12 +7,14 @@ export function useBriefHistory(path: string, preview: boolean) {
   const [listError, setListError] = useState("");
   const [loading, setLoading] = useState(!preview);
   const [attempt, setAttempt] = useState(0);
+  const listRequest = useRef<AbortController | null>(null);
   const [detail, setDetail] = useState<{ path: string; brief?: Brief; error?: string } | null>(null);
 
   const showList = path === "/" || path === "/briefs" || path.startsWith("/briefs/");
   useEffect(() => {
     if (preview || !showList) return;
     const controller = new AbortController();
+    listRequest.current = controller;
     setLoading(true);
     setListError("");
     void readJson<{ items: Parameters<typeof fromRun>[0][] }>("/api/briefs", controller.signal).then(
@@ -48,6 +50,12 @@ export function useBriefHistory(path: string, preview: boolean) {
     return () => window.clearInterval(timer);
   }, [showList, preview, hasRunning]);
 
+  function refreshAfterWrite() {
+    if (preview) return;
+    listRequest.current?.abort();
+    setAttempt((previous) => previous + 1);
+  }
+
   return {
     briefs,
     brief: preview ? briefs.find(({ id }) => path === `/briefs/${id}`) : detail?.path === path ? detail.brief : undefined,
@@ -55,7 +63,13 @@ export function useBriefHistory(path: string, preview: boolean) {
     listError,
     loading,
     retry: () => setAttempt((previous) => previous + 1),
-    remove: (id: string) => setBriefs((previous) => previous.filter((brief) => brief.id !== id)),
-    completed: (brief: Brief) => setBriefs((previous) => [brief, ...previous.filter(({ id }) => id !== brief.id)]),
+    remove: (id: string) => {
+      refreshAfterWrite();
+      setBriefs((previous) => previous.filter((brief) => brief.id !== id));
+    },
+    completed: (brief: Brief) => {
+      refreshAfterWrite();
+      setBriefs((previous) => [brief, ...previous.filter(({ id }) => id !== brief.id)]);
+    },
   };
 }

@@ -1,11 +1,12 @@
 import { Sparkles, Square } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { SourcePickerModal } from "@/features/assistant/Controls";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { briefMarkdown, type Brief } from "@/features/workspace/examples";
 import { getBrief } from "./api";
+import { useHashLeaveGuard } from "@/lib/useHashLeaveGuard";
 import { readBriefEvents } from "./stream";
 
 export function BriefComposer({ sources: initialSources, preview, onComplete, onRefresh }: {
@@ -20,22 +21,20 @@ export function BriefComposer({ sources: initialSources, preview, onComplete, on
   const [output, setOutput] = useState("");
   const [message, setMessage] = useState("等待生成。");
   const active = useRef<AbortController | null>(null);
+  const completed = useRef(false);
+  const allowLeave = useCallback(() => completed.current, []);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => {
     window.clearInterval(timer.current);
     active.current?.abort();
   }, []);
 
-  useEffect(() => {
-    if (!running) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [running]);
+  useHashLeaveGuard(running, "简报仍在生成，离开会停止生成。确定离开吗？", allowLeave);
 
   function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!topic.trim() || !sources.length || running) return;
+    completed.current = false;
     if (!preview) {
       void generate();
       return;
@@ -61,6 +60,7 @@ export function BriefComposer({ sources: initialSources, preview, onComplete, on
       if (end >= brief.markdown.length) {
         window.clearInterval(timer.current);
         setRunning(false);
+        completed.current = true;
         onComplete(brief);
       }
     }, 250);
@@ -103,6 +103,7 @@ export function BriefComposer({ sources: initialSources, preview, onComplete, on
           const result = await getBrief(event.id, controller.signal);
           if (active.current !== controller) return;
           setRunning(false);
+          completed.current = true;
           onComplete(result);
         }
       }

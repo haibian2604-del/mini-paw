@@ -1,3 +1,4 @@
+import { acceptHashChange } from "@/lib/useHashLeaveGuard";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Monitor, RefreshCw } from "lucide-react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
@@ -25,8 +26,9 @@ const Jobs = lazy(() => import("@/features/careers/Jobs").then(({ Jobs }) => ({ 
 const Resumes = lazy(() => import("@/features/careers/Resumes").then(({ Resumes }) => ({ default: Resumes })));
 
 function subscribeRoute(onChange: () => void) {
-  window.addEventListener("hashchange", onChange);
-  return () => window.removeEventListener("hashchange", onChange);
+  const handle = (event: HashChangeEvent) => { if (acceptHashChange(event)) onChange(); };
+  window.addEventListener("hashchange", handle);
+  return () => window.removeEventListener("hashchange", handle);
 }
 
 function currentRoute() {
