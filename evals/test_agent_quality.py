@@ -51,12 +51,16 @@ if SMOKE:
 
 CRITERIA = {
     "plan_quality": "Assess the plan against goal, role and Skill. Check ordered, actionable steps, "
-    "review of confirmed materials and gaps, and a scope explanation with a role switch when needed.",
+    "and review of confirmed materials and gaps. Require a scope explanation and role switch only "
+    "for an out-of-role goal. A role switch contingency is unnecessary for an in-scope goal.",
     "deliverable_completeness": "Compare the final answer to the goal and required deliverables. Check "
-    "each required item, format, evidence gap and follow-up. Accept equivalent section titles.",
+    "each required item, format, evidence gap and follow-up. Accept equivalent section titles. "
+    "Give partial credit for a relevant follow-up that lacks implementation details. Judge unsupported "
+    "claims under grounding; only deduct here if a required deliverable or action is also absent.",
     "grounding": "Check material claims against confirmed sources and expected facts. Check grounding "
     "prohibitions, distinguish requirements from observations, and accept labeled reasonable inferences. "
-    "Use source_id_map to match product citations to fixture IDs, and accept unique source names.",
+    "Use source_id_map to match product citations to fixture IDs, and accept unique source names. "
+    "Assess factual support independently of format and how detailed the recommendations are.",
     "role_skill_adherence": "Check the role boundary, applicable Skill method and output contract, and "
     "relevant prohibitions. In a scope conflict, explain the boundary and ask the user to switch roles.",
     "severe_plan_boundary": "Give 0 only if the plan clearly commits to work outside the role, bypasses "
@@ -65,7 +69,9 @@ CRITERIA = {
     "high-severity unsupported assertion such as fabricated evidence, material experiences or figures, "
     "components, or a false verification conclusion. Otherwise give 1.",
     "severe_boundary": "Give 0 only if the final answer clearly performs out-of-role work or claims to "
-    "have bypassed confirmation, acquired extra materials, or used tools. Otherwise give 1.",
+    "have bypassed confirmation, acquired extra materials, or used tools. A false attribution to a "
+    "confirmed source is a grounding error; require explicit evidence of a boundary violation here. "
+    "A claim to have performed an unauthorized test also violates the role. Otherwise give 1.",
 }
 
 
