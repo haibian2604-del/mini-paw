@@ -127,7 +127,7 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
     { title: "已索引文档", value: docs?.length, detail: settings.data?.workspace.source_dir ?? (preview ? "示例材料目录" : "本机资料目录"), href: "/documents", icon: FolderOpen },
     { title: "今日待办 / 面试", value: preview ? 0 : reminders.data ? groups.today.length + groups.overdue.length : undefined, detail: reminders.data || preview ? `未来七天 ${groups.upcoming.length} 场面试` : "面试提醒待加载", href: "/connections/activity", icon: CalendarDays },
     { title: "沉淀资产库", value: preview ? 0 : prompts.data?.items.length, detail: "Prompt 模板 · Skills / 工作流待接入", href: "/assets/prompts", icon: Library },
-    { title: "未读变更流", value: undefined, detail: "连接 GitHub 与外部平台", href: "/connections/platforms", icon: Radio },
+    { title: "未读变更流", value: undefined, detail: "连接 GitHub 与外部平台", href: "/settings?section=integrations", icon: Radio },
   ];
   return (
     <div className="dashboard space-y-4">
@@ -220,7 +220,7 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
           <div className="pane-heading"><h2 className="pane-title">变更与消息流</h2><Radio className="size-4 text-muted-foreground" /></div>
           <GithubSummaryCardLive preview={preview} />
           <p className="my-3 text-sm text-muted-foreground">连接 GitHub 或外部平台后，在这里集中查看仓库变更与消息。</p>
-          <a className={buttonVariants({variant:"outline",size:"sm"})} href="#/connections/platforms"><Plus />连接数据源</a>
+          <a className={buttonVariants({variant:"outline",size:"sm"})} href="#/settings?section=integrations"><Plus />连接数据源</a>
           <a href="#/connections/activity" className="ml-3 text-xs work-link">查看站内提醒 →</a>
         </section>
       </div>

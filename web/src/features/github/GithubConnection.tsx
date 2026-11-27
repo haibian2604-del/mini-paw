@@ -94,9 +94,10 @@ export function ConnectionCard({ connection, form, actions, preview }: {
 
 /** 平台与集成页的 GitHub 卡片：只展示连接状态与前往管理的入口，不搬令牌表单。 */
 export function PlatformCard({ connection }: { connection: GithubConnection | null | undefined }) {
-  return <section className="prompt-card max-w-2xl space-y-2" aria-label="平台与集成">
-    <h3 className="pane-title">GitHub</h3>
+  return <section className="work-pane space-y-3" aria-label="平台与集成">
+    <h2 className="text-base font-semibold">平台与集成</h2>
     <p className="flex flex-wrap items-center gap-2">
+      <span className="font-medium">GitHub</span>
       {connection === undefined ? <span role="status" className="text-sm text-muted-foreground">正在读取连接状态…</span>
         : connection ? <>
           <span className="work-tag">{STATE_LABELS[connection.state]}</span>

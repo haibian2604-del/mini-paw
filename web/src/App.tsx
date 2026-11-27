@@ -20,7 +20,6 @@ import { getPage, navigation } from "@/features/workspace/navigation";
 const DocumentsPage = lazy(() => import("@/features/documents/DocumentsPage").then(({ DocumentsPage }) => ({ default: DocumentsPage })));
 const TrendingPage = lazy(() => import("@/features/trending/TrendingPage").then(({ TrendingPage }) => ({ default: TrendingPage })));
 const GithubPage = lazy(() => import("@/features/github/GithubPage").then(({ GithubPage }) => ({ default: GithubPage })));
-const PlatformsPage = lazy(() => import("@/features/github/GithubConnection").then(({ PlatformsPage }) => ({ default: PlatformsPage })));
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
 const Jobs = lazy(() => import("@/features/careers/Jobs").then(({ Jobs }) => ({ default: Jobs })));
 const Resumes = lazy(() => import("@/features/careers/Resumes").then(({ Resumes }) => ({ default: Resumes })));
@@ -31,7 +30,8 @@ function subscribeRoute(onChange: () => void) {
 }
 
 function currentRoute() {
-  return window.location.hash.slice(1) || "/";
+  const path = window.location.hash.slice(1) || "/";
+  return path === "/connections/platforms" ? "/settings?section=integrations" : path;
 }
 
 const CAREER_NAV_KEY = "mini-paw:show-career-navigation";
@@ -144,7 +144,7 @@ export default function App() {
         <span className="work-nav-scroll-hint">滚动浏览更多菜单 ↓</span>
         <p className="work-local" title="本地工作区" aria-label="本地工作区"><Monitor className="work-local-icon size-4" aria-hidden="true" /><span className="work-sidebar-text">本地工作区</span></p>
       </aside>
-      <div className={path === "/" ? "work-surface dashboard-surface" : path === "/connections/activity" ? "work-surface prompt-surface feed-surface" : path === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
+      <div className={path === "/" ? "work-surface dashboard-surface" : path === "/connections/activity" ? "work-surface prompt-surface feed-surface" : path === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (route === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         {!assistant && <header className="work-bar">
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
@@ -154,7 +154,7 @@ export default function App() {
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
-              {path === "/settings" && <p>管理模型接口、本地存储路径与界面偏好</p>}
+              {route === "/settings" && <p>管理模型接口、本地存储路径与界面偏好</p>}
               {path === "/documents" && <p>选择要用于简报的本机文件。</p>}
               {path === "/chat" && <p>结合会话上下文、确认的资料与工作流讨论问题。</p>}
               {path === "/task" && <p>输入目标，审阅助手给出的步骤，确认材料后开始执行。</p>}
@@ -183,7 +183,6 @@ export default function App() {
           {path === "/daily" && <DailyPage preview={preview} />}
           {path === "/connections/trending" && <TrendingPage preview={preview} />}
           {route === "/connections/github" && <GithubPage preview={preview} view={routeQuery.get("view") ?? undefined} />}
-          {path === "/connections/platforms" && <PlatformsPage preview={preview} />}
           {path === "/assets/collections" && <CollectionsPage preview={preview} />}
           {path === "/assets/prompts" && <PromptPage preview={preview} />}
           {path === "/notes" && <NotesPage preview={preview} />}
@@ -198,7 +197,7 @@ export default function App() {
           {!preview && (path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
             <Jobs key={path} id={path === "/jobs" ? undefined : path.slice("/jobs/".length)} />}
           {briefWorkspace && <BriefWorkspace path={path} history={history} sources={confirmed} preview={preview} />}
-          {path === "/settings" && <SettingsPage preview={preview} showCareerNav={showCareerNav} onCareerNavChange={changeCareerNav} showActivityNav={showActivityNav} onActivityNavChange={changeActivityNav} />}
+          {route === "/settings" && <SettingsPage focusIntegrations={routeQuery.get("section") === "integrations"} preview={preview} showCareerNav={showCareerNav} onCareerNavChange={changeCareerNav} showActivityNav={showActivityNav} onActivityNavChange={changeActivityNav} />}
           {path === "/assets/skills" && <SkillsPage preview={preview} />}
           {current && !current.ready && <div className="work-pane">
             <h2 className="pane-title mb-3">{current.name}</h2>

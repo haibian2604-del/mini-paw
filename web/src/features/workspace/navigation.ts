@@ -1,6 +1,6 @@
 import {
   Activity, Bookmark, BriefcaseBusiness, FileText, Files, GitBranch, LayoutDashboard,
-  ListChecks, MessageSquare, Newspaper, NotebookPen, Plug, Settings, Star, SquareTerminal, UserRound, Workflow,
+  ListChecks, MessageSquare, Newspaper, NotebookPen, Settings, Star, SquareTerminal, UserRound, Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -27,7 +27,6 @@ export const navigation: NavGroup[] = [
     { path: "/connections/activity", ready: true, icon: Activity, description: "汇总平台变更、消息和到期提醒。", name: "变更与消息流" },
     { path: "/connections/trending", ready: true, icon: Star, description: "查看公开仓库的日榜、周榜和月榜。", name: "GitHub 热榜" },
     { path: "/connections/github", ready: true, icon: GitBranch, description: "查看仓库、通知、Issue、PR 和 Stars。", name: "GitHub" },
-    { path: "/connections/platforms", ready: true, icon: Plug, description: "管理第三方账号授权和连接状态。", name: "平台与集成" },
   ] },
   { name: "实验室 / 专项", pages: [
     { path: "/jobs", ready: true, icon: BriefcaseBusiness, description: "记录岗位、投递进度与后续面试和跟进。", name: "求职管理", phase: "v0.2" },

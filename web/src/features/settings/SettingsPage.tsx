@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { PlatformsPage } from "@/features/github/GithubConnection";
 import { api, useLoad } from "@/features/careers/api";
 
 type ModelConfig = { base_url: string; model_id: string; key_configured: boolean };
@@ -375,8 +376,9 @@ function DataAndPermissions() {
   );
 }
 
-export function SettingsPage({ preview = false, showCareerNav = true, onCareerNavChange, showActivityNav = true, onActivityNavChange }: {
+export function SettingsPage({ preview = false, focusIntegrations = false, showCareerNav = true, onCareerNavChange, showActivityNav = true, onActivityNavChange }: {
   preview?: boolean;
+  focusIntegrations?: boolean;
   showActivityNav?: boolean;
   onActivityNavChange?: (visible: boolean) => void;
   showCareerNav?: boolean;
@@ -384,6 +386,15 @@ export function SettingsPage({ preview = false, showCareerNav = true, onCareerNa
 }) {
   const query = useLoad<Settings>(preview ? undefined : "/api/settings");
   const data = preview ? example : query.data;
+  const integrations = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusIntegrations) return;
+    const frame = requestAnimationFrame(() => {
+      integrations.current?.focus({ preventScroll: true });
+      integrations.current?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusIntegrations, !!data]);
 
   return (
     <div className="space-y-4">
@@ -409,6 +420,7 @@ export function SettingsPage({ preview = false, showCareerNav = true, onCareerNa
               <Switch id="activity-nav-switch" checked={showActivityNav} disabled={preview} onCheckedChange={onActivityNavChange} />
             </div>
           </section>
+          <div ref={integrations} tabIndex={-1} className="scroll-mt-4"><PlatformsPage preview={preview} /></div>
           {data && <WorkspaceInfo workspace={data.workspace} preview={preview} />}
         </div>
       </div>
