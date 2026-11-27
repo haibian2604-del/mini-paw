@@ -340,7 +340,7 @@
 .resume-format-pdf { color: #9f3129; background: #faeae5; }
 .resume-format-html { color: #864822; background: #f8eddf; }
 .resume-format-md { color: #32566b; background: #e7eff2; }
-.work-sidebar > nav { padding: 4px; scroll-padding-block: 4px; scrollbar-width: thin; scrollbar-color: #b9afa0 transparent; }
+.work-sidebar > nav { padding: 8px 4px 12px; scroll-padding-block: 8px 12px; scrollbar-width: thin; scrollbar-color: #b9afa0 transparent; }
 @media print {
   body:has(.resume-print) * { visibility: hidden; }
   body .resume-print, body .resume-print * { visibility: visible; }
@@ -485,3 +485,5 @@
 
 .work-logo-toggle { display: block; cursor: pointer; transition: opacity 120ms ease; }
 .work-logo-toggle:hover { opacity: .8; }
+
+.feed-surface > .work-bar { min-height: 44px; padding-inline: clamp(16px, 3vw, 24px); }

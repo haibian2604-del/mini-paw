@@ -79,3 +79,20 @@ def test_reminder_missing_resources(reminder_workspace):
 def test_reminder_rejects_non_iso_or_utc_overflow(reminder_workspace, time):
     _, client, job_id = reminder_workspace
     assert client.post(f"/api/jobs/{job_id}/reminders", json={"kind": "interview", "due_at": time}).status_code == 422
+
+
+def test_workspace_reminder_create_complete_and_delete(reminder_workspace):
+    _, client, _ = reminder_workspace
+    path = "/api/reminders"
+    assert client.post(path, json={"title": " ", "due_at": "2026-11-27T15:00:00+08:00"}).status_code == 422
+    response = client.post(path, json={"title": "  Research follow-up  ", "due_at": "2026-11-27T15:00:00+08:00"})
+    assert response.status_code == 200
+    reminder = response.json()
+    assert reminder["title"] == "Research follow-up"
+    assert client.get(path).json()["items"][0]["id"] == reminder["id"]
+    item_path = f"{path}/{reminder['id']}"
+    assert client.patch(item_path, json={"completed": True}).status_code == 200
+    assert client.get(path).json()["items"] == []
+    assert client.get(path, params={"include_completed": True}).json()["items"][0]["completed_at"]
+    assert client.delete(item_path).status_code == 200
+    assert client.get(path, params={"include_completed": True}).json()["items"] == []

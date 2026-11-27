@@ -4,7 +4,7 @@ import { bringToChat } from "@/features/prompts/api";
 import type { GithubActions } from "./githubView";
 
 export function GithubItemActions({ title, url, detail, actions, preview, analysisOnly = false }: {
-  title: string; url: string; detail?: string | null; actions: GithubActions; preview: boolean; analysisOnly?: boolean;
+  title: string; url: string; detail?: string | null; actions: Pick<GithubActions, "collectStar">; preview: boolean; analysisOnly?: boolean;
 }) {
   const safeUrl = url.startsWith("https://github.com/") ? url : "";
   return <div className="flex flex-wrap gap-1">

@@ -174,10 +174,10 @@ class TodoInput(BaseModel):
 
 
 @router.get("/daily-todos")
-def todos(request: Request):
+def todos(request: Request, include_completed: bool = False):
     with closing(connect(request.app.state.db_path)) as db:
         return {"items": [dict(row) for row in db.execute(
-            "SELECT * FROM daily_todos WHERE completed_at IS NULL ORDER BY due_at,id")]}
+            "SELECT * FROM daily_todos WHERE (? OR completed_at IS NULL) ORDER BY due_at,id", (include_completed,))]}
 
 
 @router.post("/daily-todos")
