@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect, useMemo, useReducer } from "react";
 import { ArrowRight, ArrowUpRight, FileText, FolderOpen, Plus, Send, Sparkles, Radio, Library, CalendarDays, Upload } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,10 +9,21 @@ import { api, useLoad, type Job } from "@/features/careers/api";
 import { bringToChat } from "@/features/prompts/api";
 import { classifyReminders, localDate, localDueTime } from "@/features/reminders/time";
 import { exampleDocuments, type Brief } from "@/features/workspace/examples";
+import { githubApi } from "@/features/github/api";
+import { exampleSummary } from "@/features/github/examples";
+import { createGithubCard, GithubSummaryCard, githubCardState } from "./GithubSummaryCard";
 
 type Source = { name: string; format: string; updated_at?: number };
 type Reminder = { id: string; job_id: string; company: string; title: string; kind: string; due_at: string; is_due: boolean };
 const when = (date: string | number) => new Date(date).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+// 工作台不轮询：挂载时读一次 summary；预览用静态示例，零请求、零控制器构建。
+function GithubSummaryCardLive({ preview }: { preview: boolean }) {
+  const [, force] = useReducer((count: number) => count + 1, 0);
+  const card = useMemo(() => (preview ? null : createGithubCard({ summary: githubApi.summary }, force)), [preview]);
+  useEffect(() => { void card?.init(); }, [card]);
+  return <GithubSummaryCard view={preview ? githubCardState(exampleSummary) : card!.view()} />;
+}
 
 export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boolean }) {
   const sources = useLoad<{ items: Source[] }>(preview ? undefined : "/api/sources");
@@ -175,7 +186,8 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
         </section>
         <section className="dashboard-card lg:col-span-5">
           <div className="pane-heading"><h2 className="pane-title">变更与消息流</h2><Radio className="size-4 text-muted-foreground" /></div>
-          <p className="my-3 text-sm text-muted-foreground">连接 GitHub 或外部平台后，在这里集中查看仓库变更与消息。当前尚未连接数据源。</p>
+          <GithubSummaryCardLive preview={preview} />
+          <p className="my-3 text-sm text-muted-foreground">连接 GitHub 或外部平台后，在这里集中查看仓库变更与消息。</p>
           <a className={buttonVariants({variant:"outline",size:"sm"})} href="#/connections/platforms"><Plus />连接数据源</a>
           <a href="#/connections/activity" className="ml-3 text-xs work-link">查看站内提醒 →</a>
         </section>
