@@ -4,7 +4,7 @@ mini-paw 是在个人 Mac 上运行的本地 Web 工作站。v0.1 交付 PDF 与
 
 ## 开始工作前
 
-1. 按当前任务读取角色说明。需求、技术选型和开发规划使用 [001 产品与系统架构师](.agent/role/001-product-architect.md)。功能实现和测试使用 [002 开发工程师](.agent/role/002-development-engineer.md)。
+1. 按当前任务读取角色说明。需求、技术选型和开发规划使用 [001 产品与系统架构师](.agent/role/001-product-architect.md)。功能实现和项目内测试使用 [002 开发工程师](.agent/role/002-development-engineer.md)。Agent 输出质量独立验收使用 [003 测试工程师](.agent/role/003-test-engineer.md)。
 2. 修改产品范围或验收标准时，先读 [PRD](docs/product/mini-paw-prd.md) 和 [产品路线图](docs/product/mini-paw-roadmap.md)。关键需求不明确时先向用户确认。
 3. 修改模块、接口或存储时，先读 [系统架构](docs/architecture/mini-paw-system-architecture.md)。实施时按 [v0.1 开发计划](docs/superpowers/plans/2026-11-22-mini-paw-v01.md) 或 [v0.2 开发计划](docs/superpowers/plans/2026-11-22-mini-paw-v02.md) 的任务和验收标准推进。
 
