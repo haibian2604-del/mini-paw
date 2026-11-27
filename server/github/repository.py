@@ -36,25 +36,38 @@ def pages(db_path, connection_id: str, resource: str) -> list[dict]:
     return [page for page in map(_row, rows) if page is not None]
 
 
-def put_page(db_path, connection_id: str, resource: str, query_key: str, page: int, **fields) -> None:
-    """整行 upsert；未给出的字段沿用已有行（首次写入取默认值），不传 items 时保留旧正文。"""
-    current = dict(get_page(db_path, connection_id, resource, query_key, page) or {})
-    current.pop("items", None)
-    current.setdefault("items_json", "[]")
-    merged = {column: current.get(column) for column in COLUMNS}
-    merged["partial"] = merged["partial"] or 0
-    for column, value in fields.items():
-        if column == "items":
-            merged["items_json"] = json.dumps(value, ensure_ascii=False, sort_keys=True)
-        else:
-            merged[column] = value
+def put_page(db_path, connection_id: str, resource: str, query_key: str, page: int,
+             verify_connection: bool = False, **fields) -> bool:
+    """整行 upsert；未给出的字段沿用已有行（首次写入取默认值），不传 items 时保留旧正文。
+
+    verify_connection=True 时，连接存在性核对与写入同在一个 BEGIN IMMEDIATE 事务里：
+    解绑/换号与写入竞态时不会留下孤儿缓存行。返回 False 表示连接已不存在，未写入。
+    """
     with closing(connect(db_path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if verify_connection and db.execute("SELECT 1 FROM github_connection WHERE id=?",
+                                            (connection_id,)).fetchone() is None:
+            return False
+        row = db.execute(
+            "SELECT * FROM github_cache_pages WHERE connection_id=? AND resource=? AND query_key=? AND page=?",
+            (connection_id, resource, query_key, page)).fetchone()
+        current = dict(row) if row else {}
+        current.pop("items", None)
+        current.setdefault("items_json", "[]")
+        merged = {column: current.get(column) for column in COLUMNS}
+        merged["partial"] = merged["partial"] or 0
+        for column, value in fields.items():
+            if column == "items":
+                merged["items_json"] = json.dumps(value, ensure_ascii=False, sort_keys=True)
+            else:
+                merged[column] = value
         db.execute(
             "INSERT INTO github_cache_pages (connection_id,resource,query_key,page," + ",".join(COLUMNS) + ") "
             "VALUES (?,?,?,?," + ",".join("?" * len(COLUMNS)) + ") "
             "ON CONFLICT(connection_id,resource,query_key,page) DO UPDATE SET " +
             ",".join(f"{column}=excluded.{column}" for column in COLUMNS),
             (connection_id, resource, query_key, page, *[merged[column] for column in COLUMNS]))
+    return True
 
 
 def delete_pages(db_path, connection_id: str, resource: str | None = None,

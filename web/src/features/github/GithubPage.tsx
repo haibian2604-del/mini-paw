@@ -318,7 +318,12 @@ export function GithubSurface({ snap, actions, preview = false }: { snap: Github
     {snap.error && <p role="alert" className="text-sm text-destructive">{snap.error}</p>}
     {snap.notice && <p role="status" className="text-sm text-muted-foreground">{snap.notice}</p>}
     {!snap.ready ? <p role="status">正在读取连接状态…</p>
-      : !connection ? <TokenForm form={snap.form} actions={actions} preview={preview} />
+      : !connection ? <div className="space-y-3">
+        {snap.cleanupPending && <Alert variant="destructive"><AlertDescription>解绑时钥匙串凭据尚未清理，可稍后重试。</AlertDescription></Alert>}
+        {snap.cleanupPending && <Button variant="outline" disabled={preview}
+          onClick={() => void actions.cleanupRetry()}>重试清理钥匙串残留</Button>}
+        <TokenForm form={snap.form} actions={actions} preview={preview} />
+      </div>
         : connection.state === "reauth_required"
           ? <div className="space-y-3">
             <Alert variant="destructive"><AlertDescription>GitHub 令牌已失效，请重新连接。</AlertDescription></Alert>
@@ -369,6 +374,7 @@ function previewView(): GithubView {
     viewName: "overview",
     syncing: false,
     cooldown: null,
+    cleanupPending: false,
     summary: exampleSummary,
     lists: {
       repos: asList(exampleRepos), notifications: asList(exampleNotifications), issues: asList(exampleIssues),

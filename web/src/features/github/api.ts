@@ -15,7 +15,7 @@ export type GithubConnection = {
 };
 export type GithubTestResult = { user: GithubAccount; capabilities: GithubCapabilities; warnings: string[] };
 export type SyncRequest = { resource: string; filter: Record<string, string>; page: number };
-export type SyncResult = { updated: { resource: string }[]; failed: { resource: string; error: string; repo?: string }[]; next_allowed_at: string | null };
+export type SyncResult = { updated: string[]; failed: { resource: string; error: string; repo?: string }[]; next_allowed_at: string | null };
 export type ListEnvelope<T> = {
   items: T[]; checked_at: string | null; stale: boolean; partial: boolean;
   next_page: number | null; next_allowed_at: string | null; error: string | null;

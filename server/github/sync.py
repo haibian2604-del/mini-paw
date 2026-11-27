@@ -346,10 +346,9 @@ def _current(db_path, connection_id: str):
 
 
 def _put(db_path, connection_id: str, part: dict, **fields) -> bool:
-    if _current(db_path, connection_id) is None:
-        return False
-    repository.put_page(db_path, connection_id, part["resource"], part["query_key"], part["page"], **fields)
-    return True
+    # 连接核对与写入同一事务（put_page verify_connection），消除「核对后解绑」的孤儿行竞态。
+    return repository.put_page(db_path, connection_id, part["resource"], part["query_key"], part["page"],
+                               verify_connection=True, **fields)
 
 
 def _state(db_path, connection_id: str, state: str, clock) -> bool:

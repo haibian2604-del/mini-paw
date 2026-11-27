@@ -176,7 +176,18 @@ test("connected card shows account, capabilities and sync time", async () => {
   expect(buttons(markup).map(({ label }) => label)).toEqual(expect.arrayContaining(["更换令牌", "解绑"]));
 });
 
-test("notifications show dual read badges, reason, GitHub-only links and a mark-read button", async () => {
+test("cleanup pending after a failed disconnect renders the retry button while disconnected", async () => {
+  const { c } = await live({
+    getConnection: async () => null,
+    deleteConnection: async () => fail("钥匙串凭据尚未清理，请稍后重试。", { cleanupPending: true }),
+  });
+  await c.disconnect();
+  const markup = html(<GithubSurface snap={c.view()} actions={c} />);
+  expect(markup).toContain("钥匙串凭据尚未清理");
+  expect(buttons(markup).map(({ label }) => label)).toContain("重试清理钥匙串残留");
+});
+
+ test("notifications show dual read badges, reason, GitHub-only links and a mark-read button", async () => {
   const { c } = await live({
     list: async (resource) => resource === "notifications"
       ? envelope([
@@ -337,14 +348,14 @@ test("platforms card shows the connected state or 未连接, both linking to man
 });
 
 test("load-more is disabled while syncing or cooling, enabled again after success", async () => {
-  let release: (value: { updated: { resource: string }[]; failed: never[]; next_allowed_at: null }) => void = () => {};
+  let release: (value: { updated: string[]; failed: never[]; next_allowed_at: null }) => void = () => {};
   const { c } = await live({
     list: async (resource) => resource === "stars" ? envelope([repo("o/starred")], { next_page: 2 }) : envelope([]),
     sync: () => new Promise((done) => { release = done; }),
   }, "stars");
   const pending = c.syncView();
   expect(disabledButtons(html(<GithubSurface snap={c.view()} actions={c} />))).toContain("加载更多");
-  release({ updated: [{ resource: "stars" }], failed: [], next_allowed_at: null });
+  release({ updated: ["stars"], failed: [], next_allowed_at: null });
   await pending;
   expect(disabledButtons(html(<GithubSurface snap={c.view()} actions={c} />))).not.toContain("加载更多");
 
@@ -357,11 +368,11 @@ test("load-more is disabled while syncing or cooling, enabled again after succes
 });
 
 test("the surface shows 上次同步：成功 or 部分失败 from the last sync result", async () => {
-  const ok = await live({ sync: async () => ({ updated: [{ resource: "notifications" }], failed: [], next_allowed_at: null }) }, "notifications");
+  const ok = await live({ sync: async () => ({ updated: ["notifications"], failed: [], next_allowed_at: null }) }, "notifications");
   await ok.c.syncView();
   expect(html(<GithubSurface snap={ok.c.view()} actions={ok.c} />)).toContain("上次同步：成功");
   const partial = await live({
-    sync: async () => ({ updated: [{ resource: "notifications" }], failed: [{ resource: "stars", error: "github_cooling_down" }], next_allowed_at: null }),
+    sync: async () => ({ updated: ["notifications"], failed: [{ resource: "stars", error: "github_cooling_down" }], next_allowed_at: null }),
   }, "notifications");
   await partial.c.syncView();
   expect(html(<GithubSurface snap={partial.c.view()} actions={partial.c} />)).toContain("上次同步：部分失败");

@@ -787,6 +787,35 @@ def test_not_connected_returns_409_for_sync_and_reads(ws):
     assert (response.status_code, response.json()["error"]["code"]) == (409, "github_not_connected")
 
 
+def test_empty_activity_sync_is_a_success_not_a_cooldown(ws):
+    """零追踪仓库的 activity 同步什么都不更新也不失败：必须是 200 空结果，而不是 429。"""
+    assert ws.client.post(f"{BASE}/sync", json={"resource": "activity"}).json() == {
+        "updated": [], "failed": [], "next_allowed_at": None}
+
+
+def test_put_page_connection_guard_writes_only_for_a_live_connection(ws):
+    ws.upstream.on("/user/repos", ok([repo_item(1, "octocat/hello")]))
+    ws.sync("repos")
+    key = sync.query_key("repos", None)
+    assert repository.put_page(ws.db, ws.connection_id, "repos", key, 1, verify_connection=True,
+                               items=[{"a": 1}]) is True
+    assert repository.get_page(ws.db, ws.connection_id, "repos", key, 1)["items"] == [{"a": 1}]
+    # 连接已不存在的 id：不写入，也不留下孤儿缓存行
+    assert repository.put_page(ws.db, "gone", "repos", key, 1, verify_connection=True,
+                               items=[{"a": 2}]) is False
+    assert rows(ws.db, "SELECT count(*) FROM github_cache_pages WHERE connection_id='gone'") == [(0,)]
+
+
+def test_put_page_guard_rejects_a_disconnected_connection(ws):
+    """解绑清库后迟到的写入不得复活旧连接的缓存行。"""
+    ws.upstream.on("/user/repos", ok([repo_item(1, "octocat/hello")]))
+    ws.sync("repos")
+    ws.client.delete(f"{BASE}/connection")
+    assert repository.put_page(ws.db, ws.connection_id, "repos", sync.query_key("repos", None), 1,
+                               verify_connection=True, items=[{"late": 1}]) is False
+    assert rows(ws.db, "SELECT count(*) FROM github_cache_pages") == [(0,)]
+
+
 def test_overview_reports_each_partition_independently(ws):
     track(ws, 1, "octocat/hello")
     ws.upstream.on("/notifications", ok([]))

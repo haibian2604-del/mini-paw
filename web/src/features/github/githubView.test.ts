@@ -190,7 +190,7 @@ test("a failed list request keeps the previous items and surfaces the error with
   expect(list.nextAllowedAt).toBe("2026-11-26T12:01:00Z");
 });
 
-test("stars accumulate across pages via load-more and reset on refresh", async () => {
+test("stars accumulate across pages and refresh syncs the last page without collapsing", async () => {
   const pages: Record<number, string[]> = { 1: ["p1"], 2: ["p2"] };
   const syncPages: number[] = [];
   const deps = baseDeps();
@@ -210,8 +210,27 @@ test("stars accumulate across pages via load-more and reset on refresh", async (
   await c.loadMoreStars();
   expect(syncPages).toEqual([2]);
   await c.syncView();
-  expect(syncPages).toEqual([2, 1]);
-  expect(c.view().lists.stars.items.map((item) => (item as RepoItem).full_name)).toEqual(["o/p1"]);
+  expect(syncPages).toEqual([2, 2]);  // 刷新同步的是当前最后一页，而不是回到第 1 页
+  expect(c.view().lists.stars.items.map((item) => (item as RepoItem).full_name)).toEqual(["o/p1", "o/p2"]);
+});
+
+test("refreshing the last stars page drops stars removed upstream and keeps older pages", async () => {
+  const pages: Record<number, string[]> = { 1: ["p1"], 2: ["p2a", "p2b"] };
+  const deps = baseDeps();
+  deps.list = (_resource, _params, page) =>
+    Promise.resolve(envelope((pages[page] ?? []).map((tag) => repo(`o/${tag}`)), { next_page: page < 2 ? page + 1 : null }));
+  let syncs = 0;
+  deps.sync = async () => {
+    syncs += 1;
+    if (syncs === 2) pages[2] = ["p2b"];  // 刷新时上游已取消收藏 o/p2a，第 2 页窗口只剩 p2b
+    return { updated: ["stars"], failed: [], next_allowed_at: null };
+  };
+  const c = createGithubView(deps, () => {});
+  await c.init("stars");
+  await c.loadMoreStars();
+  expect(c.view().lists.stars.items.map((item) => (item as RepoItem).full_name)).toEqual(["o/p1", "o/p2a", "o/p2b"]);
+  await c.syncView();
+  expect(c.view().lists.stars.items.map((item) => (item as RepoItem).full_name)).toEqual(["o/p1", "o/p2b"]);
 });
 
 test("manual refresh reloads the view; a 429 arms the cooldown without wiping items", async () => {
@@ -222,7 +241,7 @@ test("manual refresh reloads the view; a 429 arms the cooldown without wiping it
   deps.sync = async () => {
     attempts += 1;
     if (attempts === 1) fail("GitHub 请求过于频繁，请稍后重试。", { nextAllowedAt: "2026-11-26T12:05:00Z" });
-    return { updated: [{ resource: "notifications" }], failed: [], next_allowed_at: null };
+    return { updated: ["notifications"], failed: [], next_allowed_at: null };
   };
   const c = createGithubView(deps, () => {});
   await c.init("notifications");
@@ -371,19 +390,26 @@ test("saving a token through the page connects it and clears the form", async ()
   expect(c.view().form.token).toBe("");
 });
 
-test("unbind keeps retry available while keychain cleanup is pending", async () => {
+test("disconnect with pending keychain cleanup keeps a retry until cleanup succeeds", async () => {
   const deps = baseDeps();
-  let pending = false;
   let disconnected = false;
-  deps.deleteConnection = async () => { pending = true; disconnected = true; fail("钥匙串凭据尚未清理，请稍后重试。", { cleanupPending: true }); };
-  deps.cleanup = async () => { pending = false; };
-  deps.getConnection = async () => pending ? { ...activeConnection(), configured: false, cleanup_pending: true } : disconnected ? null : activeConnection();
+  deps.getConnection = async () => (disconnected ? null : activeConnection());
+  deps.deleteConnection = async () => { disconnected = true; fail("钥匙串凭据尚未清理，请稍后重试。", { cleanupPending: true }); };
+  const cleanups: number[] = [];
+  deps.cleanup = async () => {
+    cleanups.push(1);
+    if (cleanups.length === 1) fail("钥匙串凭据尚未清理，请稍后重试。", { cleanupPending: true });  // 503
+  };
   const c = createGithubView(deps, () => {});
   await c.init("overview");
   await c.disconnect();
-  expect(c.view().connection?.cleanup_pending).toBe(true);
+  expect(c.view().connection).toBeNull();  // 服务端此时返回 null 连接
+  expect(c.view().cleanupPending).toBe(true);
   await c.cleanupRetry();
-  expect(c.view().connection).toBeNull();
+  expect(c.view().cleanupPending).toBe(true);  // 503 → 保持待清理
+  await c.cleanupRetry();
+  expect(c.view().cleanupPending).toBe(false);  // 204 → 清除
+  expect(c.view().notice).toBe("钥匙串残留已清理。");
 });
 
 test("a forbidden connection loads no lists", async () => {

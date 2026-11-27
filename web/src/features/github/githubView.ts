@@ -188,12 +188,12 @@ export type ConnectionForm = ReturnType<typeof createConnectionForm>;
 type ListState = {
   items: unknown[]; loading: boolean; error?: string; stale: boolean; partial: boolean;
   checkedAt: string | null; nextPage: number | null; nextAllowedAt: string | null; errorCode: string | null;
-  page: number; key?: string; pending?: string; seq: number; abort?: AbortController;
+  page: number; kept: number; key?: string; pending?: string; seq: number; abort?: AbortController;
 };
 
 const newList = (): ListState => ({
   items: [], loading: false, stale: false, partial: false, checkedAt: null,
-  nextPage: null, nextAllowedAt: null, errorCode: null, page: 1, seq: 0,
+  nextPage: null, nextAllowedAt: null, errorCode: null, page: 1, kept: 0, seq: 0,
 });
 
 export type ListView = {
@@ -216,6 +216,7 @@ export type GithubView = {
   error?: string;
   notice?: string;
   cooldown: string | null;
+  cleanupPending: boolean;
   summary?: GithubSummary;
   summaryError?: string;
   lists: Record<ListResource, ListView>;
@@ -267,6 +268,7 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
   let error: string | undefined;
   let notice: string | undefined;
   let cooldown: string | null = null;
+  let cleanupPending = false;
   let summary: GithubSummary | undefined;
   let summaryError: string | undefined;
   const filters = defaultFilters();
@@ -295,7 +297,7 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
     return deps.summary().then((incoming) => { summary = incoming; }).catch((err: unknown) => { summaryError = message(err); });
   }
 
-  function loadList(name: ListResource, page = 1, append = false): Promise<void> {
+  function loadList(name: ListResource, page = 1, mode: "replace" | "append" | "refresh" = "replace"): Promise<void> {
     const state = lists[name];
     const params = listParams(name);
     const key = `${name}?${new URLSearchParams({ ...params, page: String(page) })}`;
@@ -311,8 +313,12 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
       // 上一轮请求的晚到结果（含 abort 拒绝）一律丢弃：序号 + 请求键双保险。
       if (request !== state.seq || state.pending !== key) return;
       if (name === "stars") applyPrefs(incoming.items as StarItem[]);
+      const previous = state.items;
       Object.assign(state, {
-        items: append ? [...state.items, ...incoming.items] : incoming.items,
+        items: mode === "append" ? [...previous, ...incoming.items]
+          : mode === "refresh" ? mergeStars(previous, state.kept, incoming.items as StarItem[])
+          : incoming.items,
+        kept: mode === "append" ? previous.length : mode === "refresh" ? state.kept : 0,
         loading: false, pending: undefined, key, page,
         stale: incoming.stale, partial: incoming.partial, checkedAt: incoming.checked_at,
         nextPage: incoming.next_page, nextAllowedAt: incoming.next_allowed_at, errorCode: incoming.error,
@@ -326,6 +332,14 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
       if (at) state.nextAllowedAt = at;
       notify();
     });
+  }
+
+  // Stars 刷新当前页：前 kept 条（第 1..N-1 页）原样保留，最后一页窗口整体换成新拉取的结果；
+  // 与保留段同 full_name 的条目去重，避免上游位移造成重复（UI 行键也是 full_name）。
+  function mergeStars(items: unknown[], kept: number, incoming: StarItem[]): unknown[] {
+    const head = items.slice(0, kept);
+    const seen = new Set(head.map((item) => (item as StarItem).full_name));
+    return [...head, ...incoming.filter((item) => !seen.has(item.full_name))];
   }
 
   function ensureList(name: ListResource): Promise<unknown> {
@@ -379,7 +393,8 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
       summary = undefined;
       return Promise.all([...OVERVIEW_RESOURCES.map((resource) => loadList(resource)), loadSummary()]);
     }
-    // 刷新一律回到第一页并覆盖旧内容（Stars 的累积分页同样重置）。
+    // Stars 刷新当前页（保留累积分页，见 mergeStars）；其余视图停留在第一页并覆盖旧内容。
+    if (name === "stars") return loadList("stars", lists.stars.page, "refresh");
     return loadList(name as ListResource, 1);
   }
 
@@ -414,7 +429,7 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
       const result = await deps.sync({
         resource: name,
         filter: name === "overview" ? {} : listParams(name as ListResource),
-        page: 1,
+        page: name === "stars" ? lists.stars.page : 1,  // Stars 刷新当前最后一页
       });
       lastResult = result;
       cooldown = null;
@@ -447,7 +462,7 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
       return;
     }
     syncing = false;
-    await loadList("stars", state.nextPage, true);
+    await loadList("stars", state.nextPage, "append");
   }
 
   async function markRead(item: NotificationItem) {
@@ -524,6 +539,7 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
     } catch (err) {
       // 503 cleanup_pending：账号数据已不可读，仅钥匙串残留待重试。
       error = message(err);
+      cleanupPending = (err as { cleanupPending?: boolean }).cleanupPending === true;
     }
     await reloadConnection();
   }
@@ -532,6 +548,8 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
     try {
       await deps.cleanup();
       error = undefined;
+      cleanupPending = false;
+      notice = "钥匙串残留已清理。";
     } catch (err) {
       error = message(err);
     }
@@ -540,7 +558,7 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
 
   function view(): GithubView {
     return {
-      ready, connection, viewName, syncing, lastResult, error, notice, cooldown,
+      ready, connection, viewName, syncing, lastResult, error, notice, cooldown, cleanupPending,
       summary, summaryError,
       lists: {
         repos: snapshot(lists.repos), notifications: snapshot(lists.notifications),

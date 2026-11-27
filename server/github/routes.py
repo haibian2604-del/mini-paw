@@ -422,6 +422,6 @@ async def run_sync(data: SyncInput, request: Request):
         return _error(409, "github_not_connected", "尚未连接 GitHub 账号。")
     except credentials.KeychainError:
         return _keychain_error()
-    if not result["updated"] and all(item["error"] == "github_cooling_down" for item in result["failed"]):
+    if not result["updated"] and result["failed"] and all(item["error"] == "github_cooling_down" for item in result["failed"]):
         return _error(429, "github_cooling_down", COOLING, **result)
     return result
