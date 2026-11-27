@@ -170,8 +170,8 @@ test("connected card shows account, capabilities and sync time", async () => {
   const { c } = await live({}, "repos");
   const markup = html(<GithubSurface snap={c.view()} actions={c} />);
   expect(markup).toContain("@octo-paw");
-  expect(markup).toContain("✓ 通知权限");
-  expect(markup).toContain("✓ 私有仓库");
+  expect(markup).toContain("通知 已授权");
+  expect(markup).toContain("私有仓库 已授权");
   expect(markup).toContain("已连接");
   expect(buttons(markup).map(({ label }) => label)).toEqual(expect.arrayContaining(["更换令牌", "解绑"]));
 });
@@ -212,7 +212,7 @@ test("tabs mark the active view and expose all six views", async () => {
   const { c } = await live({}, "notifications");
   const markup = html(<GithubSurface snap={c.view()} actions={c} />);
   expect(markup).toMatch(/aria-label="GitHub 视图"/);
-  const current = [...markup.matchAll(/href="#\/connections\/github\?view=([a-z]+)" aria-current="page"/g)].map((match) => match[1]);
+  const current = [...markup.matchAll(/href="#\/connections\/github\?view=([a-z]+)"[^>]* aria-current="page"/g)].map((match) => match[1]);
   expect(current).toEqual(["notifications"]);
   for (const view of ["overview", "repos", "notifications", "issues", "pulls", "stars"]) {
     expect(hrefs(markup)).toContain(`#/connections/github?view=${view}`);

@@ -186,6 +186,7 @@ export type ConnectionForm = ReturnType<typeof createConnectionForm>;
 // ---------- 页面状态机：连接、六个视图的列表与筛选、同步 ----------
 
 type ListState = {
+  trackedRepos?: string[];
   items: unknown[]; loading: boolean; error?: string; stale: boolean; partial: boolean;
   checkedAt: string | null; nextPage: number | null; nextAllowedAt: string | null; errorCode: string | null;
   page: number; kept: number; key?: string; pending?: string; seq: number; abort?: AbortController;
@@ -197,12 +198,13 @@ const newList = (): ListState => ({
 });
 
 export type ListView = {
+  trackedRepos?: string[];
   items: unknown[]; loading: boolean; error?: string; stale: boolean; partial: boolean;
   checkedAt: string | null; nextPage: number | null; nextAllowedAt: string | null; errorCode: string | null; page: number;
 };
 
 const snapshot = (state: ListState): ListView => ({
-  items: state.items, loading: state.loading, error: state.error, stale: state.stale, partial: state.partial,
+  trackedRepos: state.trackedRepos, items: state.items, loading: state.loading, error: state.error, stale: state.stale, partial: state.partial,
   checkedAt: state.checkedAt, nextPage: state.nextPage, nextAllowedAt: state.nextAllowedAt,
   errorCode: state.errorCode, page: state.page,
 });
@@ -294,7 +296,7 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
 
   function loadSummary(): Promise<void> {
     summaryError = undefined;
-    return deps.summary().then((incoming) => { summary = incoming; }).catch((err: unknown) => { summaryError = message(err); });
+    return deps.summary().then((incoming) => { summary = incoming; }).catch((err: unknown) => { summaryError = message(err); }).finally(notify);
   }
 
   function loadList(name: ListResource, page = 1, mode: "replace" | "append" | "refresh" = "replace"): Promise<void> {
@@ -318,6 +320,7 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
         items: mode === "append" ? [...previous, ...incoming.items]
           : mode === "refresh" ? mergeStars(previous, state.kept, incoming.items as StarItem[])
           : incoming.items,
+        trackedRepos: incoming.tracked_repos,
         kept: mode === "append" ? previous.length : mode === "refresh" ? state.kept : 0,
         loading: false, pending: undefined, key, page,
         stale: incoming.stale, partial: incoming.partial, checkedAt: incoming.checked_at,
@@ -494,6 +497,7 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
         prefs[item.id] = { ...prefs[item.id], tracked: pref.tracked };
       }
       patchRepo(item.full_name, { tracked_local: tracked });
+      void loadList("activity");
     } catch (err) {
       error = message(err);
     }

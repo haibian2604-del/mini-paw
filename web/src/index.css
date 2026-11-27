@@ -287,7 +287,7 @@
 @media (prefers-reduced-motion: reduce) { .dashboard-status.is-ready > span { animation: none; } }
 @media (max-width: 767px) { .dashboard-surface > .work-main { padding: 16px; } .dashboard-card { padding: 16px; } }
 
-.work-sidebar > nav { flex: 1; min-height: 0; overflow-y: auto; }
+.work-sidebar > nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
 .work-sidebar > .work-brand, .work-sidebar > .work-local { flex-shrink: 0; }
 .work-local { margin-top: 0; }
 .settings-surface { background: #FAF9F6; --border: #E8E4DC; --primary: #9A4626; }

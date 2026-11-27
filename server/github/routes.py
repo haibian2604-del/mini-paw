@@ -197,7 +197,7 @@ def _cache(db_path, row, resource: str, key: str, page: int, clock):
 
 
 def _activity(db_path, row):
-    tracked = {repo["repo_id"] for repo in repository.tracked_repos(db_path, row["id"])}
+    tracked = {repo["repo_id"]: repo["full_name"] for repo in repository.tracked_repos(db_path, row["id"])}
     items, seen = [], set()
     checked_at, partial, error = None, False, None
     for page in repository.pages(db_path, row["id"], "activity"):
@@ -217,7 +217,7 @@ def _activity(db_path, row):
         if page["checked_at"] and (checked_at is None or page["checked_at"] > checked_at):
             checked_at = page["checked_at"]
     items.sort(key=lambda item: item.get("at") or "", reverse=True)
-    return {"items": items, "checked_at": checked_at, "stale": bool(error), "partial": partial,
+    return {"items": items, "tracked_repos": list(tracked.values()), "checked_at": checked_at, "stale": bool(error), "partial": partial,
             "next_page": None, "next_allowed_at": None, "error": error}
 
 

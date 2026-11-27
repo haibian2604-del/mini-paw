@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Bookmark, RefreshCw } from "lucide-react";
+import { ArrowRight, FileText, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ChoiceSelect } from "@/components/ui/choice-select";
@@ -11,9 +11,11 @@ import { tagsFromInput } from "@/features/careers/api";
 import type { ActivityItem, IssueItem, ListEnvelope, NotificationItem, RepoItem, StarItem } from "./api";
 import {
   AFFILIATION_OPTIONS, ISSUE_FILTER_OPTIONS, LOCAL_READ_OPTIONS, PULL_FILTER_OPTIONS, STATE_OPTIONS,
-  cooldownSeconds, defaultFilters, formatRelative,
+  cooldownSeconds, defaultFilters, formatRelative, parseViewParam,
   type GithubActions, type GithubView, type ListView,
 } from "./githubView";
+import { bringToChat } from "@/features/prompts/api";
+import { GithubItemActions } from "./GithubItemActions";
 import { ConnectionCard, TokenForm } from "./GithubConnection";
 import {
   exampleActivity, exampleConnection, exampleIssues, exampleNotifications, examplePulls,
@@ -83,10 +85,11 @@ function NotificationRow({ item, actions, preview, now }: {
       <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={preview || item.local_read}
         onClick={() => void actions.markRead(item)}>标为已读</Button>
     </p>
+    <GithubItemActions title={item.title} url={item.html_url} detail={item.repo} actions={actions} preview={preview} />
   </li>;
 }
 
-function IssueRow({ item, badge, now }: { item: IssueItem; badge?: ReactNode; now: number }) {
+function IssueRow({ item, badge, now, actions, preview }: { item: IssueItem; badge?: ReactNode; now: number; actions: GithubActions; preview: boolean }) {
   return <li className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 py-2.5 first:pt-0 last:pb-0">
     <span className="min-w-0">
       <GithubLink url={item.html_url} className="work-link wrap-anywhere">#{item.number} {item.title}</GithubLink>
@@ -97,6 +100,7 @@ function IssueRow({ item, badge, now }: { item: IssueItem; badge?: ReactNode; no
       {badge}
       <time dateTime={item.updated_at}>{formatRelative(item.updated_at, now)}</time>
     </span>
+    <div className="w-full"><GithubItemActions title={item.title} url={item.html_url} detail={`${item.repo} · ${item.state}`} actions={actions} preview={preview} /></div>
   </li>;
 }
 
@@ -139,11 +143,30 @@ function FilterBar({ snap, actions, preview }: { snap: GithubView; actions: Gith
 
 function OverviewPanel({ snap, actions, preview, now }: { snap: GithubView; actions: GithubActions; preview: boolean; now: number }) {
   const summary = snap.summary;
+  const tracked = snap.lists.activity.trackedRepos ?? [];
+  function draftBrief() {
+    if (!summary) return;
+    const items = [...snap.lists.notifications.items, ...snap.lists.issues.items, ...snap.lists.pulls.items] as (IssueItem | NotificationItem)[];
+    bringToChat([
+      "根据以下本机同步的 GitHub 数据生成简报摘要，按优先级整理行动项，并说明数据范围。",
+      `本地未读 ${summary.local_unread_count}，分配给我的 Issue ${summary.assigned_issue_count}，待审阅 PR ${summary.review_requested_count}。`,
+      summary.checked_at ? `统计时间：${summary.checked_at}` : "暂无同步时间。",
+      summary.partial || summary.stale ? "数据为部分结果或缓存。" : "",
+      ...items.slice(0, 12).map((item) => `- ${item.repo}：${item.title}`),
+      ...(snap.lists.activity.items as ActivityItem[]).slice(0, 6).map((item) => `- ${item.repo} · ${item.kind}：${item.title}`),
+    ].filter(Boolean).join("\n").slice(0, 4000), "已带入 GitHub 摘要资料。请确认后发送，生成后可转存至简报。");
+  }
   return <div className="grid items-start gap-4 lg:grid-cols-2">
     <section className="prompt-card space-y-2" aria-label="待处理摘要">
-      <h3 className="pane-title">待处理摘要</h3>
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="pane-title">待处理摘要</h3>
+        <Button size="sm" variant="outline" disabled={preview || !summary?.checked_at} onClick={draftBrief}>
+          <FileText aria-hidden="true" />一键生成简报摘要
+        </Button>
+      </header>
       {snap.summaryError ? <p role="alert" className="text-sm">{snap.summaryError}</p>
         : !summary ? <p role="status" className="text-sm text-muted-foreground">正在读取摘要…</p>
+          : !summary.checked_at ? <p role="status" className="text-sm text-muted-foreground">尚无同步数据，刷新概览后可查看摘要。</p>
           : <>
             <ul className="grid grid-cols-3 gap-2 text-center text-sm">
               {[["本地未读通知", summary.local_unread_count], ["分配给我的 Issue", summary.assigned_issue_count], ["等待我审阅的 PR", summary.review_requested_count]].map(([label, count]) =>
@@ -164,31 +187,61 @@ function OverviewPanel({ snap, actions, preview, now }: { snap: GithubView; acti
     </ListShell>
     <ListShell label="分配给我的 Issue" list={snap.lists.issues} actions={actions} now={now}>
       <ol className="divide-y">{snap.lists.issues.items.map((value) =>
-        <IssueRow key={String((value as IssueItem).id)} item={value as IssueItem} now={now} />)}</ol>
+        <IssueRow key={String((value as IssueItem).id)} item={value as IssueItem} actions={actions} preview={preview} now={now} />)}</ol>
     </ListShell>
     <ListShell label="等待我审阅的 PR" list={snap.lists.pulls} actions={actions} now={now}>
       <ol className="divide-y">{snap.lists.pulls.items.map((value) =>
-        <IssueRow key={String((value as IssueItem).id)} item={value as IssueItem} badge={<span className="work-tag">等待审阅</span>} now={now} />)}</ol>
+        <IssueRow key={String((value as IssueItem).id)} item={value as IssueItem} actions={actions} preview={preview} badge={<span className="work-tag">等待审阅</span>} now={now} />)}</ol>
     </ListShell>
     <section className="prompt-card space-y-2 lg:col-span-2" aria-label="重点仓库动态">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="pane-title">重点仓库动态</h3>
         <CacheBadges list={snap.lists.activity} now={now} />
       </header>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        <a href="#/connections/github?view=repos" className="work-link inline-flex items-center gap-1 text-sm">
+          去仓库页管理重点追踪 <ArrowRight className="size-4" aria-hidden="true" />
+        </a>
+        <a href="#/connections/activity" className="work-link text-sm">打开变更与消息流</a>
+      </div>
+      {!!tracked.length && <ul className="flex flex-wrap gap-2" aria-label="已追踪仓库">
+        {tracked.map((name) => <li key={name} className="work-tag wrap-anywhere"><GithubLink url={GITHUB_HOME + name}>{name}</GithubLink></li>)}
+      </ul>}
+      {snap.lists.activity.error && <p role="alert" className="text-sm text-destructive">{snap.lists.activity.error}</p>}
       {snap.lists.activity.loading ? <p role="status" className="text-sm text-muted-foreground">正在读取…</p>
         : snap.lists.activity.items.length ? <ol className="divide-y">{snap.lists.activity.items.map((value) =>
           <ActivityRow key={`${(value as ActivityItem).repo}/${(value as ActivityItem).kind}/${(value as ActivityItem).remote_id}`} item={value as ActivityItem} now={now} />)}</ol>
-          : <p className="text-sm text-muted-foreground">在仓库页「重点追踪」后，这里显示最近提交、Release 与已合并 PR。</p>}
+          : <p className="text-sm text-muted-foreground">{tracked.length ? "暂无近期动态，可刷新概览同步提交、Release 与已合并 PR。" : "添加重点追踪后，这里会展示近期提交、Release 与已合并 PR。"}</p>}
     </section>
   </div>;
 }
 
 function ReposPanel({ snap, actions, preview, now }: { snap: GithubView; actions: GithubActions; preview: boolean; now: number }) {
   const list = snap.lists.repos;
+  const [query, setQuery] = useState("");
+  const [language, setLanguage] = useState("");
+  const [kind, setKind] = useState("");
+  const repos = list.items as RepoItem[];
+  const languages = [...new Set(repos.flatMap((repo) => repo.language ? [repo.language] : []))].sort();
+  const needle = query.trim().toLowerCase();
+  const filtered = repos.filter((repo) =>
+    `${repo.full_name} ${repo.description ?? ""}`.toLowerCase().includes(needle)
+    && (!language || repo.language === language)
+    && (!kind || (kind === "tracked" ? repo.tracked_local : kind === "archived" ? repo.archived
+      : repo.private === (kind === "private"))));
   return <div className="space-y-3">
-    <FilterBar snap={snap} actions={actions} preview={preview} />
+    <div className="flex flex-wrap items-center gap-2">
+      <Input className="w-full sm:max-w-64" aria-label="搜索仓库" placeholder="搜索仓库名称或简介" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <FilterBar snap={snap} actions={actions} preview={preview} />
+      <ChoiceSelect className="max-w-40" aria-label="编程语言" value={language}
+        items={[{ value: "", label: "全部语言" }, ...languages.map((name) => ({ value: name, label: name }))]} onValueChange={setLanguage} />
+      <ChoiceSelect className="max-w-40" aria-label="仓库类型" value={kind} onValueChange={setKind}
+        items={[{ value: "", label: "全部类型" }, { value: "public", label: "公开" }, { value: "private", label: "私有" },
+          { value: "tracked", label: "重点追踪" }, { value: "archived", label: "已归档" }]} />
+      <span className="text-xs text-muted-foreground">当前同步页 · {filtered.length} / {repos.length} 个仓库</span>
+    </div>
     <ListShell label="仓库" list={list} actions={actions} now={now}>
-      <Table>
+      {!filtered.length ? <p role="status" className="text-sm text-muted-foreground">暂无匹配仓库，试试其他关键词或筛选。</p> : <Table>
         <TableHeader>
           <TableRow>
             <TableHead>仓库</TableHead><TableHead>可见性</TableHead><TableHead>更新时间</TableHead>
@@ -196,11 +249,12 @@ function ReposPanel({ snap, actions, preview, now }: { snap: GithubView; actions
           </TableRow>
         </TableHeader>
         <TableBody>
-          {list.items.map((value) => {
-            const item = value as RepoItem;
+          {filtered.map((item) => {
             return <TableRow key={item.full_name}>
               <TableCell className="wrap-anywhere">
                 <GithubLink url={item.html_url} className="work-link wrap-anywhere">{item.full_name}</GithubLink>
+                {item.language && <span className="ml-2 text-xs text-muted-foreground">{item.language}</span>}
+                <GithubItemActions title={item.full_name} url={item.html_url} detail={item.description} actions={actions} preview={preview} analysisOnly />
                 {item.archived && <span className="work-tag ml-1.5">已归档</span>}
               </TableCell>
               <TableCell>{item.private ? <span className="work-tag">私有</span> : <span className="text-muted-foreground">公开</span>}</TableCell>
@@ -217,7 +271,7 @@ function ReposPanel({ snap, actions, preview, now }: { snap: GithubView; actions
             </TableRow>;
           })}
         </TableBody>
-      </Table>
+      </Table>}
     </ListShell>
   </div>;
 }
@@ -245,7 +299,7 @@ function IssuePanel({ snap, actions, preview, now }: { snap: GithubView; actions
     <FilterBar snap={snap} actions={actions} preview={preview} />
     <ListShell label={isPulls ? "我的 PR" : "我的 Issue"} list={list} actions={actions} now={now}>
       <ol className="divide-y">{list.items.map((value) =>
-        <IssueRow key={String((value as IssueItem).id)} item={value as IssueItem} badge={badge} now={now} />)}</ol>
+        <IssueRow key={String((value as IssueItem).id)} item={value as IssueItem} actions={actions} preview={preview} badge={badge} now={now} />)}</ol>
     </ListShell>
   </div>;
 }
@@ -297,7 +351,7 @@ function StarsPanel({ snap, actions, preview, now }: { snap: GithubView; actions
           <Button size="sm" variant={item.tracked_local ? "secondary" : "outline"} aria-pressed={!!item.tracked_local} disabled={preview}
             onClick={() => void actions.toggleTracked(item, !item.tracked_local)}>{item.tracked_local ? "取消追踪" : "重点追踪"}</Button>
           <Button size="sm" variant="outline" disabled={preview} onClick={() => setEditing(item)}>标签与备注</Button>
-          <Button size="sm" variant="ghost" disabled={preview} onClick={() => void actions.collectStar(item)}><Bookmark aria-hidden="true" />收藏</Button>
+          <GithubItemActions title={item.full_name} url={item.html_url} detail={item.description} actions={actions} preview={preview} />
         </div>
       </li>;
     })}</ol>
@@ -310,11 +364,23 @@ export function GithubSurface({ snap, actions, preview = false }: { snap: Github
   const cooling = cooldownSeconds(snap.cooldown, now);
   const { connection } = snap;
   const active = connection?.state === "active";
-  return <div className="space-y-4">
-    <p className="text-sm text-muted-foreground">{DISCLOSURE}</p>
-    {snap.syncing && <p role="status" className="text-sm text-muted-foreground">正在同步…</p>}
-    {!snap.syncing && snap.lastResult && <p role="status" className="text-sm text-muted-foreground">
-      上次同步：{snap.lastResult.failed.length ? "部分失败" : "成功"}</p>}
+  return <div className="min-w-0 space-y-3">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0 flex-1 basis-60 space-y-1">
+        <p className="text-xs text-muted-foreground">{DISCLOSURE}</p>
+        {active && <p role="status" className="text-xs text-muted-foreground">
+          {snap.syncing ? "正在同步…" : <>
+            上次同步：{snap.lastResult && (snap.lastResult.failed.length ? "部分失败 · " : "成功 · ")}
+            {connection.last_sync_at ? <time dateTime={connection.last_sync_at}>{formatRelative(connection.last_sync_at, now)}</time> : "尚未同步"}
+          </>}
+        </p>}
+      </div>
+      {active && <Button size="sm" variant="outline" className="ml-auto shrink-0" disabled={preview || snap.syncing || cooling > 0}
+        onClick={() => void actions.syncView()}>
+        <RefreshCw className={snap.syncing ? "motion-safe:animate-spin" : undefined} aria-hidden="true" />
+        {cooling > 0 ? `${cooling} 秒后可刷新` : "刷新"}
+      </Button>}
+    </header>
     {snap.error && <p role="alert" className="text-sm text-destructive">{snap.error}</p>}
     {snap.notice && <p role="status" className="text-sm text-muted-foreground">{snap.notice}</p>}
     {!snap.ready ? <p role="status">正在读取连接状态…</p>
@@ -333,19 +399,14 @@ export function GithubSurface({ snap, actions, preview = false }: { snap: Github
             {connection.state === "forbidden" && <Alert variant="destructive">
               <AlertDescription>部分资源无权限，请检查令牌 scope 或 SSO 授权。</AlertDescription>
             </Alert>}
-            <ConnectionCard connection={connection} form={snap.form} actions={actions} preview={preview} now={now} />
+            <ConnectionCard connection={connection} form={snap.form} actions={actions} preview={preview} />
           </div>}
     {active && <>
-      <header className="prompt-header">
-        <nav aria-label="GitHub 视图" className="assistant-tabs">
-          {GITHUB_TABS.map(({ key, label }) => <a key={key} href={`#/connections/github?view=${key}`}
-            aria-current={key === snap.viewName ? "page" : undefined}>{label}</a>)}
-        </nav>
-        <Button size="sm" variant="outline" disabled={preview || snap.syncing || cooling > 0}
-          onClick={() => void actions.syncView()}>
-          <RefreshCw aria-hidden="true" />{cooling > 0 ? `${cooling} 秒后可刷新` : "刷新"}
-        </Button>
-      </header>
+      <nav aria-label="GitHub 视图" className="flex flex-wrap gap-1 rounded-2xl border bg-[#F4F1EA] p-1.5">
+        {GITHUB_TABS.map(({ key, label }) => <a key={key} href={`#/connections/github?view=${key}`}
+          className="rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-white/70 aria-[current=page]:bg-white aria-[current=page]:text-[#9A4626]"
+          aria-current={key === snap.viewName ? "page" : undefined}>{label}</a>)}
+      </nav>
       {snap.viewName === "overview" && <OverviewPanel snap={snap} actions={actions} preview={preview} now={now} />}
       {snap.viewName === "repos" && <ReposPanel snap={snap} actions={actions} preview={preview} now={now} />}
       {snap.viewName === "notifications" && <NotificationsPanel snap={snap} actions={actions} preview={preview} now={now} />}
@@ -363,15 +424,15 @@ const previewActions: GithubActions = {
 };
 
 const asList = (env: ListEnvelope<unknown>): ListView => ({
-  items: env.items, loading: false, stale: env.stale, partial: env.partial, checkedAt: env.checked_at,
+  trackedRepos: env.tracked_repos, items: env.items, loading: false, stale: env.stale, partial: env.partial, checkedAt: env.checked_at,
   nextPage: env.next_page, nextAllowedAt: env.next_allowed_at, errorCode: env.error, page: 1,
 });
 
-function previewView(): GithubView {
+function previewView(viewName: GithubView["viewName"]): GithubView {
   return {
     ready: true,
     connection: exampleConnection,
-    viewName: "overview",
+    viewName,
     syncing: false,
     cooldown: null,
     cleanupPending: false,
@@ -388,7 +449,7 @@ function previewView(): GithubView {
 
 export function GithubPage({ preview, view }: { preview: boolean; view?: string }) {
   const store = useGithubWorkspace(preview, view);
-  if (preview) return <GithubSurface snap={previewView()} actions={previewActions} preview />;
+  if (preview) return <GithubSurface snap={previewView(parseViewParam(view))} actions={previewActions} preview />;
   if (!store) return null;
   return <GithubSurface snap={store.view()} actions={store} />;
 }

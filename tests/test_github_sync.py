@@ -525,6 +525,9 @@ def test_activity_collects_recent_commits_releases_and_merged_pulls(ws):
         pull_item(3, NOW - 3 * DAY),
     ], Link=link("https://api.github.com/repos/octocat/hello/pulls?page=2")))
     track(ws, 1, "octocat/hello")
+    before_sync = ws.client.get(f"{BASE}/activity").json()
+    assert before_sync["tracked_repos"] == ["octocat/hello"]
+    assert before_sync["items"] == []
 
     assert ws.sync("activity")["updated"] == ["activity:octocat/hello"]  # 按仓库聚合上报
     assert ws.upstream.params("/repos/octocat/hello/commits")[0]["per_page"] == "3"
