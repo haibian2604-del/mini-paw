@@ -11,10 +11,11 @@ type ChoiceSelectProps = {
   disabled?: boolean;
   required?: boolean;
   className?: string;
+  singleLine?: boolean;
   "aria-label"?: string;
 };
 
-export function ChoiceSelect({ items, value, defaultValue = "", onValueChange, className, "aria-label": ariaLabel, ...props }: ChoiceSelectProps) {
+export function ChoiceSelect({ items, value, defaultValue = "", onValueChange, className, singleLine, "aria-label": ariaLabel, ...props }: ChoiceSelectProps) {
   const [selected, setSelected] = useState(defaultValue);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -31,11 +32,11 @@ export function ChoiceSelect({ items, value, defaultValue = "", onValueChange, c
   return (
     <Select<string> {...props} inputRef={input} items={items} value={value ?? selected}
       onValueChange={(next) => { setSelected(next ?? ""); onValueChange?.(next ?? ""); }}>
-      <SelectTrigger aria-label={ariaLabel} className={cn("w-full min-w-0 max-w-full", className)}>
+      <SelectTrigger aria-label={ariaLabel} title={singleLine ? items.find((item) => item.value === (value ?? selected))?.label : undefined} className={cn("w-full min-w-0 max-w-full", className)}>
         <SelectValue className="min-w-0 truncate" />
       </SelectTrigger>
-      <SelectContent align="start" alignItemWithTrigger={false} className="max-w-[calc(100vw-2rem)] p-1">
-        {items.map((item) => <SelectItem key={item.value} value={item.value} disabled={item.disabled}>{item.label}</SelectItem>)}
+      <SelectContent align="start" alignItemWithTrigger={false} className={cn("max-w-[calc(100vw-2rem)] p-1", singleLine && "w-max max-w-[min(var(--available-width),calc(100vw-2rem))] min-w-(--anchor-width)")}>
+        {items.map((item) => <SelectItem key={item.value} value={item.value} disabled={item.disabled}>{singleLine ? <span className="block min-w-0 truncate" title={item.label}>{item.label}</span> : item.label}</SelectItem>)}
       </SelectContent>
     </Select>
   );

@@ -232,7 +232,7 @@
 
 .work-main.work-main-assistant { max-width: none; padding: 0; }
 .work-main-assistant > .work-intro { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.chat-stage { --chat-content-width: 48rem; --chat-gutter: clamp(12px, 2.5vw, 32px); display: flex; flex-direction: column; }
+.chat-stage { --chat-content-width: 54rem; --chat-gutter: clamp(12px, 2.5vw, 32px); display: flex; flex-direction: column; }
 .assistant-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 64px; padding: 10px clamp(12px, 2.5vw, 32px); border-bottom: 1px solid var(--border); }
 .assistant-heading { display: flex; align-items: baseline; gap: 8px; flex: 1 1 11rem; min-width: 0; }
 .assistant-header input { max-width: min(10rem, 100%); }
@@ -375,8 +375,8 @@
 .chat-stage > .assistant-header { gap: 8px; }
 .chat-stage > .assistant-header .assistant-heading { align-items: center; }
 .chat-stage > .assistant-header :is(.assistant-tabs a, button[data-slot="button"]) { height: 32px; }
-.chat-stage .chat-composer { padding: 10px 12px; }
-.chat-stage #chat-question { min-height: 48px; padding: 10px 2px; line-height: 1.6; }
+.chat-stage .chat-composer { padding: 8px 12px; }
+.chat-stage #chat-question { min-height: 40px; padding: 8px 2px; line-height: 1.5; }
 .chat-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
 .chat-toolbar-sources, .chat-toolbar-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .chat-toolbar-send { margin-left: auto; justify-content: flex-end; }
@@ -394,7 +394,7 @@
   background: #F4F1EA;
   color: #9A4626;
 }
-.chat-toolbar button[aria-label="聊天模型"] { width: 9rem; max-width: 100%; }
+.chat-toolbar button[aria-label="聊天模型"] { width: 10rem; max-width: 100%; }
 .chat-toolbar :is(button[data-active="true"], button[data-mounted="true"]) {
   border-color: #CBA48F;
   background: #F4F1EA;
