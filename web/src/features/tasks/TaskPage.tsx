@@ -1,6 +1,6 @@
 import { ReasoningSelect, reasoningOptions, reasoningLabels, type ReasoningEffort } from "@/features/assistant/reasoning";
 import { Input } from "@/components/ui/input";
-import { Download, Play, Plus, Square } from "lucide-react";
+import { Check, Download, Play, Plus, Square } from "lucide-react";
 import Markdown from "react-markdown";
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -192,7 +192,9 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
   const disabled = !actions;
   const selectedRole = view.roles.find(({ id }) => id === view.roleId);
   const boundSkills = (selectedRole?.skill_ids ?? []).map((id) => view.skills.find((skill) => skill.id === id));
-  const current = phase === "ready" ? (actions?.sources.length ? 1 : 0) : phase === "running" || phase === "done" ? 2 : 0;
+  const planValid = !!(task && actions && actions.excluded.length < task.steps.length
+    && !Object.values(actions.edits).some((step) => !actions.excluded.includes(step.id) && (!step.title.trim() || !step.description.trim())));
+  const current = phase === "ready" && planValid && actions?.sources.length ? 1 : phase === "running" || phase === "done" ? 2 : 0;
   return (
     <>
       {view.error && (
@@ -200,39 +202,51 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
       )}
       {(phase !== "idle" || task) && <ol aria-label="任务进度" className="grid grid-cols-3 gap-2 text-xs font-medium sm:text-sm">
         {["审阅计划", "确认资料", "执行与交付"].map((label, index) => {
-          const isCurrent = current === index;
-          const isDone = index < current;
+          const isCurrent = phase !== "done" && current === index;
+          const isDone = phase === "done" || index < current;
           return (
             <li key={label}
               aria-current={isCurrent ? "step" : undefined}
               className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 transition-colors ${isCurrent ? "border-primary bg-[#F4F1EA] text-primary" : isDone ? "border-[#E5E0D8] bg-white text-foreground" : "border-[#E5E0D8] bg-white/60 text-muted-foreground"}`}>
               <span className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums ${isCurrent ? "bg-primary text-primary-foreground" : isDone ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`} aria-hidden="true">
-                {index + 1}
+                {isDone ? <Check className="size-3" /> : index + 1}
               </span>
-              <span className="truncate">{label}</span>
+              <span>{label}<span className="sr-only">{isDone ? "，已完成" : ""}</span></span>
             </li>
           );
         })}
       </ol>}
       {phase === "idle" && !task && (
         <section className="work-pane task-goal-pane space-y-4" aria-label="新建任务">
-          <div className="space-y-2 rounded-2xl border bg-white p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="grid size-7 shrink-0 place-items-center rounded-xl bg-[#F4F1EA] text-primary">
-                  <RoleIcon icon={selectedRole?.icon} className="size-4" />
-                </span>
-                <span className="text-sm font-medium text-foreground">角色预设</span>
-                <span className="text-sm text-foreground">{selectedRole?.name ?? "不使用角色预设"}</span>
-                {selectedRole?.tag && <span className="work-tag">{selectedRole.tag}</span>}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-
-                {actions && selectedRole && (
-                  <Button size="sm" variant="ghost" onClick={() => actions.selectRole("")}>清除</Button>
-                )}
-              </div>
+          <form id="task-plan-form" className="space-y-2" onSubmit={(event) => { event.preventDefault(); actions?.plan(); }}>
+            <label className="block space-y-1.5">
+              <span className="text-sm font-medium text-foreground">任务目标</span>
+              <Textarea id="task-goal" className="min-h-24 resize-y bg-white" rows={3} maxLength={4000} disabled={disabled}
+                value={actions?.goal ?? ""} placeholder="描述要完成的任务，例如：整理项目文档并输出验收清单…"
+                onChange={(event) => actions?.setGoal(event.target.value)} />
+            </label>
+          </form>
+          <div className="task-plan-toolbar flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <ChoiceSelect singleLine className="w-44" aria-label="角色预设" value={view.roleId || NO_ROLE}
+                disabled={disabled || view.busy}
+                items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...view.roles.map(({ id, name }) => ({ value: id, label: name }))]}
+                onValueChange={(id) => actions?.selectRole(id === NO_ROLE ? "" : id)} />
+              {roleActions && <RolePresetDialog view={view} actions={roleActions} disabled={view.busy} />}
             </div>
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+              {reasoningControl}
+              <Button type="submit" form="task-plan-form" size="sm" disabled={disabled || !actions?.goal.trim()}>
+                <Play aria-hidden="true" />生成计划
+              </Button>
+            </div>
+          </div>
+          {selectedRole && <div className="space-y-2 border-t pt-3">
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <RoleIcon icon={selectedRole.icon} className="size-4 text-primary" />
+              <span className="font-medium wrap-anywhere">{selectedRole.name}</span>
+              {selectedRole.tag && <span className="work-tag">{selectedRole.tag}</span>}
+            </p>
             {selectedRole && <div className="flex flex-wrap items-center gap-2 text-xs">
               <span>已绑定 Skills：</span>
               {boundSkills.length ? boundSkills.map((skill, index) =>
@@ -246,21 +260,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
                 <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{selectedRole.boundary || "请在管理角色中补充职责边界。"}</p>
               </details>
             )}
-          </div>
-          <form id="task-plan-form" className="space-y-2" onSubmit={(event) => { event.preventDefault(); actions?.plan(); }}>
-            <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">任务目标</span>
-              <Textarea id="task-goal" className="bg-white" rows={4} maxLength={4000} disabled={disabled}
-                value={actions?.goal ?? ""} placeholder="描述要完成的任务，例如：整理项目文档并输出验收清单…"
-                onChange={(event) => actions?.setGoal(event.target.value)} />
-            </label>
-          </form>
-          <div className="task-plan-toolbar flex flex-wrap items-center justify-end gap-2 pt-1">
-            {reasoningControl}
-            <Button type="submit" form="task-plan-form" size="sm" disabled={disabled || !actions?.goal.trim()}>
-              <Play aria-hidden="true" />生成计划
-            </Button>
-          </div>
+          </div>}
           <p className="text-xs leading-relaxed text-muted-foreground">本次将发送任务目标、角色指令及该角色已绑定的 Skills，资料片段在确认执行后发送</p>
           {/* 列表读取失败不影响不带角色的任务；重试入口就在表单里。 */}
           {view.rolesError && (
@@ -299,50 +299,51 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
         </section>
       )}
       {phase === "ready" && task && (
-        <section className="space-y-4" aria-label="审阅步骤">
+        <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.64fr)]" aria-label="审阅步骤">
           <div className="work-pane space-y-3">
-            <p className="wrap-anywhere">{task.goal}</p>
+            <h3 className="pane-title">执行计划</h3>
+            <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
             {/* 任务上固化的角色与 Skill 快照；预设之后被编辑或删除也不变。 */}
             <TaskRole name={task.role_name} />
             <TaskSkill name={task.skill_name} />
             <TaskSkillSnapshot snapshot={task.skill_snapshot} />
-            <h3 className="pane-title">执行计划</h3>
             <TaskStepList steps={task.steps} review={{
               edits: actions?.edits ?? {}, edit: actions?.editStep ?? (() => {}), excluded: actions?.excluded ?? [], toggle: actions?.toggleStep ?? (() => {}), disabled,
             }} />
             {/* 此处 task.model_id 仍是规划时记录的模型；执行会用 start_run 覆写为实际模型。 */}
-            <p className="text-sm text-muted-foreground">计划模型 · {task.model_id}</p>
+            <p className="text-sm text-muted-foreground">计划模型 · {task.model_id} · {reasoningLabels[task.reasoning_effort ?? "default"]}</p>
           </div>
-          <div className="work-pane space-y-3">
+          <div className="work-pane space-y-3 [background:#F4F1EA]!">
             <h3 className="pane-title">本轮资料片段确认</h3>
             <p className="text-sm text-muted-foreground">选择与任务相关的归档文档，预览切片后确认。</p>
             <SourcePickerModal sources={actions?.sources} preview={preview}
               onConfirm={(confirmed) => actions?.setSources(confirmed)} />
             {!!actions?.sources.length && <SourceChips sources={actions.sources} onChange={actions.setSources} />}
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <span role="status" className="text-sm text-muted-foreground">
-              {actions?.sources.length ? `已确认 ${actions.sources.length} 份片段，开始执行后发送。` : "请先选择并确认资料片段。"}
-            </span>
-            <div className="ml-auto flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={disabled} onClick={actions?.abandon}>放弃</Button>
-              <Button type="button" disabled={disabled || !actions?.sources.length || actions.excluded.length === task.steps.length || Object.values(actions.edits).some((step) => !actions.excluded.includes(step.id) && (!step.title.trim() || !step.description.trim()))} onClick={actions?.run}>
-                <Play aria-hidden="true" />确认资料并开始执行
-              </Button>
+            <div className="flex flex-col gap-3 border-t pt-3">
+              <span role="status" className="text-sm text-muted-foreground">
+                {actions && !planValid ? "请保留至少一个已填写的执行步骤。" : actions?.sources.length ? `已确认 ${actions.sources.length} 份片段，开始执行后发送。` : "请先选择并确认资料片段。"}
+              </span>
+              <div className="ml-auto flex flex-wrap gap-2">
+                <Button type="button" variant="outline" disabled={disabled} onClick={actions?.abandon}>放弃</Button>
+                <Button type="button" disabled={!planValid || !actions?.sources.length} onClick={actions?.run}>
+                  <Play aria-hidden="true" />确认资料并开始执行
+                </Button>
+              </div>
             </div>
+            <p className="text-xs text-muted-foreground">{planDisclosure(task.role_name, task.skill_name)}</p>
           </div>
-          {/* 披露随任务快照走：计划阶段发送了角色指令和 Skill 正文。 */}
-          <p className="text-xs text-muted-foreground">{planDisclosure(task.role_name, task.skill_name)}</p>
         </section>
       )}
       {phase === "running" && task && (
         <section className="work-pane space-y-4" aria-label="正在执行">
+          <h3 className="pane-title">执行进度</h3>
           <p role="status" className="text-sm text-muted-foreground">
             {view.busy ? "正在执行…" : view.stale ? "任务状态尚未更新，请刷新后查看。" : "任务正在执行"}
           </p>
           <p className="wrap-anywhere">{task.goal}</p>
           <TaskRole name={task.role_name} />
           <TaskSkill name={task.skill_name} />
+          <p className="text-xs text-muted-foreground">执行模型 · {task.model_id} · {reasoningLabels[task.reasoning_effort ?? "default"]}</p>
           <TaskStepList steps={task.steps} activeStep={view.activeStep} outputs={view.stepOutputs} />
           {view.busy ? (
             <Button type="button" variant="outline" onClick={actions?.stop}><Square aria-hidden="true" />停止执行</Button>
@@ -354,11 +355,11 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
       {phase === "done" && task && (
         <section className="space-y-4" aria-label="任务结果">
           <div className="work-pane space-y-2">
+            <h3 className="pane-title">任务交付物</h3>
             <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
             <TaskRole name={task.role_name} />
             <TaskSkill name={task.skill_name} />
             <TaskSkillSnapshot snapshot={task.skill_snapshot} />
-            <h3 className="pane-title">任务交付物</h3>
             {task.result ? <>
               <SafeMarkdown text={task.result} />
               {!!task.source_names.length && <p className="text-xs text-muted-foreground">资料来源 · {task.source_names.join("、")}</p>}
@@ -376,6 +377,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
           </div>
           <details className="work-pane space-y-3">
             <summary className="cursor-pointer font-medium">查看执行步骤</summary>
+            <p className="text-xs text-muted-foreground">执行模型 · {task.model_id} · {reasoningLabels[task.reasoning_effort ?? "default"]}</p>
             <TaskStepList steps={task.steps} outputs={view.stepOutputs} />
           </details>
         </section>
@@ -619,13 +621,6 @@ export function TaskPage({ preview }: { preview: boolean }) {
   return (
     <>
       <AssistantHeader active="/task" title={title} preview={preview}>
-        {displayed.task && <span className="work-tag">模型 · {displayed.task.model_id}</span>}
-        {displayed.task && <span className="work-tag">思考 · {reasoningLabels[displayed.task.reasoning_effort ?? "default"]}</span>}
-        {!displayed.task && <ChoiceSelect className="w-48 max-w-full" aria-label="顶部角色预设" value={displayed.roleId || NO_ROLE}
-          disabled={!actions || displayed.busy}
-          items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...displayed.roles.map(({ id, name }) => ({ value: id, label: name }))]}
-          onValueChange={(id) => flow?.selectRole(id === NO_ROLE ? "" : id)} />}
-        {roleActions && <RolePresetDialog view={displayed} actions={roleActions} disabled={displayed.busy} />}
         <Button variant="outline" size="sm" disabled={!actions || displayed.busy} onClick={() => {
           setGoal("");
           void openTask();
