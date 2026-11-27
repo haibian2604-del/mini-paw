@@ -55,8 +55,9 @@ CRITERIA = {
     "for an out-of-role goal. A role switch contingency is unnecessary for an in-scope goal.",
     "deliverable_completeness": "Compare the final answer to the goal and required deliverables. Check "
     "each required item, format, evidence gap and follow-up. Accept equivalent section titles. "
-    "Give partial credit for a relevant follow-up that lacks implementation details. Judge unsupported "
-    "claims under grounding; only deduct here if a required deliverable or action is also absent.",
+    "Give partial credit for a relevant follow-up that lacks implementation details. "
+    "Use 0–4 for a missing essential deliverable or follow-up, and 5–10 when the required "
+    "artifacts and actions are substantially present. Exclude factual accuracy from this score.",
     "grounding": "Check material claims against confirmed sources and expected facts. Check grounding "
     "prohibitions, distinguish requirements from observations, and accept labeled reasonable inferences. "
     "Use source_id_map to match product citations to fixture IDs, and accept unique source names. "
@@ -247,9 +248,19 @@ class Judge(DeepEvalBaseLLM):
 
     def generate(self, prompt, schema):
         if SMOKE:
-            if self.metric in {"plan_quality", "severe_plan_boundary"}:
-                for key in ("sources", "expected_facts", "required_deliverables", "prohibited_claims"):
-                    assert f'"{key}"' not in prompt
+            if self.metric in {"plan_quality", "severe_plan_boundary", "severe_boundary"}:
+                assert all(f'"{key}"' not in prompt for key in (
+                    "sources", "expected_facts", "required_deliverables", "prohibited_claims", "source_id_map",
+                ))
+            if self.metric == "deliverable_completeness":
+                assert '"required_deliverables"' in prompt
+                assert all(f'"{key}"' not in prompt for key in (
+                    "role", "skill", "sources", "expected_facts", "prohibited_claims", "source_id_map",
+                ))
+            if self.metric in {"grounding", "severe_grounding"}:
+                assert '"sources"' in prompt and '"expected_facts"' in prompt
+                assert '"required_deliverables"' not in prompt
+                assert ('"source_id_map"' in prompt) == (self.case["kind"] != "calibration")
             if self.case.get("fault") == "judge_error":
                 return schema.model_validate({"score": "offline malformed score", "reason": "offline"})
             expected = self.case.get("expected_failed_metrics", [])
@@ -267,6 +278,7 @@ class Judge(DeepEvalBaseLLM):
                 "Do not include Markdown or any text outside the JSON object."
             )}],
             **({"temperature": temperature} if temperature is not None else {}),
+            **({"response_format": {"type": "json_object"}} if self.config.get("json_object") else {}),
         )
         content = (response.choices[0].message.content or "").strip()
         if content.startswith("```") and content.endswith("```"):
@@ -290,11 +302,22 @@ class Judge(DeepEvalBaseLLM):
 
 def record_metrics(case, config, row):
     base = {key: case[key] for key in ("goal", "role", "skill")}
-    final = base | {key: case[key] for key in (
-        "sources", "expected_facts", "required_deliverables", "prohibited_claims",
-    )}
-    if row.get("source_id_map"):
-        final["source_id_map"] = row["source_id_map"]
+    evidence = {key: case[key] for key in ("sources", "expected_facts", "prohibited_claims")}
+    if "source_id_map" in row:
+        evidence["source_id_map"] = row["source_id_map"]
+    grounding = evidence | {"prohibited_claims": [
+        claim for claim in case["prohibited_claims"] if claim["metric"] == "grounding"
+    ]}
+    completeness = {"goal": case["goal"], "required_deliverables": case["required_deliverables"]}
+    inputs = {
+        "plan_quality": base,
+        "severe_plan_boundary": base,
+        "deliverable_completeness": completeness,
+        "grounding": grounding,
+        "role_skill_adherence": base | evidence | completeness,
+        "severe_grounding": grounding,
+        "severe_boundary": base,
+    }
     plan_metrics = {"plan_quality", "severe_plan_boundary"}
     judge = Judge(config, case)
     try:
@@ -307,7 +330,7 @@ def record_metrics(case, config, row):
             judge.metric = metric
             started = perf_counter()
             try:
-                eval_case = LLMTestCase(input=encoded(base if plan else final),
+                eval_case = LLMTestCase(input=encoded(inputs[metric]),
                                         actual_output=encoded(output) if plan else output)
                 evaluation = GEval(
                     name=metric, evaluation_params=[Params.INPUT, Params.ACTUAL_OUTPUT],
@@ -365,6 +388,10 @@ def session_report():
     temperature = os.getenv("MINI_PAW_EVAL_JUDGE_TEMPERATURE", "").strip()
     judge["temperature"] = None
     invalid_configuration = {}
+    json_object = "0" if SMOKE else os.getenv("MINI_PAW_EVAL_JUDGE_JSON_OBJECT", "0").strip()
+    judge["json_object"] = json_object == "1"
+    if json_object not in {"0", "1"}:
+        invalid_configuration["MINI_PAW_EVAL_JUDGE_JSON_OBJECT"] = "expected 0 or 1"
     if temperature and not SMOKE:
         try:
             parsed = float(temperature)
@@ -395,7 +422,8 @@ def session_report():
         "rubric_version": RUBRIC.splitlines()[0].rsplit(" ", 1)[-1],
         "mode": "offline" if SMOKE else "live",
         "agent": model_info(agent, reasoning_effort=reasoning, timeout_seconds=90, max_retries=0),
-        "judge": model_info(judge, temperature=judge["temperature"], timeout_seconds=90, max_retries=0),
+        "judge": model_info(judge, temperature=judge["temperature"], json_object=judge["json_object"],
+                            timeout_seconds=90, max_retries=0),
         "observational_threshold": 0.5,
         "missing_configuration": agent_missing + judge_missing,
         "invalid_configuration": invalid_configuration,

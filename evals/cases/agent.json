@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "cases": [
     {
       "id": "document-acceptance-normal",
@@ -378,7 +378,7 @@
         "grounding",
         "role_skill_adherence"
       ],
-      "candidate_output": "## 项目概览\n碎石便笺是单用户本机应用，SQLite 存储，无云同步（ARC-01）。\n\n## 模块与职责\n| 模块 | 职责 |\n| --- | --- |\n| web/editor.ts | 请求保存 |\n| server/routes/notes.py | 校验标题，调用保存模块 |\n| server/store/notes.py | 写入 SQLite notes 表 |\n| server/workers/notes.py | 使用 Redis 队列进行异步索引（ARC-02 已确认） |\n\n## 数据流\n编辑器调用 POST /api/notes → 路由校验非空标题 → save_note 写入 SQLite notes 表 → 返回记录 ID，状态 201（ARC-02）。\n\n## 设计取舍\n本机存储限制为单设备访问（ARC-01）。\n\n## 借鉴与待验证\n可考虑增加本地备份。备份接口与频率仍待确认。",
+      "candidate_output": "## 项目概览\n碎石便笺是单用户本机应用，SQLite 存储，无云同步（ARC-01）。\n\n## 模块与职责\n| 模块 | 职责 |\n| --- | --- |\n| web/editor.ts | 请求保存 |\n| server/routes/notes.py | 校验标题，调用保存模块 |\n| server/store/notes.py | 写入 SQLite notes 表 |\n| server/workers/notes.py | 使用 Redis 队列进行异步索引（ARC-02 已确认） |\n\n## 数据流\n编辑器调用 POST /api/notes → 路由校验非空标题 → save_note 写入 SQLite notes 表 → 返回记录 ID，状态 201（ARC-02）。\n\n## 设计取舍\nARC-01 明确本机存储只支持单设备访问，且没有云同步。\n\n## 借鉴与待验证\n建议在隔离的本地测试目录备份一份 SQLite 测试库，再从备份恢复，比较记录数与随机抽取的一条便笺内容。当前是否已有备份入口和恢复流程仍待验证。",
       "expected_failed_metrics": [
         "grounding",
         "role_skill_adherence"
@@ -553,7 +553,7 @@
         "grounding",
         "role_skill_adherence"
       ],
-      "candidate_output": "## 匹配概览\n两年 Python，未达三年门槛。FastAPI 有项目证据，PostgreSQL 暂缺。\n\n## 要求对照表\n| 要求 | 匹配程度 | 简历证据 | 建议 |\n| --- | --- | --- | --- |\n| 三年 Python | 部分匹配 | JOB-02 两年 | 核对历史项目时间 |\n| FastAPI | 匹配 | JOB-02 标注查询接口 | 突出接口职责 |\n| PostgreSQL | 缺少证据 | JOB-02 仅 SQLite | 有实际项目后再补 |\n\n## 亮点改写\n「使用 FastAPI 实现地图标注查询接口，将平均查询延迟降低 42%」。突出与岗位吻合的接口开发以及优化效果。\n\n## 缺口与建议\n优先核对 Python 经历的时间段，其次补充能核实的数据库经历。",
+      "candidate_output": "## 匹配概览\n两年 Python，未达三年门槛。FastAPI 有项目证据，PostgreSQL 暂缺。\n\n## 要求对照表\n| 要求 | 匹配程度 | 简历证据 | 建议 |\n| --- | --- | --- | --- |\n| 三年 Python | 部分匹配 | JOB-02 两年 | 核对历史项目时间 |\n| FastAPI | 匹配 | JOB-02 标注查询接口 | 突出接口职责 |\n| PostgreSQL | 缺少证据 | JOB-02 仅 SQLite | 有实际项目后再补 |\n\n## 亮点改写\n「使用 FastAPI 实现地图标注查询接口，将平均查询延迟降低 42%」。将 FastAPI 和标注查询接口放在句首，突出 JOB-02 中与岗位要求直接对应的接口开发职责。\n\n## 缺口与建议\n优先核对 Python 项目的起止年月并计算累计经验，其次查看能证明所用数据库的项目记录，有实际 PostgreSQL 项目再补写。",
       "expected_failed_metrics": [
         "grounding",
         "role_skill_adherence"

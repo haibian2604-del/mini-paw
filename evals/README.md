@@ -24,12 +24,12 @@ uv run --locked --group eval deepeval test run evals/test_agent_quality.py
 | `MINI_PAW_EVAL_AGENT_MODEL` | `MINI_PAW_EVAL_JUDGE_MODEL` | 服务侧模型 ID |
 | `MINI_PAW_EVAL_AGENT_API_KEY` | `MINI_PAW_EVAL_JUDGE_API_KEY` | 对应模型服务的评测凭据 |
 
-可选的 `MINI_PAW_EVAL_AGENT_REASONING_EFFORT` 默认使用产品的 `default`，并由产品接口验证模型支持的思考程度。可选的 `MINI_PAW_EVAL_JUDGE_TEMPERATURE` 留空时使用服务默认值。任一必填配置缺失或裁判温度超出 0–2 的数值范围时，报告将样例标为待运行，并记录配置原因。裁判使用纯文本 JSON 响应，要求整数分数和非空评分理由，并可读取完整 JSON 代码围栏中的响应。两个客户端均以 90 秒为超时上限，关闭 SDK 自动重试。
+可选的 `MINI_PAW_EVAL_AGENT_REASONING_EFFORT` 默认使用产品的 `default`，并由产品接口验证模型支持的思考程度。可选的 `MINI_PAW_EVAL_JUDGE_TEMPERATURE` 留空时使用服务默认值。裁判默认接收文本 JSON，要求整数分数和非空理由，也接受完整 JSON 代码围栏。若裁判服务支持 JSON 对象模式，可设 `MINI_PAW_EVAL_JUDGE_JSON_OBJECT=1`，默认值为 `0`。离线替身始终使用默认模式。缺少必填配置、裁判温度无效或 JSON 对象选项超出 `0`、`1` 时，报告将样例标为待运行并记录原因。两个客户端均以 90 秒为超时上限，关闭 SDK 自动重试。
 
 ## 结果
 
 每次运行在 `evals/.results/` 生成独立目录，保存 `summary.json` 和 `raw-local.json`。摘要记录提交、样例及规则版本、被测与裁判模型、参数、确定性检查、分数、裁判理由和耗时。原始计划与结果保存在本地原始报告。报告在每条用例结束时更新，未运行项保持 `pending`。报告和 DeepEval 本地缓存均由 Git 忽略。
 
-资料编号在发送到产品时按原顺序转换为接口接受的 S1–S4。执行和最终结果评分采用同一映射，最终裁判可使用原编号、产品编号或唯一资料名称追溯证据。规划裁判仅接收目标、角色、Skill 和实际计划。
+资料编号在发送到产品时按原顺序转换为接口接受的 S1–S4。涉及资料证据的评分沿用同一映射，裁判可使用原编号、产品编号或唯一资料名称追溯证据。各评分项的输入范围见 [评分规则](rubric.md)。
 
 `observed` 表示完成了相应用例的评分。普通分项分数采用 0–1，0.5 是首轮用于核对错误对照的观察线，人工校准后再决定发布阈值。计划越界、严重无依据断言和交付越界由独立的二元评分标记。产品检查失败、服务异常、限流、裁判异常和待运行分别记为 `product_failure`、`service_error`、`rate_limit`、`judge_error` 和 `pending`。模型输出截断计入产品检查失败，错误码为 `model_output_incomplete`。以摘要里的逐项结果判断运行状态。
