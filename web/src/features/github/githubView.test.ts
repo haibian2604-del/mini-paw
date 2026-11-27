@@ -282,6 +282,20 @@ test("tracking toggle: 409 surfaces the limit message; anonymous rows untrack pu
   expect((c.view().lists.repos.items[1] as RepoItem).tracked_local).toBe(false);
 });
 
+test("an untracked anonymous row never issues a DELETE", async () => {
+  const deps = baseDeps();
+  const calls: string[] = [];
+  deps.list = async (resource) => resource === "repos"
+    ? envelope([repo("o/anon", { id: undefined, tracked_local: false })])
+    : envelope([]);
+  deps.untrackAnonymous = async (name) => { calls.push(name); };
+  const c = createGithubView(deps, () => {});
+  await c.init("repos");
+  await c.toggleTracked(c.view().lists.repos.items[0] as RepoItem, true);
+  expect(calls).toEqual([]);
+  expect(c.view().error).toBeTruthy();
+});
+
 test("stars metadata validates tags client-side, saves via preferences, and collects", async () => {
   const deps = baseDeps();
   deps.list = async (resource) => resource === "stars" ? envelope([repo("o/starred")]) : envelope([]);

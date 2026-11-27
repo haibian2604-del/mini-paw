@@ -22,6 +22,7 @@ import { getPage, navigation } from "@/features/workspace/navigation";
 const DocumentsPage = lazy(() => import("@/features/documents/DocumentsPage").then(({ DocumentsPage }) => ({ default: DocumentsPage })));
 const TrendingPage = lazy(() => import("@/features/trending/TrendingPage").then(({ TrendingPage }) => ({ default: TrendingPage })));
 const GithubPage = lazy(() => import("@/features/github/GithubPage").then(({ GithubPage }) => ({ default: GithubPage })));
+const PlatformsPage = lazy(() => import("@/features/github/GithubConnection").then(({ PlatformsPage }) => ({ default: PlatformsPage })));
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
 const Jobs = lazy(() => import("@/features/careers/Jobs").then(({ Jobs }) => ({ default: Jobs })));
 const Resumes = lazy(() => import("@/features/careers/Resumes").then(({ Resumes }) => ({ default: Resumes })));
@@ -188,6 +189,7 @@ export default function App() {
           {path === "/daily" && <DailyPage preview={preview} />}
           {path === "/connections/trending" && <TrendingPage preview={preview} />}
           {route === "/connections/github" && <GithubPage preview={preview} view={routeQuery.get("view") ?? undefined} />}
+          {path === "/connections/platforms" && <PlatformsPage preview={preview} />}
           {path === "/assets/collections" && <CollectionsPage preview={preview} />}
           {path === "/assets/prompts" && <PromptPage preview={preview} />}
           {preview && (path === "/connections/activity" || path === "/jobs" || path.startsWith("/jobs/")) && (

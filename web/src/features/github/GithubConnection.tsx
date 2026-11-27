@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { GithubConnection } from "./api";
+import { exampleConnection } from "./examples";
 import { formatRelative, type ConnectionFormView, type GithubActions } from "./githubView";
+import { githubApi } from "./api";
 
 export function TokenForm({ form, actions, preview, onCancel }: {
   form: ConnectionFormView; actions: GithubActions; preview?: boolean; onCancel?: () => void;
@@ -91,4 +93,32 @@ export function ConnectionCard({ connection, form, actions, preview, now }: {
       </DialogContent>
     </Dialog>}
   </section>;
+}
+
+/** 平台与集成页的 GitHub 卡片：只展示连接状态与前往管理的入口，不搬令牌表单。 */
+export function PlatformCard({ connection }: { connection: GithubConnection | null | undefined }) {
+  return <section className="prompt-card max-w-2xl space-y-2" aria-label="平台与集成">
+    <h3 className="pane-title">GitHub</h3>
+    <p className="flex flex-wrap items-center gap-2">
+      {connection === undefined ? <span role="status" className="text-sm text-muted-foreground">正在读取连接状态…</span>
+        : connection ? <>
+          <span className="work-tag">{STATE_LABELS[connection.state]}</span>
+          {connection.state === "active" && <span className="text-sm text-muted-foreground">@{connection.user.login}</span>}
+        </>
+          : <span className="work-tag">未连接</span>}
+      <a className={buttonVariants({ variant: "outline", size: "sm" })} href="#/connections/github">前往管理</a>
+    </p>
+  </section>;
+}
+
+export function PlatformsPage({ preview }: { preview: boolean }) {
+  const [connection, setConnection] = useState<GithubConnection | null>();
+  useEffect(() => {
+    if (preview) return;  // 预览渲染静态示例，零请求
+    let alive = true;
+    githubApi.getConnection().then((row) => { if (alive) setConnection(row); })
+      .catch(() => { if (alive) setConnection(null); });
+    return () => { alive = false; };
+  }, [preview]);
+  return <PlatformCard connection={preview ? exampleConnection : connection} />;
 }

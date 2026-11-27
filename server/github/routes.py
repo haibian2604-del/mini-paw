@@ -304,7 +304,20 @@ def list_pulls(request: Request):
 
 @router.get("/stars")
 def list_stars(request: Request):
-    return _page(request, "stars")
+    body = _page(request, "stars")
+    if not isinstance(body, dict):
+        return body
+    # 视图层合并：本地标签、备注与追踪并入缓存条目，刷新后仍可回显；不改缓存行
+    db_path = request.app.state.db_path
+    row = connection.get(db_path)
+    prefs = {pref["repo_id"]: pref for pref in repository.preferences(db_path, row["id"])}
+    items = []
+    for item in body["items"]:
+        pref = prefs.get(item.get("id"))
+        items.append({**item, "tags": pref["tags"], "note": pref["note"], "tracked_local": pref["tracked"]}
+                     if pref else item)
+    body["items"] = items
+    return body
 
 
 @router.get("/activity")

@@ -260,7 +260,7 @@ function StarEditor({ item, actions, onClose }: { item: StarItem; actions: Githu
         <DialogDescription>只保存在本机，不会写回 GitHub。标签最多 10 个、单个 40 字符，备注最多 2000 字。</DialogDescription>
       </DialogHeader>
       <label className="block space-y-1 text-sm">标签（逗号分隔）
-        <Input value={tags} maxLength={400} placeholder="调研, 发布检查" onChange={(event) => setTags(event.target.value)} />
+        <Input value={tags} maxLength={440} placeholder="调研, 发布检查" onChange={(event) => setTags(event.target.value)} />
       </label>
       <label className="block space-y-1 text-sm">备注
         <Textarea rows={3} maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} />
@@ -275,10 +275,11 @@ function StarEditor({ item, actions, onClose }: { item: StarItem; actions: Githu
 
 function StarsPanel({ snap, actions, preview, now }: { snap: GithubView; actions: GithubActions; preview: boolean; now: number }) {
   const list = snap.lists.stars;
+  const cooling = cooldownSeconds(snap.cooldown, now);
   const [editing, setEditing] = useState<StarItem>();
   return <ListShell label="Stars" list={list} actions={actions} now={now}
     footer={list.nextPage
-      ? <Button size="sm" variant="outline" disabled={preview} onClick={() => void actions.loadMoreStars()}>加载更多</Button>
+      ? <Button size="sm" variant="outline" disabled={preview || snap.syncing || cooling > 0} onClick={() => void actions.loadMoreStars()}>加载更多</Button>
       : undefined}>
     <ol className="divide-y">{list.items.map((value) => {
       const item = value as StarItem;
@@ -296,7 +297,7 @@ function StarsPanel({ snap, actions, preview, now }: { snap: GithubView; actions
           <Button size="sm" variant={item.tracked_local ? "secondary" : "outline"} aria-pressed={!!item.tracked_local} disabled={preview}
             onClick={() => void actions.toggleTracked(item, !item.tracked_local)}>{item.tracked_local ? "取消追踪" : "重点追踪"}</Button>
           <Button size="sm" variant="outline" disabled={preview} onClick={() => setEditing(item)}>标签与备注</Button>
-          <Button size="sm" variant="ghost" disabled={preview} onClick={() => void actions.collectStar(item)}><Bookmark />收藏</Button>
+          <Button size="sm" variant="ghost" disabled={preview} onClick={() => void actions.collectStar(item)}><Bookmark aria-hidden="true" />收藏</Button>
         </div>
       </li>;
     })}</ol>
@@ -312,6 +313,8 @@ export function GithubSurface({ snap, actions, preview = false }: { snap: Github
   return <div className="space-y-4">
     <p className="text-sm text-muted-foreground">{DISCLOSURE}</p>
     {snap.syncing && <p role="status" className="text-sm text-muted-foreground">正在同步…</p>}
+    {!snap.syncing && snap.lastResult && <p role="status" className="text-sm text-muted-foreground">
+      上次同步：{snap.lastResult.failed.length ? "部分失败" : "成功"}</p>}
     {snap.error && <p role="alert" className="text-sm text-destructive">{snap.error}</p>}
     {snap.notice && <p role="status" className="text-sm text-muted-foreground">{snap.notice}</p>}
     {!snap.ready ? <p role="status">正在读取连接状态…</p>
@@ -335,7 +338,7 @@ export function GithubSurface({ snap, actions, preview = false }: { snap: Github
         </nav>
         <Button size="sm" variant="outline" disabled={preview || snap.syncing || cooling > 0}
           onClick={() => void actions.syncView()}>
-          <RefreshCw />{cooling > 0 ? `${cooling} 秒后可刷新` : "刷新"}
+          <RefreshCw aria-hidden="true" />{cooling > 0 ? `${cooling} 秒后可刷新` : "刷新"}
         </Button>
       </header>
       {snap.viewName === "overview" && <OverviewPanel snap={snap} actions={actions} preview={preview} now={now} />}

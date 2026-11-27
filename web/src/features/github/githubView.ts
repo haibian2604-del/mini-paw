@@ -466,7 +466,14 @@ export function createGithubView(deps: GithubDeps, notify: () => void) {
     error = undefined;
     notice = undefined;
     try {
-      if (item.id == null) await deps.untrackAnonymous(item.full_name);
+      if (item.id == null) {
+        if (tracked) {  // 匿名行只能公开取消追踪，无法账号侧重点追踪
+          error = "匿名仓库不支持重点追踪，请刷新仓库列表。";
+          notify();
+          return;
+        }
+        await deps.untrackAnonymous(item.full_name);
+      }
       else {
         const pref = await deps.putPreferences(item.id, { tracked });
         prefs[item.id] = { ...prefs[item.id], tracked: pref.tracked };

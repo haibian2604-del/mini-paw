@@ -183,6 +183,22 @@ def test_unfollow_anonymous_keeps_account_preferences(ws):
     assert rows(ws.db, "SELECT tracked,note FROM github_repo_preferences") == [(1, "备注")]
 
 
+def test_stars_view_merges_saved_preferences_for_a_fresh_client(ws):
+    """刷新后标签/备注/追踪仍回显：GET /stars 在视图层并入偏好行，不改缓存。"""
+    ws.upstream.on("/user/repos", ok([repo_item(5, "octocat/starred")]))
+    ws.upstream.on("/user/starred", ok([repo_item(5, "octocat/starred")]))
+    ws.sync("repos")
+    ws.sync("stars")
+    assert ws.client.put(f"{BASE}/repos/5/preferences",
+                         json={"tracked": True, "tags": ["调研"], "note": "稍后读"}).status_code == 200
+    before = rows(ws.db, "SELECT items_json FROM github_cache_pages WHERE resource='stars'")
+
+    # 全新客户端（内存偏好为空）直接 GET，也必须看到已保存的本地元数据
+    item = ws.client.get(f"{BASE}/stars").json()["items"][0]
+    assert (item["tags"], item["note"], item["tracked_local"]) == (["调研"], "稍后读", True)
+    assert rows(ws.db, "SELECT items_json FROM github_cache_pages WHERE resource='stars'") == before
+
+
 def test_star_sync_never_writes_preference_rows(ws):
     page2 = link("https://api.github.com/user/starred?page=2&per_page=50")
     ws.upstream.on("/user/starred", ok([repo_item(5, "octocat/starred")], Link=page2))

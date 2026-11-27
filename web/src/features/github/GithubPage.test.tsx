@@ -10,6 +10,7 @@ import {
 import type { GithubDeps } from "./githubView";
 import { createGithubView } from "./githubView";
 import { GithubPage, GithubSurface } from "./GithubPage";
+import { PlatformCard, PlatformsPage } from "./GithubConnection";
 
 // SSR 不跑 useEffect 但会跑 useMemo：预览零请求只能靠「控制器是否被构建」来证明，fetch spy 永远不会被触发。
 vi.mock("./githubView", async (importOriginal) => {
@@ -101,7 +102,10 @@ async function live(overrides: Partial<GithubDeps> = {}, view: "overview" | "rep
 const html = (element: React.ReactElement) => renderToStaticMarkup(element);
 const buttons = (markup: string) => [...markup.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)]
   .map((match) => ({ attrs: match[1], label: match[2].replace(/<[^>]+>/g, "").trim() }));
-const disabledButtons = (markup: string) => buttons(markup).filter(({ attrs }) => attrs.includes("disabled")).map(({ label }) => label);
+const disabledButtons = (markup: string) => buttons(markup)
+  // 去掉 class 里的 disabled:* 变体类名，只认真正的 disabled 属性
+  .filter(({ attrs }) => attrs.replace(/class="[^"]*"/g, "").includes("disabled"))
+  .map(({ label }) => label);
 const hrefs = (markup: string) => [...markup.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
 const DISCLOSURE = "同步仅读取 GitHub 数据；本地已读与收藏保存在本机，不会写回 GitHub。";
 
@@ -307,6 +311,60 @@ test("a partial or stale envelope shows the cache badges", async () => {
   const markup = html(<GithubSurface snap={c.view()} actions={c} />);
   expect(markup).toContain("缓存");
   expect(markup).toContain("部分结果");
+});
+
+test("platforms preview renders the GitHub card with state and manage link, building no controllers", () => {
+  const markup = html(<PlatformsPage preview />);
+  expect(createView).not.toHaveBeenCalled();
+  expect(createForm).not.toHaveBeenCalled();
+  expect(createSync).not.toHaveBeenCalled();
+  expect(markup).toContain("GitHub");
+  expect(markup).toContain("已连接");
+  expect(markup).toContain("@octo-paw");
+  expect(markup).toContain("前往管理");
+  expect(hrefs(markup)).toContain("#/connections/github");
+});
+
+test("platforms card shows the connected state or 未连接, both linking to management", () => {
+  const connected = html(<PlatformCard connection={activeConnection()} />);
+  expect(connected).toContain("已连接");
+  expect(connected).toContain("@octo-paw");
+  expect(connected).toContain("前往管理");
+  expect(hrefs(connected)).toContain("#/connections/github");
+  const none = html(<PlatformCard connection={null} />);
+  expect(none).toContain("未连接");
+  expect(hrefs(none)).toContain("#/connections/github");
+});
+
+test("load-more is disabled while syncing or cooling, enabled again after success", async () => {
+  let release: (value: { updated: { resource: string }[]; failed: never[]; next_allowed_at: null }) => void = () => {};
+  const { c } = await live({
+    list: async (resource) => resource === "stars" ? envelope([repo("o/starred")], { next_page: 2 }) : envelope([]),
+    sync: () => new Promise((done) => { release = done; }),
+  }, "stars");
+  const pending = c.syncView();
+  expect(disabledButtons(html(<GithubSurface snap={c.view()} actions={c} />))).toContain("加载更多");
+  release({ updated: [{ resource: "stars" }], failed: [], next_allowed_at: null });
+  await pending;
+  expect(disabledButtons(html(<GithubSurface snap={c.view()} actions={c} />))).not.toContain("加载更多");
+
+  const cooling = await live({
+    list: async (resource) => resource === "stars" ? envelope([repo("o/starred")], { next_page: 2 }) : envelope([]),
+    sync: async () => fail("GitHub 请求过于频繁，请稍后重试。", { nextAllowedAt: "2099-01-01T00:00:00Z" }),
+  }, "stars");
+  await cooling.c.syncView();
+  expect(disabledButtons(html(<GithubSurface snap={cooling.c.view()} actions={cooling.c} />))).toContain("加载更多");
+});
+
+test("the surface shows 上次同步：成功 or 部分失败 from the last sync result", async () => {
+  const ok = await live({ sync: async () => ({ updated: [{ resource: "notifications" }], failed: [], next_allowed_at: null }) }, "notifications");
+  await ok.c.syncView();
+  expect(html(<GithubSurface snap={ok.c.view()} actions={ok.c} />)).toContain("上次同步：成功");
+  const partial = await live({
+    sync: async () => ({ updated: [{ resource: "notifications" }], failed: [{ resource: "stars", error: "github_cooling_down" }], next_allowed_at: null }),
+  }, "notifications");
+  await partial.c.syncView();
+  expect(html(<GithubSurface snap={partial.c.view()} actions={partial.c} />)).toContain("上次同步：部分失败");
 });
 
 test("example envelopes carry the shapes the panels render", () => {

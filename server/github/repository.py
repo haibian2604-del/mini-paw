@@ -86,6 +86,16 @@ def tracked_repos(db_path, connection_id: str) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+def preferences(db_path, connection_id: str) -> list[dict]:
+    """全部偏好行（含未追踪仓库的标签/备注），供列表视图合并回显。"""
+    with closing(connect(db_path)) as db:
+        rows = db.execute(
+            "SELECT repo_id,tracked,tags_json,note FROM github_repo_preferences "
+            "WHERE connection_id=? ORDER BY repo_id", (connection_id,)).fetchall()
+    return [{"repo_id": row[0], "tracked": bool(row[1]), "tags": json.loads(row[2]), "note": row[3]}
+            for row in rows]
+
+
 def local_reads(db_path, connection_id: str) -> dict[str, str]:
     """thread_id → 标已读时看到的 updated_at 版本。"""
     with closing(connect(db_path)) as db:
