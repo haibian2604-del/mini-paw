@@ -14,24 +14,28 @@ export type NoteEditorActions = {
 };
 
 // 表单本体（Dialog 内容）：无 jsdom 时 SSR 渲染不出 Portal，静态断言直接针对它。
-export function NoteEditorFields({ view, actions, preview }: { view: NotesView; actions: NoteEditorActions; preview?: boolean }) {
+export function NoteEditorFields({ view, actions, preview, inline = false }: { view: NotesView; actions: NoteEditorActions; preview?: boolean; inline?: boolean }) {
   const { draft } = view;
   if (!draft) return null;
   return (
     <form className="space-y-3" aria-label={draft.id ? "编辑随记" : "新建随记"} noValidate
       onSubmit={(event) => { event.preventDefault(); actions.save(); }}>
-      <DialogHeader>
+      {inline ? <h2 className="pane-title">{draft.id ? "编辑随记" : "新建随记"}</h2> : <DialogHeader>
         <DialogTitle>{draft.id ? "编辑随记" : "新建随记"}</DialogTitle>
         <DialogDescription>{draft.id ? "保存后更新时间将刷新。" : "标题可选，写好正文即可保存。"}</DialogDescription>
-      </DialogHeader>
+      </DialogHeader>}
       <label className="grid gap-1.5 text-sm font-medium">标题（可选）
         <Input value={draft.title} maxLength={120} disabled={view.saving}
           onChange={(event) => actions.change({ title: event.target.value })} />
       </label>
       <label className="grid gap-1.5 text-sm font-medium">正文
-        <Textarea aria-required="true" rows={10} maxLength={20000} value={draft.body} disabled={view.saving}
+        <Textarea autoFocus={inline} aria-required="true" rows={10} maxLength={20000} value={draft.body} disabled={view.saving}
           placeholder="支持 Markdown 语法…" className="min-h-40"
           onChange={(event) => actions.change({ body: event.target.value })} />
+      </label>
+      <label className="grid gap-1.5 text-sm font-medium">标签（可选）
+        <Input value={draft.tagsText ?? ""} maxLength={420} disabled={view.saving} placeholder="用逗号分隔，例如：工作, 想法"
+          onChange={(event) => actions.change({ tagsText: event.target.value })} />
       </label>
       {view.draftError && <p role="alert" className="text-sm text-destructive">{view.draftError}</p>}
       <DialogFooter>
@@ -59,7 +63,7 @@ export function NoteEditorConfirm({ actions }: { actions: Pick<NoteEditorActions
 }
 
 // 随记页与工作台「快速记录」共用的编辑弹窗；状态由控制器（notesFlow）持有。
-export function NoteEditor({ view, actions, preview }: { view: NotesView; actions: NoteEditorActions; preview?: boolean }) {
+export function NoteEditor({ view, actions, preview, inline = false }: { view: NotesView; actions: NoteEditorActions; preview?: boolean; inline?: boolean }) {
   useEffect(() => {
     // 脏态离开守卫：浏览器关闭/刷新走原生提示；站内导航在捕获阶段拦下带 hash 的链接，确认后才放行。
     // 无 jsdom 测不到 DOM 事件，注册逻辑由控制器的 dirty 断言钉住（本 effect 只依赖 dirty）。
@@ -82,11 +86,11 @@ export function NoteEditor({ view, actions, preview }: { view: NotesView; action
   if (!view.draft) return null;
   return (
     <>
-      <Dialog open onOpenChange={(open) => { if (!open) actions.requestClose(); }}>
+      {inline ? <NoteEditorFields view={view} actions={actions} preview={preview} inline /> : <Dialog open onOpenChange={(open) => { if (!open) actions.requestClose(); }}>
         <DialogContent showCloseButton={false} className="sm:max-w-lg">
           <NoteEditorFields view={view} actions={actions} preview={preview} />
         </DialogContent>
-      </Dialog>
+      </Dialog>}
       {view.confirmClose && (
         <Dialog open onOpenChange={(open) => { if (!open) actions.resume(); }}>
           <DialogContent showCloseButton={false}>

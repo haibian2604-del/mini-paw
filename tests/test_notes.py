@@ -42,7 +42,7 @@ def test_create_returns_note_and_survives_restart(tmp_path):
         created = client.post(BASE, json=NOTE)
         assert created.status_code == 201
         note = created.json()
-        assert set(note) == {"id", "title", "body", "created_at", "updated_at"}
+        assert set(note) == {"id", "title", "body", "created_at", "updated_at", "tags"}
         uuid.UUID(note["id"])
         assert (note["title"], note["body"]) == ("随记标题", "第一行正文")
         assert note["created_at"] == note["updated_at"]
@@ -50,19 +50,19 @@ def test_create_returns_note_and_survives_restart(tmp_path):
     with client_for(settings) as client:  # 重启后回读
         assert client.get(f"{BASE}/{note['id']}").json() == note
         assert client.get(BASE).json()["items"] == [
-            {"id": note["id"], "title": "随记标题", "excerpt": "随记标题", "updated_at": note["updated_at"]}]
+            {"id": note["id"], "title": "随记标题", "excerpt": "第一行正文", "updated_at": note["updated_at"], "tags": []}]
     assert stored(db) == [tuple(note[key] for key in ("id", "title", "body", "created_at", "updated_at"))]
 
 
 def test_blank_title_falls_back_to_body_excerpt(tmp_path):
     settings, _ = prepare(tmp_path)
     with client_for(settings) as client:
-        assert client.get(BASE).json() == {"items": [], "next_offset": None}
+        assert client.get(BASE).json() == {"items": [], "next_offset": None, "tags": []}
         created = client.post(BASE, json={"title": "   ", "body": "\n  首行摘要  \n\n第二段"})
         assert created.status_code == 201
         assert created.json()["title"] is None
         summary = client.get(BASE).json()["items"][0]
-        assert set(summary) == {"id", "title", "excerpt", "updated_at"}
+        assert set(summary) == {"id", "title", "excerpt", "updated_at", "tags"}
         assert (summary["title"], summary["excerpt"]) == (None, "首行摘要")
         long = client.post(BASE, json={"body": "\n" + "字" * 100}).json()
         listed = client.get(BASE).json()["items"]
@@ -191,21 +191,22 @@ def test_unknown_and_malformed_ids(tmp_path):
         assert [response.json() for response in responses] == [BAD_ID] * 3
 
 
-def test_upgrade_from_v20_preserves_rows_and_backs_up_once(tmp_path):
+def test_upgrade_from_v21_preserves_rows_and_backs_up_once(tmp_path):
     settings, db = prepare(tmp_path)
     migrations = sorted(Path("server/storage/migrations").glob("[0-9][0-9][0-9]_*.sql"))
     with sqlite3.connect(db) as connection:
-        for file in migrations[:20]:  # 升级前的最新版本 001–020
+        for file in migrations[:21]:  # 标签迁移前的版本 001–021
             connection.executescript(file.read_text())
-        connection.execute("PRAGMA user_version=20")
+        connection.execute("PRAGMA user_version=21")
+        connection.execute("INSERT INTO notes VALUES ('old-note',NULL,'historic note','2026-11-22','2026-11-22')")
         connection.execute(
             "INSERT INTO brief_runs (id,topic,status,sources,model_id,result_markdown,created_at) "
             "VALUES ('old','topic','completed','[]','test','historic body','2026-11-22')")
     migrate(db)
     migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(connect(db)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 21
-        assert connection.execute("SELECT COUNT(*) FROM notes").fetchone()[0] == 0
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 22
+        assert tuple(connection.execute("SELECT body,tags FROM notes WHERE id='old-note'").fetchone()) == ("historic note", "[]")
         assert connection.execute("SELECT result_markdown FROM brief_runs").fetchone()[0] == "historic body"
     assert len(list((tmp_path / "data" / "backups").iterdir())) == 1
 
@@ -226,3 +227,19 @@ def test_every_note_response_is_no_store(tmp_path, method, path, body, status):
         note_id = client.post(BASE, json=NOTE).json()["id"]
         response = client.request(method, BASE + path.format(id=note_id, missing=uuid.uuid4()), json=body)
     assert (response.status_code, response.headers["cache-control"]) == (status, "no-store")
+
+
+def test_note_tags_match_search_and_combine_with_exact_filter(tmp_path):
+    settings, _ = prepare(tmp_path)
+    with client_for(settings) as client:
+        a = client.post(BASE, json={"title": "甲", "body": "相同正文", "tags": [" 项目 ", "项目", "计划_1"]}).json()
+        b = client.post(BASE, json={"title": "乙", "body": "相同正文", "tags": ["项目备份"]}).json()
+        assert a["tags"] == ["项目", "计划_1"]
+        assert [row["id"] for row in client.get(BASE, params={"q": "划_"}).json()["items"]] == [a["id"]]
+        result = client.get(BASE, params={"q": "正文", "tag": "项目", "limit": 1}).json()
+        assert [row["id"] for row in result["items"]] == [a["id"]]
+        assert result["next_offset"] is None
+        assert set(result["tags"]) == {"项目", "计划_1", "项目备份"}
+        assert client.put(f"{BASE}/{a['id']}", json={"body": "修改"}).json()["tags"] == a["tags"]
+        assert client.put(f"{BASE}/{a['id']}", json={"body": "修改", "tags": []}).json()["tags"] == []
+        assert client.get(BASE, params={"q": "项目"}).json()["items"][0]["id"] == b["id"]

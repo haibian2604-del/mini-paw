@@ -1,7 +1,8 @@
-export type Note = { id: string; title: string | null; body: string; created_at: string; updated_at: string };
-// 列表摘要：无标题时后端用正文首个非空行（≤80 字符）作为 excerpt。
-export type NoteSummary = { id: string; title: string | null; excerpt: string; updated_at: string };
-export type NoteInput = { title?: string; body: string };
+export type Note = { id: string; title: string | null; body: string; created_at: string; updated_at: string; tags?: string[] };
+// 列表摘要：后端用正文首个非空行（≤80 字符）作为 excerpt。
+export type NoteSummary = { id: string; title: string | null; excerpt: string; updated_at: string; tags?: string[] };
+export type NoteInput = { title?: string; body: string; tags?: string[] };
+export type NotesResult = { items: NoteSummary[]; next_offset: number | null; tags?: string[] };
 
 async function readJson<T>(url: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(url, {
@@ -15,13 +16,14 @@ async function readJson<T>(url: string, method = "GET", body?: unknown): Promise
   return payload;
 }
 
-export async function listNotes(params: { q?: string; limit?: number; offset?: number } = {}) {
+export async function listNotes(params: { q?: string; tag?: string; limit?: number; offset?: number } = {}) {
   const query = new URLSearchParams();
+  if (params.tag) query.set("tag", params.tag);
   if (params.q) query.set("q", params.q);
   if (params.limit) query.set("limit", String(params.limit));
   if (params.offset) query.set("offset", String(params.offset));
   const suffix = query.toString();
-  return readJson<{ items: NoteSummary[]; next_offset: number | null }>(`/api/notes${suffix ? `?${suffix}` : ""}`);
+  return readJson<NotesResult>(`/api/notes${suffix ? `?${suffix}` : ""}`);
 }
 
 export function getNote(id: string): Promise<Note> {

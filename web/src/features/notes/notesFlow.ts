@@ -1,7 +1,7 @@
-import type { Note, NoteInput, NoteSummary } from "./api";
+import type { Note, NoteInput, NoteSummary, NotesResult } from "./api";
 
 export type NotesDeps = {
-  listNotes(params: { q?: string; offset?: number }): Promise<{ items: NoteSummary[]; next_offset: number | null }>;
+  listNotes(params: { q?: string; tag?: string; offset?: number }): Promise<NotesResult>;
   getNote(id: string): Promise<Note>;
   createNote(input: NoteInput): Promise<Note>;
   updateNote(id: string, input: NoteInput): Promise<Note>;
@@ -9,10 +9,12 @@ export type NotesDeps = {
 };
 
 // 弹窗里正在编辑的草稿；id 为空表示新建。
-export type NoteDraft = { id?: string; title: string; body: string };
+export type NoteDraft = { id?: string; title: string; body: string; tagsText?: string };
 
 export type NotesView = {
   query: string;
+  tag?: string;
+  tags?: string[];
   items: NoteSummary[];
   nextOffset: number | null;
   loading: boolean;
@@ -38,6 +40,8 @@ const fallback = (err: unknown, message: string) => (err instanceof Error ? err.
 
 export function createNotesFlow(deps: NotesDeps, notify: () => void) {
   let query = "";
+  let tag = "";
+  let tags: string[] = [];
   let items: NoteSummary[] = [];
   let nextOffset: number | null = null;
   let loading = false;
@@ -65,25 +69,28 @@ export function createNotesFlow(deps: NotesDeps, notify: () => void) {
 
   function view(): NotesView {
     return {
-      query, items, nextOffset, loading, loadingMore, error, moreError,
+      query, tag, tags, items, nextOffset, loading, loadingMore, error, moreError,
       reading, readingId, readingBusy, readingError,
       draft,
-      dirty: !!draft && (draft.title !== baseline.title || draft.body !== baseline.body),
+      dirty: !!draft && (draft.title !== baseline.title || draft.body !== baseline.body || (draft.tagsText ?? "") !== (baseline.tagsText ?? "")),
       draftError, saving, confirmClose,
       pendingDelete, deleting, deleteError, notice,
     };
   }
 
-  async function load() {
+  async function load(): Promise<void> {
     const id = ++seq;
     loading = true;
+    loadingMore = false;
     error = undefined;
     moreError = undefined;
     notify();
     try {
-      const page = await deps.listNotes({ q: query || undefined, offset: 0 });
+      const page = await deps.listNotes({ q: query || undefined, ...(tag ? { tag } : {}), offset: 0 });
       if (id !== seq) return;
       items = page.items;
+      tags = page.tags ?? [];
+      if (tag && !tags.includes(tag)) { tag = ""; return load(); }
       nextOffset = page.next_offset;
       loaded = true;
     } catch (err) {
@@ -97,21 +104,21 @@ export function createNotesFlow(deps: NotesDeps, notify: () => void) {
     }
   }
 
-  function search(next: string) {
-    // 同词重复提交（回车后失焦）不重查。
-    if (next === query && !error) return;
+  function search(next: string, nextTag = tag) {
+    if (next === query && nextTag === tag && !error) return;
     query = next;
+    tag = nextTag;
     return load();
   }
 
   async function loadMore() {
-    if (loadingMore || nextOffset == null) return;
+    if (loading || loadingMore || nextOffset == null) return;
     const id = ++seq;
     loadingMore = true;
     moreError = undefined;
     notify();
     try {
-      const page = await deps.listNotes({ q: query || undefined, offset: nextOffset });
+      const page = await deps.listNotes({ q: query || undefined, ...(tag ? { tag } : {}), offset: nextOffset });
       if (id !== seq) return;
       items = [...items, ...page.items];
       nextOffset = page.next_offset;
@@ -127,8 +134,10 @@ export function createNotesFlow(deps: NotesDeps, notify: () => void) {
   }
 
   async function openReader(id: string) {
+    if (draft) return;
     const id_ = ++readerSeq;  // 迟到的详情响应不得覆盖后点的笔记
     readingId = id;
+    reading = undefined;
     readingBusy = true;
     readingError = undefined;
     notify();
@@ -145,30 +154,46 @@ export function createNotesFlow(deps: NotesDeps, notify: () => void) {
   }
 
   function closeReader() {
+    readerSeq++;
+    readingId = undefined;
+    readingBusy = false;
     reading = undefined;
     readingError = undefined;
     notify();
   }
 
   async function edit(summary?: NoteSummary) {
+    if (draft) return;
     notice = undefined;
     if (!summary) {
+      readerSeq++;
+      readingBusy = false;
       draft = { title: "", body: "" };
       baseline = { title: "", body: "" };
       draftError = undefined;
       notify();
       return;
     }
+    const version = ++readerSeq;
+    readingBusy = true;
+    readingError = undefined;
+    notify();
     try {
-      const note = await deps.getNote(summary.id);
-      draft = { id: note.id, title: note.title ?? "", body: note.body };
+      const note = reading?.id === summary.id ? reading : await deps.getNote(summary.id);
+      if (version !== readerSeq || draft) return;
+      reading = note;
+      readingId = note.id;
+      draft = { id: note.id, title: note.title ?? "", body: note.body, ...(note.tags?.length ? { tagsText: note.tags.join(", ") } : {}) };
       baseline = { ...draft };
       draftError = undefined;
     } catch (err) {
-      error = fallback(err, "无法读取随记。");
-      return;
+      if (version !== readerSeq) return;
+      reading = undefined;
+      readingError = fallback(err, "无法读取随记。");
+      readingId = summary.id;
+    } finally {
+      if (version === readerSeq) { readingBusy = false; notify(); }
     }
-    notify();
   }
 
   function change(patch: Partial<NoteDraft>) {
@@ -187,7 +212,8 @@ export function createNotesFlow(deps: NotesDeps, notify: () => void) {
   }
 
   function requestClose() {
-    if (view().dirty) confirmClose = true;
+    if (saving) return;
+    if (view().dirty) { confirmClose = true; notify(); }
     else closeEditor();
   }
 
@@ -198,14 +224,26 @@ export function createNotesFlow(deps: NotesDeps, notify: () => void) {
       notify();
       return;
     }
+    const parsedTags = [...new Set((draft.tagsText ?? "").split(/[,，]/).map((tag) => tag.trim()).filter(Boolean))];
+    if (parsedTags.length > 10 || parsedTags.some((tag) => Array.from(tag).length > 40)) {
+      draftError = "最多添加 10 个标签，每个不超过 40 字符。";
+      notify();
+      return;
+    }
     saving = true;
     draftError = undefined;
     notify();
-    const input: NoteInput = { title: draft.title.trim(), body: draft.body };
+    const input: NoteInput = { title: draft.title.trim(), body: draft.body, ...(draft.tagsText !== undefined ? { tags: parsedTags } : {}) };
     const editing = !!draft.id;
     try {
-      if (editing) await deps.updateNote(draft.id!, input);
-      else await deps.createNote(input);
+      const saved = draft.id ? await deps.updateNote(draft.id, input) : await deps.createNote(input);
+      if (loaded || editing) {
+        ++readerSeq;
+        reading = saved;
+        readingId = saved.id;
+        readingBusy = false;
+        readingError = undefined;
+      }
       draft = undefined;
       confirmClose = false;
       notice = editing ? "已保存修改。" : "已保存随记。";
@@ -246,9 +284,12 @@ export function createNotesFlow(deps: NotesDeps, notify: () => void) {
     deleting = true;
     deleteError = undefined;
     notify();
+    const id = pendingDelete.id;
     try {
-      await deps.deleteNote(pendingDelete.id);
-      items = items.filter((item) => item.id !== pendingDelete!.id);
+      await deps.deleteNote(id);
+      items = items.filter((item) => item.id !== id);
+      if (readingId === id) closeReader();
+      if (loaded) void load();
       notice = "已删除随记。";
       pendingDelete = undefined;
     } catch (err) {

@@ -209,17 +209,16 @@ test("editing fetches the detail; saving goes through update and trims the title
 });
 
 test("delete failure keeps the item and the dialog for retry; success removes it", async () => {
-  const deleteNote = vi.fn<() => Promise<void>>()
-    .mockRejectedValueOnce(new Error("删除失败。"))
-    .mockResolvedValueOnce(undefined);
   const store = noteStore([note("n1"), note("n2")]);
+  const deleteNote = vi.fn(store.deleteNote);
   const f = flow(store, { deleteNote });
   await f.load();
+  await f.openReader("n1");
   f.requestDelete(f.view().items[0]!);
   expect(f.view().pendingDelete?.id).toBe("n1");
 
   const gate = deferred<void>();
-  vi.mocked(deleteNote).mockImplementationOnce(() => gate.promise);
+  deleteNote.mockImplementationOnce(async () => { await gate.promise; throw new Error("删除失败。"); });
   const first = f.confirmDelete();
   const second = f.confirmDelete(); // 删除途中重复提交
   gate.resolve();
@@ -233,6 +232,7 @@ test("delete failure keeps the item and the dialog for retry; success removes it
   await f.confirmDelete();
   expect(f.view().pendingDelete).toBeUndefined();
   expect(f.view().items.map((item) => item.id)).toEqual(["n2"]);
+  expect(f.view().reading).toBeUndefined();
   expect(f.view().notice).toBe("已删除随记。");
 });
 
