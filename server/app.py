@@ -19,6 +19,7 @@ from server.daily.client import DailyClient
 from server.daily.routes import router as daily_router
 from server.daily.assets import router as daily_assets_router
 from server.models.client import stream_model
+from server.notes.routes import router as notes_router
 from server.careers.applications import router as applications_router
 from server.careers.jobs import router as jobs_router
 from server.careers.reminders import router as reminders_router
@@ -154,7 +155,7 @@ def create_app(settings: Settings, keychain=None) -> FastAPI:
     async def private_settings(request: Request, call_next):
         response = await call_next(request)
         # no-store 只由本中间件提供（路由不再各自设置）：正文校验的 422、404 等响应出自全局处理器，路由上设置的响应头到不了它们。
-        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/github")):
+        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/github", "/api/notes")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -176,6 +177,7 @@ def create_app(settings: Settings, keychain=None) -> FastAPI:
     app.include_router(applications_router)
     app.include_router(skills_router)
     app.include_router(github_router)
+    app.include_router(notes_router)
 
     @app.get("/api/health")
     async def health():
