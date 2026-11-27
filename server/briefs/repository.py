@@ -2,7 +2,7 @@ import json
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from server.storage.db import connect
 
@@ -10,6 +10,8 @@ from server.storage.db import connect
 class SourceRef(TypedDict):
     source_id: str
     name: str
+    format: NotRequired[str]
+    excerpt: NotRequired[str]
 
 
 class BriefRun(TypedDict):
@@ -69,10 +71,12 @@ def interrupt_running(db_path: Path) -> None:
 def list_runs(db_path: Path) -> list[dict]:
     with closing(connect(db_path)) as connection:
         rows = connection.execute(
-            """SELECT id,topic,status,sources,model_id,error_code,created_at,finished_at
+            """SELECT id,topic,status,sources,model_id,error_code,created_at,finished_at,
+                      substr(result_markdown, 1, 280) AS summary
                FROM brief_runs ORDER BY created_at DESC,id DESC"""
         ).fetchall()
     items = [dict(row) for row in rows]
     for item in items:
-        item["sources"] = json.loads(item["sources"])
+        item["sources"] = [{key: value for key, value in source.items() if key != "excerpt"}
+                           for source in json.loads(item["sources"])]
     return items

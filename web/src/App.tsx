@@ -1,9 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Monitor, RefreshCw } from "lucide-react";
+import { Monitor, RefreshCw } from "lucide-react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { BriefList, BriefResult } from "@/features/briefs/BriefPages";
-import { BriefComposer } from "@/features/briefs/BriefComposer";
+import { BriefWorkspace } from "@/features/briefs/BriefPages";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { CollectionsPage, type BookmarkRecord } from "@/features/collections/CollectionsPage";
 import { useLoad } from "@/features/careers/api";
@@ -43,7 +42,8 @@ export default function App() {
   // 页内视图用查询参数（#/connections/github?view=notifications），路由匹配只取路径段。
   const route = path.split("?")[0];
   const routeQuery = new URLSearchParams(path.split("?")[1] ?? "");
-  const current = getPage(route);
+  const briefWorkspace = route === "/briefs" || route.startsWith("/briefs/");
+  const current = getPage(briefWorkspace ? "/briefs" : route);
   const collections = useLoad<{ items: BookmarkRecord[] }>(preview ? undefined : "/api/collections");
   useEffect(() => {
     const refresh = () => collections.refresh();
@@ -90,21 +90,21 @@ export default function App() {
   const [chatSources, setChatSources] = useState<ConfirmedSource[]>();
   const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
   const history = useBriefHistory(path, preview);
-  const { briefs, brief } = history;
+  const { briefs } = history;
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
 
   useEffect(() => {
     if (previousPath.current !== path) {
       if (previousPath.current === "/chat") setChatSources(undefined);
+      if (previousPath.current === "/briefs/new") setConfirmed([]);
       heading.current?.focus();
       previousPath.current = path;
     }
   }, [path]);
 
   // /chat 与 /task 共用「AI 助手」标题（取 /chat 条目的名称）
-  const title = path === "/briefs/new" ? "新建简报" : brief?.title ??
-    ((path.startsWith("/briefs/") ? "简报详情" : assistant ? getPage("/chat")?.name : current?.name) ?? "找不到页面");
+  const title = (assistant ? getPage("/chat")?.name : current?.name) ?? "找不到页面";
 
   return (
     <div className={`work-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
@@ -144,13 +144,13 @@ export default function App() {
         <span className="work-nav-scroll-hint">滚动浏览更多菜单 ↓</span>
         <p className="work-local" title="本地工作区" aria-label="本地工作区"><Monitor className="work-local-icon size-4" aria-hidden="true" /><span className="work-sidebar-text">本地工作区</span></p>
       </aside>
-      <div className={path === "/" ? "work-surface dashboard-surface" : path === "/connections/activity" ? "work-surface prompt-surface feed-surface" : path === "/notes" ? "work-surface prompt-surface notes-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
+      <div className={path === "/" ? "work-surface dashboard-surface" : path === "/connections/activity" ? "work-surface prompt-surface feed-surface" : path === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (path === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         {!assistant && <header className="work-bar">
           <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
           {preview && <span className="work-tag">页面预览 · 示例数据</span>}
         </header>}
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
-          <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/assets/skills" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github" || path === "/connections/activity" || path === "/notes") ? "sr-only" : "work-intro"}>
+          <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/assets/skills" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github" || path === "/connections/activity" || path === "/notes" || briefWorkspace) ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
@@ -159,17 +159,12 @@ export default function App() {
               {path === "/chat" && <p>结合会话上下文、确认的资料与工作流讨论问题。</p>}
               {path === "/task" && <p>输入目标，审阅助手给出的步骤，确认材料后开始执行。</p>}
               {path === "/assets/prompts" && <p>保存常用指令，按名称和标签查找并复用。</p>}
-              {path === "/briefs/new" && <p>填写主题，核对本轮已确认的片段。</p>}
-              {path === "/briefs" && <p>查看已生成的简报和来源。</p>}
               {path === "/daily" && <p>阅读 AIHOT 每日 AI 日报与近期往期。</p>}
               {route === "/connections/github" && <p>查看仓库、通知、Issue、PR 和 Stars。</p>}
             </div>
             {path === "/" && <span className="work-date">
               {new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date())}
             </span>}
-            {path === "/briefs" && <a className={buttonVariants()} href="#/documents">新建简报</a>}
-            {path === "/briefs/new" && <a className="work-link inline-flex items-center gap-1" href="#/documents"><ArrowLeft className="size-4" aria-hidden="true" />返回资料</a>}
-            {brief && <a className="work-link inline-flex items-center gap-1" href="#/briefs"><ArrowLeft className="size-4" aria-hidden="true" />返回历史</a>}
           </div>
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
           {path === "/" && <>
@@ -202,24 +197,7 @@ export default function App() {
           {!preview && path === "/jobs/resumes" && <Resumes />}
           {!preview && (path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
             <Jobs key={path} id={path === "/jobs" ? undefined : path.slice("/jobs/".length)} />}
-          {path === "/briefs/new" && <BriefComposer sources={confirmed} preview={preview} onComplete={(result) => {
-            history.completed(result);
-            window.location.hash = `/briefs/${result.id}`;
-          }} />}
-          {path === "/briefs" && <section className="work-pane" aria-label="生成历史">
-            {history.loading ? <p role="status">正在读取简报历史…</p> :
-              history.listError ? <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}><RefreshCw aria-hidden="true" />重试</Button></p> :
-              <BriefList briefs={briefs} />}
-          </section>}
-          {brief && <BriefResult brief={brief} />}
-          {path !== "/briefs/new" && path.startsWith("/briefs/") && !brief && (
-            <div className="work-pane">
-              {preview ? <p>未找到该简报。</p> :
-                history.detailError ? <p role="alert">{history.detailError} <Button variant="outline" onClick={history.retry}><RefreshCw aria-hidden="true" />重试</Button></p> :
-                <p role="status">正在读取简报…</p>}
-              <a className="work-link" href="#/briefs">返回历史</a>
-            </div>
-          )}
+          {briefWorkspace && <BriefWorkspace path={path} history={history} sources={confirmed} preview={preview} />}
           {path === "/settings" && <SettingsPage preview={preview} showCareerNav={showCareerNav} onCareerNavChange={changeCareerNav} showActivityNav={showActivityNav} onActivityNavChange={changeActivityNav} />}
           {path === "/assets/skills" && <SkillsPage preview={preview} />}
           {current && !current.ready && <div className="work-pane">

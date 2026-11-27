@@ -69,3 +69,17 @@ def test_save_chat_reply_as_brief(tmp_path):
         brief = client.get(f"/api/briefs/{saved.json()['id']}").json()
         assert (brief["topic"], brief["result_markdown"]) == ("核对验收进度", "已完成核对")
         assert brief["sources"] == [{"source_id": "S1", "name": "验收.md"}]
+
+
+def test_delete_finished_brief_leaves_running_brief(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    app = create_app(Settings(source_dir=source, data_dir=tmp_path / "data"))
+    with TestClient(app, base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
+        create_run(app.state.db_path, "running", "Running", [], "test")
+        create_run(app.state.db_path, "finished", "Finished", [], "test")
+        finish_run(app.state.db_path, "finished", "completed", result_markdown="Done")
+        assert client.delete("/api/briefs/running").status_code == 409
+        assert client.delete("/api/briefs/finished").status_code == 204
+        assert client.get("/api/briefs/finished").status_code == 404
+        assert [row["id"] for row in client.get("/api/briefs").json()["items"]] == ["running"]

@@ -9,8 +9,9 @@ export function useBriefHistory(path: string, preview: boolean) {
   const [attempt, setAttempt] = useState(0);
   const [detail, setDetail] = useState<{ path: string; brief?: Brief; error?: string } | null>(null);
 
+  const showList = path === "/" || path === "/briefs" || path.startsWith("/briefs/");
   useEffect(() => {
-    if (preview || (path !== "/" && path !== "/briefs")) return;
+    if (preview || !showList) return;
     const controller = new AbortController();
     setLoading(true);
     setListError("");
@@ -23,12 +24,12 @@ export function useBriefHistory(path: string, preview: boolean) {
       },
     ).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [path, preview, attempt]);
+  }, [showList, preview, attempt]);
 
   useEffect(() => {
     if (preview || !path.startsWith("/briefs/") || path === "/briefs/new") return;
     const controller = new AbortController();
-    setDetail({ path });
+    setDetail((previous) => previous?.path === path ? previous : { path });
     void getBrief(path.slice("/briefs/".length), controller.signal).then(
       (brief) => { if (!controller.signal.aborted) setDetail({ path, brief }); },
       (error: unknown) => {
@@ -38,6 +39,15 @@ export function useBriefHistory(path: string, preview: boolean) {
     return () => controller.abort();
   }, [path, preview, attempt]);
 
+  const hasRunning = briefs.some((brief) => brief.status === "running");
+  useEffect(() => {
+    if (preview || !showList || !hasRunning) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") setAttempt((previous) => previous + 1);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [showList, preview, hasRunning]);
+
   return {
     briefs,
     brief: preview ? briefs.find(({ id }) => path === `/briefs/${id}`) : detail?.path === path ? detail.brief : undefined,
@@ -45,6 +55,7 @@ export function useBriefHistory(path: string, preview: boolean) {
     listError,
     loading,
     retry: () => setAttempt((previous) => previous + 1),
+    remove: (id: string) => setBriefs((previous) => previous.filter((brief) => brief.id !== id)),
     completed: (brief: Brief) => setBriefs((previous) => [brief, ...previous.filter(({ id }) => id !== brief.id)]),
   };
 }

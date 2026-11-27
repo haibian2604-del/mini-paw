@@ -155,7 +155,7 @@ def create_app(settings: Settings, keychain=None) -> FastAPI:
     async def private_settings(request: Request, call_next):
         response = await call_next(request)
         # no-store 只由本中间件提供（路由不再各自设置）：正文校验的 422、404 等响应出自全局处理器，路由上设置的响应头到不了它们。
-        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/github", "/api/notes")):
+        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/github", "/api/notes", "/api/briefs")):
             response.headers["Cache-Control"] = "no-store"
         return response
 

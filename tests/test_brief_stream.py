@@ -89,8 +89,14 @@ def test_model_receives_only_confirmed_payload(settings):
             row = connection.execute("SELECT * FROM brief_runs").fetchone()
             assert row["status"] == "completed"
             assert "[S2] private.md" in row["result_markdown"]
-            assert row["sources"] == json.dumps([{"source_id": "S2", "name": "private.md"}], ensure_ascii=False)
-            assert "CONFIRMED" not in row["sources"]
+            assert json.loads(row["sources"]) == [
+                {"source_id": "S2", "name": "private.md", "format": "md", "excerpt": "CONFIRMED"}
+            ]
+            assert "ORIGINAL NEVER SENT" not in row["sources"]
+        listing = client.get("/api/briefs").json()["items"][0]
+        assert listing["summary"].startswith("Result [S2]")
+        assert "excerpt" not in listing["sources"][0]
+        assert client.get(f"/api/briefs/{listing['id']}").json()["sources"][0]["excerpt"] == "CONFIRMED"
 
 
 @pytest.mark.parametrize("change", [

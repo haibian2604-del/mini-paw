@@ -1,39 +1,63 @@
-import { Download } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Copy, Download, FileText, MessageSquare, Plus, Search, Trash2, X } from "lucide-react";
 import Markdown from "react-markdown";
-import { sourceReferences } from "./references";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { type Brief } from "@/features/workspace/examples";
+import { bringToChat } from "@/features/prompts/api";
+import type { ConfirmedSource } from "@/features/documents/SourcePicker";
+import type { Brief } from "@/features/workspace/examples";
+import { deleteBrief } from "./api";
+import { BriefComposer } from "./BriefComposer";
+import { sourceReferences } from "./references";
+import type { useBriefHistory } from "./useBriefHistory";
 
 const statusLabels = { running: "生成中", completed: "已完成", failed: "失败", cancelled: "已停止" };
+const status = (brief: Brief) => brief.status ?? "completed";
+const format = (source: Brief["sources"][number]) => (source.format ?? source.name.match(/\.(pdf|md)$/i)?.[1])?.toUpperCase();
+const newHref = "#/briefs/new";
 
-export function BriefList({ briefs }: { briefs: Brief[] }) {
-  if (!briefs.length) return <p className="text-muted-foreground">暂无已完成的简报。</p>;
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow><TableHead>名称</TableHead><TableHead>状态</TableHead>
-          <TableHead className="hidden sm:table-cell">时间</TableHead><TableHead>来源</TableHead></TableRow>
-      </TableHeader>
-      <TableBody>
-        {briefs.map((brief) => (
-          <TableRow key={brief.id}>
-            <TableCell className="whitespace-normal wrap-anywhere">
-              <a className="work-link" href={`#/briefs/${brief.id}`}>{brief.title}</a>
-            </TableCell>
-            <TableCell><span className="work-tag">{brief.example ? "示例" : statusLabels[brief.status ?? "completed"]}</span></TableCell>
-            <TableCell className="hidden sm:table-cell">
-              <time dateTime={brief.date}>{new Date(brief.date).toLocaleDateString("zh-CN")}</time>
-            </TableCell>
-            <TableCell>{brief.sources.length} 份</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
+function BriefList({ briefs, path }: { briefs: Brief[]; path: string }) {
+  return <Table>
+    <TableHeader>
+      <TableRow><TableHead>名称</TableHead><TableHead>状态</TableHead><TableHead>时间</TableHead><TableHead>来源</TableHead></TableRow>
+    </TableHeader>
+    <TableBody>
+      {briefs.map((brief) => {
+        const href = `#/briefs/${brief.id}`;
+        const selected = href === `#${path}`;
+        const formats = [...new Set(brief.sources.map(format).filter(Boolean))];
+        const excerpt = (brief.summary ?? brief.markdown).replace(/^[#>*\s]+/gm, "").trim();
+        return <TableRow key={brief.id}
+          className={`cursor-pointer ${selected ? "bg-[#F4F1EA] outline -outline-offset-1 outline-[#9A4626]/45" : ""}`}
+          onClick={(event) => { if (!(event.target as Element).closest("a")) window.location.hash = href; }}>
+          <TableCell className="min-w-28 whitespace-normal wrap-anywhere">
+            <a className="block font-semibold hover:underline" href={href} aria-current={selected ? "page" : undefined}>{brief.title}</a>
+            {excerpt && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{excerpt}</p>}
+          </TableCell>
+          <TableCell><span className="work-tag">{statusLabels[status(brief)]}</span></TableCell>
+          <TableCell className="text-xs"><time dateTime={brief.date}>{new Date(brief.date).toLocaleDateString("zh-CN")}</time></TableCell>
+          <TableCell className="text-xs">{brief.sources.length} 份
+            {!!formats.length && <p className="text-muted-foreground">{formats.join(" / ")}</p>}
+          </TableCell>
+        </TableRow>;
+      })}
+    </TableBody>
+  </Table>;
 }
 
-export function BriefResult({ brief }: { brief: Brief }) {
+function BriefReader({ brief, preview, onRemoved }: { brief: Brief; preview: boolean; onRemoved: (id: string) => void }) {
+  const [selected, setSelected] = useState("");
+  const [notice, setNotice] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const ready = status(brief) === "completed" && !!brief.markdown;
+  function reveal(id: string) {
+    setSelected(id);
+    document.getElementById(`brief-source-${id}`)?.focus();
+  }
   function download() {
     const url = URL.createObjectURL(new Blob([brief.markdown], { type: "text/markdown;charset=utf-8" }));
     const link = document.createElement("a");
@@ -42,42 +66,135 @@ export function BriefResult({ brief }: { brief: Brief }) {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  async function remove() {
+    setDeleting(true);
+    setDeleteError("");
+    try { await deleteBrief(brief.id); onRemoved(brief.id); }
+    catch (error) { setDeleteError(error instanceof Error ? error.message : "删除失败，请重试。"); }
+    finally { setDeleting(false); }
+  }
+  return <article className="min-w-0 space-y-4" aria-label="简报详情">
+    <header className="space-y-2 border-b pb-3">
+      <h2 className="pane-title wrap-anywhere">{brief.title}</h2>
+      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span className="work-tag">{statusLabels[status(brief)]}</span>
+        <time dateTime={brief.date}>{new Date(brief.date).toLocaleString("zh-CN")}</time>
+      </p>
+    </header>
+    {ready ? <div className="brief-markdown">
+      <Markdown skipHtml remarkPlugins={[[sourceReferences, brief.sources]]} components={{
+        img: ({ alt }) => <span>{alt ? `[图片：${alt}]` : "[图片]"}</span>,
+        a: ({ children, href }) => {
+          const source = brief.sources.find(({ source_id }) => href === `#source-${source_id}`);
+          if (source) return <button type="button" aria-pressed={selected === source.source_id}
+            className="brief-citation" onClick={() => reveal(source.source_id)}>{children}</button>;
+          return href ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>;
+        },
+      }}>{brief.markdown}</Markdown>
+    </div> : <p role="status" className="text-sm text-muted-foreground">
+      {status(brief) === "running" ? "简报正在生成…" : status(brief) === "cancelled" ? "本次生成已停止。" : status(brief) === "failed" ? "本次生成失败，可重新选择资料生成。" : "本次简报没有正文。"}
+    </p>}
+    <section className="space-y-2 border-t pt-3" aria-label="引用来源明细">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">引用来源明细</h3>
+        <a className="work-link text-xs" href="#/documents">打开文档资料</a>
+      </div>
+      {brief.sources.length ? <ul className="space-y-2">
+        {brief.sources.map((source) => <li key={source.source_id}>
+          <button id={`brief-source-${source.source_id}`} type="button" aria-pressed={selected === source.source_id}
+            className={`block w-full rounded-xl border p-3 text-left wrap-anywhere ${selected === source.source_id ? "border-primary bg-[#F4F1EA]" : "hover:bg-[#FAF9F6]"}`}
+            onClick={() => setSelected(source.source_id)}>
+            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+              <span className="work-tag">[{source.source_id}]</span>{source.name}
+              {format(source) && <span className="text-xs text-muted-foreground">{format(source)}</span>}
+            </span>
+            <span className="mt-1 block whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
+              {source.excerpt ?? "此记录只保存了来源名称，未留存片段摘要。"}
+            </span>
+          </button>
+        </li>)}
+      </ul> : <p className="text-sm text-muted-foreground">这份简报没有记录引用资料。</p>}
+    </section>
+    <footer className="flex flex-wrap gap-2 border-t pt-3">
+      <Button variant="outline" size="sm" disabled={!ready} onClick={async () => {
+        try { await navigator.clipboard.writeText(brief.markdown); setNotice("已复制简报"); }
+        catch { setNotice("复制失败，可下载 Markdown。"); }
+      }}><Copy />复制简报</Button>
+      <Button variant="outline" size="sm" disabled={!ready || preview} onClick={() => {
+        const text = Array.from(`${brief.title}\n\n${brief.markdown}`);
+        bringToChat(text.slice(0, 4000).join(""), text.length > 4000 ? "已带入简报前 4,000 字，请检查后发送。" : "已带入简报，请检查后发送。");
+      }}><MessageSquare />带入 AI 助手</Button>
+      <Button variant="ghost" size="sm" disabled={!ready} onClick={download}><Download />下载 Markdown</Button>
+      <Button variant="ghost" size="sm" className="text-destructive" disabled={preview || status(brief) === "running"} onClick={() => setConfirm(true)}><Trash2 />删除</Button>
+    </footer>
+    {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
+    <Dialog open={confirm} onOpenChange={(open) => { if (!deleting) { setConfirm(open); setDeleteError(""); } }}>
+      <DialogContent showCloseButton={false}>
+        <DialogHeader><DialogTitle>删除简报？</DialogTitle><DialogDescription>将删除「{brief.title}」及其保存的来源索引。</DialogDescription></DialogHeader>
+        {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
+        <DialogFooter>
+          <Button variant="outline" disabled={deleting} onClick={() => { setConfirm(false); setDeleteError(""); }}>取消</Button>
+          <Button variant="destructive" disabled={deleting} onClick={() => void remove()}>{deleting ? "删除中…" : "确认删除"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </article>;
+}
 
-  return (
-    <div className="work-grid">
-      <article className="work-pane space-y-4">
-        <h2 className="pane-title">简报</h2>
-        <div className="brief-markdown">
-          {brief.status && brief.status !== "completed" ? (
-            <p role="status">
-              {brief.status === "running" ? "简报正在生成。" : brief.status === "cancelled" ? "本次生成已停止。" : "本次生成失败，请重新选择资料后重试。"}
-              <a className="work-link ml-2" href="#/documents">选择资料</a>
-            </p>
-          ) : (
-            <Markdown skipHtml remarkPlugins={[[sourceReferences, brief.sources]]} components={{
-              img: ({ alt }) => <span>{alt ? `[图片：${alt}]` : "[图片]"}</span>,
-              a: ({ children, href }) => {
-                const source = brief.sources.find(({ source_id }) => href === `#source-${source_id}`);
-                if (source) return <Button type="button" variant="link" className="h-auto p-0 align-baseline text-inherit"
-                  onClick={() => document.getElementById(`source-${source.source_id}`)?.focus()}>{children}</Button>;
-                return href ? <a href={href} target="_blank" rel="noreferrer">{children}</a> : <span>{children}</span>;
-              },
-            }}>{brief.markdown}</Markdown>
-          )}
+export function BriefWorkspace({ path, history, sources, preview }: {
+  path: string; history: ReturnType<typeof useBriefHistory>; sources: ConfirmedSource[]; preview: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "completed" | "running">("all");
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (path === "/briefs" || !window.matchMedia("(max-width: 1023px)").matches) return;
+    panel.current?.scrollIntoView({ block: "start" });
+  }, [path]);
+  const needle = query.trim().toLowerCase();
+  const items = history.briefs.filter((brief) => (filter === "all" || status(brief) === filter)
+    && [brief.title, ...brief.sources.map(({ name }) => name)].some((value) => value.toLowerCase().includes(needle)));
+  return <div className="space-y-4">
+    <header className="prompt-header">
+      <div><h2 className="text-[28px] font-semibold leading-tight">简报与总结</h2><p className="mt-1 text-sm text-muted-foreground">查看已生成的简报和来源</p></div>
+      <a className={buttonVariants()} href={newHref}><Plus />新建简报</a>
+    </header>
+    <div className="grid items-start gap-4 lg:grid-cols-12">
+      <section className="min-w-0 space-y-3 lg:col-span-7" aria-label="生成历史">
+        <div className="prompt-filter space-y-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-2 left-3 size-4 text-muted-foreground" aria-hidden="true" />
+            <Input className="bg-white pr-10 pl-9" aria-label="搜索简报" placeholder="搜索简报名称或来源" value={query} onChange={(event) => setQuery(event.target.value)} />
+            {query && <Button size="icon-sm" variant="ghost" aria-label="清空搜索" className="absolute top-0.5 right-1" onClick={() => setQuery("")}><X /></Button>}
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="简报状态">
+            {(["all", "completed", "running"] as const).map((key) => <Button key={key} size="sm" className="rounded-full"
+              aria-pressed={filter === key} variant={filter === key ? "secondary" : "outline"} onClick={() => setFilter(key)}>{key === "all" ? "全部" : statusLabels[key]}</Button>)}
+          </div>
         </div>
-      </article>
-      <aside className="work-pane space-y-4">
-        <h2 className="pane-title">来源索引</h2>
-        <ul className="divide-y">
-          {brief.sources.map(({ source_id, name }) => (
-            <li id={`source-${source_id}`} tabIndex={-1} key={source_id}
-              className="flex items-start gap-3 rounded py-3 wrap-anywhere focus:outline-2 focus:outline-ring">
-              <span className="work-tag">{source_id}</span> {name}
-            </li>
-          ))}
-        </ul>
-        <Button onClick={download} disabled={brief.status !== undefined && brief.status !== "completed"}><Download aria-hidden="true" />下载 Markdown</Button>
+        <div className="prompt-card">
+          {history.listError ? <p role="alert" className="text-sm text-destructive">{history.listError} <Button size="sm" variant="outline" onClick={history.retry}>重试</Button></p>
+            : history.loading && !history.briefs.length ? <p role="status" className="text-sm text-muted-foreground">正在读取简报历史…</p>
+              : items.length ? <BriefList briefs={items} path={path} />
+                : <div className="flex flex-col items-center gap-3 py-6 text-center">
+                  <FileText className="size-6 text-primary" aria-hidden="true" />
+                  <p className="text-sm text-muted-foreground">{needle || filter !== "all" ? "没有符合条件的简报。" : "还没有简报。选择本轮资料，开始一份新简报。"}</p>
+                  <a className={buttonVariants({ size: "sm" })} href={newHref}><Plus />新建简报</a>
+                </div>}
+        </div>
+      </section>
+      <aside ref={panel} className="prompt-card prompt-panel min-w-0 scroll-mt-3 lg:col-span-5" aria-label="简报阅读与新建">
+        {path === "/briefs/new" ? <BriefComposer sources={sources} preview={preview} onRefresh={history.retry} onComplete={(brief) => {
+          history.completed(brief);
+          window.location.hash = `/briefs/${brief.id}`;
+        }} /> : history.brief ? <BriefReader key={history.brief.id} brief={history.brief} preview={preview} onRemoved={(id) => {
+          history.remove(id);
+          window.location.hash = "/briefs";
+        }} /> : path !== "/briefs" ? (
+          history.detailError || preview ? <p role="alert" className="text-sm">{history.detailError ?? "未找到该简报。"} {!preview && <Button size="sm" variant="ghost" onClick={history.retry}>重试</Button>} <a href="#/briefs" className="work-link">返回列表</a></p>
+            : <p role="status" className="text-sm">正在读取简报…</p>
+        ) : <p className="py-6 text-center text-sm text-muted-foreground">选择左侧简报，查看正文与引用来源。</p>}
       </aside>
     </div>
-  );
+  </div>;
 }

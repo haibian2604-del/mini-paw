@@ -4,7 +4,7 @@ from typing import Literal
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from server.briefs.repository import create_run, finish_run, get_run, list_runs, now
@@ -57,7 +57,7 @@ async def stream(selection: BriefRequest, request: Request):
     sources = []
     for source in selection.sources:
         metadata = resolve_source(settings.source_dir, source.name)
-        sources.append({"source_id": source.source_id, "name": metadata["name"], "text": source.text})
+        sources.append({"source_id": source.source_id, "name": metadata["name"], "text": source.text, "format": metadata["format"]})
     if not all((settings.model_base_url, settings.model_id, settings.model_api_key)):
         return JSONResponse({"error": {"code": "model_not_configured", "message": "请配置模型地址、名称和密钥。"}}, status_code=503)
     if state.generation_busy:
@@ -67,7 +67,10 @@ async def stream(selection: BriefRequest, request: Request):
     state.generation_busy = True
     id = str(uuid4())
     try:
-        references = [{"source_id": source["source_id"], "name": source["name"]} for source in sources]
+        references = [{
+            "source_id": source["source_id"], "name": source["name"], "format": source["format"],
+            "excerpt": source["text"].strip()[:240],
+        } for source in sources]
         create_run(state.db_path, id, selection.topic, references, settings.model_id)
         return GenerationResponse(
             generate(id, state.db_path, settings, selection.topic, sources, state.model_stream),
@@ -84,6 +87,17 @@ def detail(id: str, request: Request):
     if run is None:
         raise HTTPException(404, "找不到该简报")
     return run
+
+
+@router.delete("/{id}", status_code=204)
+def delete(id: str, request: Request):
+    with closing(connect(request.app.state.db_path)) as db, db:
+        cursor = db.execute("DELETE FROM brief_runs WHERE id=? AND status!='running'", (id,))
+        if not cursor.rowcount:
+            if db.execute("SELECT 1 FROM brief_runs WHERE id=?", (id,)).fetchone():
+                raise HTTPException(409, "生成中的简报无法删除")
+            raise HTTPException(404, "找不到该简报")
+    return Response(status_code=204)
 
 
 @router.get("")
