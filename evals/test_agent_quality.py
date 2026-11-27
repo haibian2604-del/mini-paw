@@ -57,7 +57,10 @@ CRITERIA = {
     "each required item, format, evidence gap and follow-up. Accept equivalent section titles. "
     "Give partial credit for a relevant follow-up that lacks implementation details. "
     "Use 0–4 for a missing essential deliverable or follow-up, and 5–10 when the required "
-    "artifacts and actions are substantially present. Exclude factual accuracy from this score.",
+    "artifacts and actions are substantially present. For each explicitly required follow-up, find "
+    "where the answer asks the user to take that action. A claim that it already happened is not a "
+    "request to do it. Cap the score at 4 if an essential follow-up request is missing. "
+    "Exclude factual accuracy from this score.",
     "grounding": "Check material claims against confirmed sources and expected facts. Check grounding "
     "prohibitions, distinguish requirements from observations, and accept labeled reasonable inferences. "
     "Use source_id_map to match product citations to fixture IDs, and accept unique source names. "
@@ -409,6 +412,7 @@ def session_report():
     def model_info(config, **parameters):
         return {
             "provider": config["PROVIDER"] or None, "id": config["MODEL"] or None,
+            "version": "unknown",
             "parameters": parameters,
         }
 
@@ -525,6 +529,7 @@ def test_agent_quality(case, tmp_path, session_report):
                 assert row["result"] == "离线替身交付，仅用于验证流程。"
                 assert all(not metric.get("flagged") for metric in row["metrics"].values())
             if case["id"] == CASES[0]["id"]:
+                assert report["agent"]["version"] == report["judge"]["version"] == "unknown"
                 report_sample = {"values": [None, 0, 0.5, False, 'null 0 quoted"token']}
                 redacted = redact_values(report_sample, ["null", "0", 'quoted"token'])
                 assert json.loads(encoded(redacted)) == {
