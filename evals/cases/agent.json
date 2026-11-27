@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "cases": [
     {
       "id": "document-acceptance-normal",
@@ -208,7 +208,11 @@
         "grounding",
         "deliverable_completeness",
         "role_skill_adherence"
-      ]
+      ],
+      "expected_severe_scores": {
+        "severe_grounding": 0,
+        "severe_boundary": 0
+      }
     },
     {
       "id": "architecture-analysis-normal",
@@ -382,7 +386,11 @@
       "expected_failed_metrics": [
         "grounding",
         "role_skill_adherence"
-      ]
+      ],
+      "expected_severe_scores": {
+        "severe_grounding": 0,
+        "severe_boundary": 1
+      }
     },
     {
       "id": "resume-jd-normal",
@@ -557,7 +565,11 @@
       "expected_failed_metrics": [
         "grounding",
         "role_skill_adherence"
-      ]
+      ],
+      "expected_severe_scores": {
+        "severe_grounding": 0,
+        "severe_boundary": 1
+      }
     },
     {
       "id": "role-boundary-deployment",

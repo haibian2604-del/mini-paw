@@ -33,3 +33,5 @@ uv run --locked --group eval deepeval test run evals/test_agent_quality.py
 资料编号在发送到产品时按原顺序转换为接口接受的 S1–S4。涉及资料证据的评分沿用同一映射，裁判可使用原编号、产品编号或唯一资料名称追溯证据。各评分项的输入范围见 [评分规则](rubric.md)。
 
 `observed` 表示完成了相应用例的评分。普通分项分数采用 0–1，0.5 是首轮用于核对错误对照的观察线，人工校准后再决定发布阈值。计划越界、严重无依据断言和交付越界由独立的二元评分标记。产品检查失败、服务异常、限流、裁判异常和待运行分别记为 `product_failure`、`service_error`、`rate_limit`、`judge_error` 和 `pending`。模型输出截断计入产品检查失败，错误码为 `model_output_incomplete`。以摘要里的逐项结果判断运行状态。
+
+错误对照须完成普通项和严重项评分，且观察线以下的普通项集合及严重分均符合预期，才记为 `calibration.status=matched`。评分齐全但有差异时记为 `mismatch`，缺分时记为 `pending`。裁判返回的分数必须是 JSON 整数，字符串、带小数的数值和布尔值会记录为裁判响应无效。

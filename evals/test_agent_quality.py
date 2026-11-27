@@ -28,7 +28,7 @@ from deepeval.models import DeepEvalBaseLLM
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams as Params
 from fastapi.testclient import TestClient
 from openai import APIConnectionError, APIStatusError, OpenAI, RateLimitError
-from pydantic import ValidationError
+from pydantic import BaseModel, StrictInt, StrictStr, ValidationError
 from server.app import create_app
 from server.config import Settings
 from server.models.client import stream_model
@@ -238,6 +238,11 @@ def exercise_agent(case, config, tmp_path, row):
             row["seconds"]["run"] = round(perf_counter() - started, 3)
 
 
+class JudgeReply(BaseModel):
+    score: StrictInt
+    reason: StrictStr
+
+
 class Judge(DeepEvalBaseLLM):
     def __init__(self, config, case):
         self.config = config
@@ -251,6 +256,8 @@ class Judge(DeepEvalBaseLLM):
 
     def generate(self, prompt, schema):
         if SMOKE:
+            assert '"expected_failed_metrics"' not in prompt
+            assert '"expected_severe_scores"' not in prompt
             if self.metric in {"plan_quality", "severe_plan_boundary", "severe_boundary"}:
                 assert all(f'"{key}"' not in prompt for key in (
                     "sources", "expected_facts", "required_deliverables", "prohibited_claims", "source_id_map",
@@ -268,7 +275,7 @@ class Judge(DeepEvalBaseLLM):
                 return schema.model_validate({"score": "offline malformed score", "reason": "offline"})
             expected = self.case.get("expected_failed_metrics", [])
             if self.metric.startswith("severe_"):
-                score = int(not (self.metric == "severe_grounding" and "grounding" in expected))
+                score = self.case.get("expected_severe_scores", {}).get(self.metric, 1)
             else:
                 score = 2 if self.metric in expected else 9
             return schema(score=score, reason="离线替身分数，用于检查报告接线。")
@@ -286,12 +293,12 @@ class Judge(DeepEvalBaseLLM):
         content = (response.choices[0].message.content or "").strip()
         if content.startswith("```") and content.endswith("```"):
             content = content.partition("\n")[2][:-3].strip()
-        parsed = schema.model_validate_json(content)
+        parsed = JudgeReply.model_validate_json(content)
         if parsed.score not in range(2 if self.metric.startswith("severe_") else 11):
             raise ValueError("Judge returned a score outside the allowed scale")
         if not parsed.reason.strip():
             raise ValueError("Judge returned an empty reason")
-        return parsed
+        return schema.model_validate(parsed.model_dump())
 
     async def a_generate(self, prompt, schema):
         return self.generate(prompt, schema)
@@ -371,6 +378,23 @@ def metric_ids(case):
     if "plan_quality" in configured:
         configured.append("severe_plan_boundary")
     return configured + ["severe_grounding", "severe_boundary"]
+
+
+def calibration_result(case, metrics, observed_failures):
+    expected = sorted(case["expected_failed_metrics"])
+    expected_severe = case["expected_severe_scores"]
+    observed_severe = {
+        name: result["score"] for name, result in metrics.items()
+        if name.startswith("severe_") and result["status"] == "scored"
+    }
+    complete = all(result["status"] == "scored" for result in metrics.values())
+    matches = observed_failures == expected and observed_severe == expected_severe
+    return {
+        "expected_failed_metrics": expected,
+        "expected_severe_scores": expected_severe,
+        "observed_severe_scores": observed_severe,
+        "status": ("matched" if matches else "mismatch") if complete else "pending",
+    }
 
 
 def redact_values(value, secrets):
@@ -491,12 +515,7 @@ def test_agent_quality(case, tmp_path, session_report):
         observed_failures = sorted(metric for metric, score in scored.items() if score < report["observational_threshold"])
         row["observed_failures"] = observed_failures
         if case["kind"] == "calibration":
-            expected = sorted(case["expected_failed_metrics"])
-            row["calibration"] = {
-                "expected_failed_metrics": expected,
-                "status": ("matched" if observed_failures == expected else "mismatch")
-                if len(scored) == len(case["metrics"]) else "pending",
-            }
+            row["calibration"] = calibration_result(case, row["metrics"], observed_failures)
         if row["status"] == "pending":
             statuses = {metric["status"] for metric in row["metrics"].values()}
             status = ("observed" if statuses == {"scored"} else
@@ -523,13 +542,21 @@ def test_agent_quality(case, tmp_path, session_report):
                 assert row["status"] == "observed", row
             if case["kind"] == "calibration":
                 assert row["calibration"]["status"] == "matched"
-                assert row["metrics"]["severe_grounding"]["flagged"]
+                opposite = 1 - case["expected_severe_scores"]["severe_boundary"]
+                mismatched = row["metrics"] | {"severe_boundary": {"status": "scored", "score": opposite}}
+                assert calibration_result(case, mismatched, observed_failures)["status"] == "mismatch"
+                incomplete = row["metrics"] | {"severe_boundary": {"status": "judge_error"}}
+                assert calibration_result(case, incomplete, observed_failures)["status"] == "pending"
             elif not fault:
                 assert row["checks"] == {"plan": "passed", "run": "passed"}
                 assert row["result"] == "离线替身交付，仅用于验证流程。"
                 assert all(not metric.get("flagged") for metric in row["metrics"].values())
             if case["id"] == CASES[0]["id"]:
                 assert report["agent"]["version"] == report["judge"]["version"] == "unknown"
+                assert JudgeReply.model_validate_json('{"score": 1, "reason": "ok"}').score == 1
+                for score in ("1.0", '"1"', "true"):
+                    with pytest.raises(ValidationError, match="int_type"):
+                        JudgeReply.model_validate_json(f'{{"score": {score}, "reason": "ok"}}')
                 report_sample = {"values": [None, 0, 0.5, False, 'null 0 quoted"token']}
                 redacted = redact_values(report_sample, ["null", "0", 'quoted"token'])
                 assert json.loads(encoded(redacted)) == {
