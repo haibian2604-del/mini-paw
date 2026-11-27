@@ -253,8 +253,8 @@ test("reader opens with the detail, reports failures with the id kept for retry,
   expect(f.view().reading).toBeUndefined();
 });
 
-test("the beforeunload guard's only input (dirty) flips with the draft", () => {
-  // NoteEditor 的 beforeunload 监听只依赖 view().dirty；无 jsdom 时在这里钉住该输入。
+test("the leave guard's only input (dirty) flips with the draft", () => {
+  // NoteEditor 的 beforeunload + click-capture 监听只依赖 view().dirty；无 jsdom 时在这里钉住该输入。
   const f = flow(noteStore());
   expect(f.view().dirty).toBe(false);
   f.edit();

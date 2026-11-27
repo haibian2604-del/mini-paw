@@ -61,12 +61,22 @@ export function NoteEditorConfirm({ actions }: { actions: Pick<NoteEditorActions
 // 随记页与工作台「快速记录」共用的编辑弹窗；状态由控制器（notesFlow）持有。
 export function NoteEditor({ view, actions, preview }: { view: NotesView; actions: NoteEditorActions; preview?: boolean }) {
   useEffect(() => {
-    // 浏览器关闭/刷新的原生离开提示：只在有未保存修改时挂载。
+    // 脏态离开守卫：浏览器关闭/刷新走原生提示；站内导航在捕获阶段拦下带 hash 的链接，确认后才放行。
     // 无 jsdom 测不到 DOM 事件，注册逻辑由控制器的 dirty 断言钉住（本 effect 只依赖 dirty）。
     if (!view.dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const guard = (event: MouseEvent) => {
+      const anchor = (event.target as Element | null)?.closest("a[href^='#']");
+      if (!anchor) return;
+      if (anchor.getAttribute("href") === window.location.hash) return;
+      if (!window.confirm("有未保存的内容，确定要离开吗？")) event.preventDefault();
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    document.addEventListener("click", guard, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", guard, true);
+    };
   }, [view.dirty]);
 
   if (!view.draft) return null;

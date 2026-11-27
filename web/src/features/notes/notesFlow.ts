@@ -59,6 +59,7 @@ export function createNotesFlow(deps: NotesDeps, notify: () => void) {
   let notice: string | undefined;
   // 迟到响应按 seq 丢弃：换搜索词或翻页后，旧请求的结果一律不算数。
   let seq = 0;
+  let readerSeq = 0;
   // 工作台快速记录不加载列表；保存后只有列表已加载过才刷新第 1 页。
   let loaded = false;
 
@@ -126,17 +127,20 @@ export function createNotesFlow(deps: NotesDeps, notify: () => void) {
   }
 
   async function openReader(id: string) {
+    const id_ = ++readerSeq;  // 迟到的详情响应不得覆盖后点的笔记
     readingId = id;
     readingBusy = true;
     readingError = undefined;
     notify();
     try {
-      reading = await deps.getNote(id);
+      const note = await deps.getNote(id);
+      if (id_ !== readerSeq) return;
+      reading = note;
     } catch (err) {
+      if (id_ !== readerSeq) return;
       readingError = fallback(err, "无法读取随记。");
     } finally {
-      readingBusy = false;
-      notify();
+      if (id_ === readerSeq) { readingBusy = false; notify(); }
     }
   }
 
