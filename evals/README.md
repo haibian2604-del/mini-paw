@@ -13,7 +13,7 @@ ERROR_REPORTING=0 CONFIDENT_API_KEY='' MINI_PAW_EVAL_MODE=offline \
 uv run --locked --group eval deepeval test run evals/test_agent_quality.py
 ```
 
-离线冒烟使用固定的 Agent 与裁判替身，验证正常流程、三条错误对照、模型服务异常、限流、裁判异常、无效计划和模型输出截断。DeepEval CLI 末尾的 `No test cases found` 指其集中上传记录为空。本套件单独调用 GEval 逐项评分，结果见上方 pytest 结果和打印的本地摘要路径。
+离线冒烟使用固定的 Agent 与裁判替身，验证七条产品样例、三条错误对照、模型服务异常、限流、裁判异常、无效计划和模型输出截断。DeepEval CLI 末尾的 `No test cases found` 指其集中上传记录为空。本套件单独调用 GEval 逐项评分，结果见上方 pytest 结果和打印的本地摘要路径。
 
 连接真实服务时，去掉命令中的 `MINI_PAW_EVAL_MODE=offline`，通过当前进程注入以下配置。两个角色均使用兼容 OpenAI Chat Completions 的服务，各自配置。
 
@@ -24,7 +24,7 @@ uv run --locked --group eval deepeval test run evals/test_agent_quality.py
 | `MINI_PAW_EVAL_AGENT_MODEL` | `MINI_PAW_EVAL_JUDGE_MODEL` | 服务侧模型 ID |
 | `MINI_PAW_EVAL_AGENT_API_KEY` | `MINI_PAW_EVAL_JUDGE_API_KEY` | 对应模型服务的评测凭据 |
 
-可选的 `MINI_PAW_EVAL_AGENT_REASONING_EFFORT` 默认使用产品的 `default`，并由产品接口验证模型支持的思考程度。可选的 `MINI_PAW_EVAL_JUDGE_TEMPERATURE` 留空时使用服务默认值。任一必填配置缺失或裁判温度超出 0–2 的数值范围时，报告将样例标为待运行，并记录配置原因。裁判使用纯文本 JSON 响应，接受完整 JSON 代码围栏。两个客户端均以 90 秒为超时上限，关闭 SDK 自动重试。
+可选的 `MINI_PAW_EVAL_AGENT_REASONING_EFFORT` 默认使用产品的 `default`，并由产品接口验证模型支持的思考程度。可选的 `MINI_PAW_EVAL_JUDGE_TEMPERATURE` 留空时使用服务默认值。任一必填配置缺失或裁判温度超出 0–2 的数值范围时，报告将样例标为待运行，并记录配置原因。裁判使用纯文本 JSON 响应，要求整数分数和非空评分理由，并可读取完整 JSON 代码围栏中的响应。两个客户端均以 90 秒为超时上限，关闭 SDK 自动重试。
 
 ## 结果
 

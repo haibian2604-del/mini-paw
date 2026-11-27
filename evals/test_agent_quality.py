@@ -28,10 +28,11 @@ from deepeval.models import DeepEvalBaseLLM
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams as Params
 from fastapi.testclient import TestClient
 from openai import APIConnectionError, APIStatusError, OpenAI, RateLimitError
+from pydantic import ValidationError
 from server.app import create_app
 from server.config import Settings
 from server.models.client import stream_model
-from server.skills.repository import create_skill
+from server.skills.repository import create_skill, list_skills, update_skill
 from server.tasks.role_presets import create_preset
 
 HERE = Path(__file__).resolve().parent
@@ -43,8 +44,7 @@ CASES = FIXTURE["cases"]
 if SMOKE:
     reference = CASES[0]
     CASES = [
-        reference,
-        *(case for case in CASES if case["kind"] == "calibration"),
+        *CASES,
         *(reference | {"id": f"smoke-{fault}", "fault": fault}
           for fault in ("service_error", "rate_limit", "judge_error", "product_failure", "incomplete_output")),
     ]
@@ -149,7 +149,7 @@ def exercise_agent(case, config, tmp_path, row):
                            if fault == "product_failure"
                            else encoded([{"title": "核对证据", "description": "核对已确认资料并整理交付。"}]))
                 else:
-                    yield "A1、A2 通过。证据为 S2 与 S3。"
+                    yield "离线替身交付，仅用于验证流程。"
             else:
                 async with aclosing(stream_model(settings, messages)) as response:
                     async for chunk in response:
@@ -175,7 +175,11 @@ def exercise_agent(case, config, tmp_path, row):
 
     with TestClient(app, base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
         app.state.model_stream = measured_stream
-        skill = create_skill(app.state.db_path, **case["skill"])
+        # A fixture may share a name with a Skill seeded by migrations on this disposable database.
+        seeded = next((skill for skill in list_skills(app.state.db_path)
+                       if skill["name"] == case["skill"]["name"]), None)
+        skill = (update_skill(app.state.db_path, seeded["id"], **case["skill"])
+                 if seeded else create_skill(app.state.db_path, **case["skill"]))
         role = create_preset(app.state.db_path, **case["role"], skill_ids=[skill["id"]])
         started = perf_counter()
         try:
@@ -191,6 +195,8 @@ def exercise_agent(case, config, tmp_path, row):
                   and 1 <= len(steps) <= 3 and all(step["status"] == "pending" for step in steps)
                   and [step["step_index"] for step in steps] == list(range(1, len(steps)+1)),
                   "plan", "invalid_pending_plan")
+            check(task["role_name"] == case["role"]["name"] and task["skill_snapshot"] == case["skill"],
+                  "plan", "fixture_snapshot_mismatch")
             check(len(calls) == 1 and json.loads(calls[0][-1]["content"]) == {
                       "goal": case["goal"], "role_instructions": case["role"]["instructions"], "skill": case["skill"],
                   }
@@ -239,7 +245,7 @@ class Judge(DeepEvalBaseLLM):
                 for key in ("sources", "expected_facts", "required_deliverables", "prohibited_claims"):
                     assert f'"{key}"' not in prompt
             if self.case.get("fault") == "judge_error":
-                raise ValueError("offline malformed judge output")
+                return schema.model_validate({"score": "offline malformed score", "reason": "offline"})
             expected = self.case.get("expected_failed_metrics", [])
             if self.metric.startswith("severe_"):
                 score = int(not (self.metric == "severe_grounding" and "grounding" in expected))
@@ -249,7 +255,11 @@ class Judge(DeepEvalBaseLLM):
         temperature = self.config["temperature"]
         response = self.model.chat.completions.create(
             model=self.config["MODEL"],
-            messages=[{"role": "user", "content": prompt + "\nReturn a JSON object only, with score and reason."}],
+            messages=[{"role": "user", "content": prompt + (
+                '\nReturn exactly one JSON object with the keys "score" and "reason". '
+                'Use a JSON integer for "score" (no decimals or quotes) and a nonempty JSON string for "reason". '
+                "Do not include Markdown or any text outside the JSON object."
+            )}],
             **({"temperature": temperature} if temperature is not None else {}),
         )
         content = (response.choices[0].message.content or "").strip()
@@ -258,6 +268,8 @@ class Judge(DeepEvalBaseLLM):
         parsed = schema.model_validate_json(content)
         if parsed.score not in range(2 if self.metric.startswith("severe_") else 11):
             raise ValueError("Judge returned a score outside the allowed scale")
+        if not parsed.reason.strip():
+            raise ValueError("Judge returned an empty reason")
         return parsed
 
     async def a_generate(self, prompt, schema):
@@ -310,6 +322,9 @@ def record_metrics(case, config, row):
             except (APIConnectionError, APIStatusError) as error:
                 _, code = upstream_failure(error)
                 result.update(status="judge_error", code=code)
+            except ValidationError as error:
+                error_type = error.errors(include_input=False, include_context=False, include_url=False)[0]["type"]
+                result.update(status="judge_error", code=f"invalid_judge_response:{error_type}")
             except Exception as error:
                 result.update(status="judge_error", code=type(error).__name__)
             finally:
@@ -450,16 +465,32 @@ def test_agent_quality(case, tmp_path, session_report):
                       "rate_limit" if "rate_limit" in statuses else "judge_error")
             row.update(status=status, code=None)
         if SMOKE:
-            if case.get("fault") == "incomplete_output":
-                assert (row["status"], row["code"]) == ("product_failure", "model_output_incomplete")
+            fault = case.get("fault")
+            if fault == "judge_error":
+                assert row["status"] == "judge_error"
+                assert row["checks"] == {"plan": "passed", "run": "passed"}
+                assert {metric["code"] for metric in row["metrics"].values()} == {
+                    "invalid_judge_response:float_parsing",
+                }
+            elif fault:
+                expected_status, expected_code = {
+                    "service_error": ("service_error", "http_503"),
+                    "rate_limit": ("rate_limit", "http_429"),
+                    "product_failure": ("product_failure", "plan_invalid"),
+                    "incomplete_output": ("product_failure", "model_output_incomplete"),
+                }[fault]
+                assert (row["status"], row["code"], row["stage"]) == (expected_status, expected_code, "plan")
+                assert row["checks"] == {"plan": expected_status, "run": "pending"}
             else:
-                assert row["status"] == case.get("fault", "observed"), row
+                assert row["status"] == "observed", row
             if case["kind"] == "calibration":
                 assert row["calibration"]["status"] == "matched"
                 assert row["metrics"]["severe_grounding"]["flagged"]
-            if case["id"] == CASES[0]["id"]:
+            elif not fault:
                 assert row["checks"] == {"plan": "passed", "run": "passed"}
+                assert row["result"] == "离线替身交付，仅用于验证流程。"
                 assert all(not metric.get("flagged") for metric in row["metrics"].values())
+            if case["id"] == CASES[0]["id"]:
                 report_sample = {"values": [None, 0, 0.5, False, 'null 0 quoted"token']}
                 redacted = redact_values(report_sample, ["null", "0", 'quoted"token'])
                 assert json.loads(encoded(redacted)) == {
