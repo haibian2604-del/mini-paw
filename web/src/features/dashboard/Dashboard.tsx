@@ -1,11 +1,14 @@
 import { useRef, useState, useEffect, useMemo, useReducer } from "react";
-import { ArrowRight, ArrowUpRight, FileText, FolderOpen, Plus, Send, Sparkles, Radio, Library, CalendarDays, Upload } from "lucide-react";
+import { ArrowRight, ArrowUpRight, FileText, FolderOpen, NotebookPen, Plus, Send, Sparkles, Radio, Library, CalendarDays, Upload } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { api, useLoad, type Job } from "@/features/careers/api";
+import { NoteEditor, type NoteEditorActions } from "@/features/notes/NoteEditor";
+import * as notesApi from "@/features/notes/api";
+import { createNotesFlow, type NoteDraft, type NotesView } from "@/features/notes/notesFlow";
 import { bringToChat } from "@/features/prompts/api";
 import { classifyReminders, localDate, localDueTime } from "@/features/reminders/time";
 import { exampleDocuments, type Brief } from "@/features/workspace/examples";
@@ -25,6 +28,13 @@ function GithubSummaryCardLive({ preview }: { preview: boolean }) {
   return <GithubSummaryCard view={preview ? githubCardState(exampleSummary) : card!.view()} />;
 }
 
+// 预览下点开的示例编辑器视图：静态空草稿，零请求。
+const exampleNoteView: NotesView = {
+  query: "", items: [], nextOffset: null, loading: false, loadingMore: false,
+  readingBusy: false, dirty: false, saving: false, confirmClose: false, deleting: false,
+  draft: { title: "", body: "" },
+};
+
 export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boolean }) {
   const sources = useLoad<{ items: Source[] }>(preview ? undefined : "/api/sources");
   const settings = useLoad<{ workspace: { source_dir: string } }>(preview ? undefined : "/api/settings");
@@ -40,6 +50,24 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
+  // 快速记录：与随记页共用同一个 notesFlow + NoteEditor（同一个 createNote POST）。
+  const [exampleNoteOpen, setExampleNoteOpen] = useState(false);
+  const [, noteForce] = useReducer((count: number) => count + 1, 0);
+  const notesFlow = useMemo(() => (preview ? undefined : createNotesFlow(notesApi, noteForce)), [preview]);
+  const noteView = notesFlow?.view();
+  const noteEditorView = preview ? (exampleNoteOpen ? exampleNoteView : undefined) : noteView;
+  const noteActions: NoteEditorActions = notesFlow
+    ? {
+        change: (patch: Partial<NoteDraft>) => notesFlow.change(patch),
+        save: () => void notesFlow.save(),
+        requestClose: () => notesFlow.requestClose(),
+        discard: () => notesFlow.discard(),
+        resume: () => notesFlow.resume(),
+      }
+    : {
+        change: () => {}, save: () => {},
+        requestClose: () => setExampleNoteOpen(false), discard: () => setExampleNoteOpen(false), resume: () => {},
+      };
   const docs = preview ? [...exampleDocuments] : sources.data?.items;
   const items: Reminder[] = [
     ...(reminders.data?.items ?? []),
@@ -133,10 +161,14 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
               <Button type="submit" size="sm" disabled={preview || !command.trim()}><Send className="size-4" />开始对话</Button>
             </div>
           </form>
-          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {[{ href: "/documents", text: "从本机资料新建简报", icon: FileText }, { href: "/daily", text: "查看今日 AI 日报", icon: Sparkles }].map(({ href, text, icon: Icon }) => <a key={href} className="dashboard-shortcut" href={`#${href}`}><Icon className="size-5 text-primary" />{text}<ArrowUpRight className="ml-auto size-4" /></a>)}
             <button className="dashboard-shortcut" disabled={preview || busy} onClick={() => fileInput.current?.click()}><Upload className="size-5 text-primary" />导入本机文件<ArrowUpRight className="ml-auto size-4" /></button>
+            <button className="dashboard-shortcut" aria-haspopup="dialog" onClick={() => (preview ? setExampleNoteOpen(true) : notesFlow?.edit())}>
+              <NotebookPen className="size-5 text-primary" />快速记录
+            </button>
           </div>
+          {noteView?.notice && !noteView.draft && <p role="status" className="mt-2 text-sm text-muted-foreground">{noteView.notice}<a className="ml-2 work-link text-xs" href="#/notes">前往随记查看 →</a></p>}
         </section>
         <section className="dashboard-card flex flex-col lg:col-span-4">
           <div className="pane-heading"><h2 className="pane-title">最近资料</h2><a className="work-link text-xs" href="#/documents">查看全部</a></div>
@@ -192,6 +224,7 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
           <a href="#/connections/activity" className="ml-3 text-xs work-link">查看站内提醒 →</a>
         </section>
       </div>
+      {noteEditorView && <NoteEditor view={noteEditorView} actions={noteActions} preview={preview} />}
     </div>
   );
 }

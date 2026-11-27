@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { GithubApiError } from "../github/api";
 import { exampleSummary } from "../github/examples";
+import * as notesApi from "../notes/api";
+import { createNotesFlow } from "../notes/notesFlow";
 import { Dashboard } from "./Dashboard";
 import { createGithubCard, GithubSummaryCard, githubCardState } from "./GithubSummaryCard";
 
@@ -10,8 +12,16 @@ vi.mock("./GithubSummaryCard", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./GithubSummaryCard")>();
   return { ...actual, createGithubCard: vi.fn(actual.createGithubCard) };
 });
+vi.mock("../notes/notesFlow", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../notes/notesFlow")>();
+  return { ...actual, createNotesFlow: vi.fn(actual.createNotesFlow) };
+});
 const createCard = vi.mocked(createGithubCard);
-beforeEach(() => createCard.mockClear());
+const createNotesFlowMock = vi.mocked(createNotesFlow);
+beforeEach(() => {
+  createCard.mockClear();
+  createNotesFlowMock.mockClear();
+});
 
 const html = (element: React.ReactElement) => renderToStaticMarkup(element);
 const hrefs = (markup: string) => [...markup.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
@@ -60,12 +70,23 @@ test("preview: static example card, zero controller construction, zero requests"
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   const markup = html(<Dashboard briefs={[]} preview />);
   expect(createCard).not.toHaveBeenCalled();
+  expect(createNotesFlowMock).not.toHaveBeenCalled();
   expect(fetchSpy).not.toHaveBeenCalled();
   expect(markup).toContain(`${exampleSummary.local_unread_count} 条未读通知`);
+  // 快速记录按钮照常渲染，但弹窗只能用静态示例、零请求（SSR 下不打开）。
+  expect(markup).toContain("快速记录");
   fetchSpy.mockRestore();
 });
 
 test("live: the dashboard builds the summary controller once", () => {
   html(<Dashboard briefs={[]} preview={false} />);
   expect(createCard).toHaveBeenCalledTimes(1);
+});
+
+test("live: quick capture drives the same notes flow the notes page uses", () => {
+  html(<Dashboard briefs={[]} preview={false} />);
+  expect(createNotesFlowMock).toHaveBeenCalledTimes(1);
+  // 同一条创建链路：deps 就是随记页用的 api 模块，保存走同一个 POST。
+  const [deps] = createNotesFlowMock.mock.calls[0]!;
+  expect(deps.createNote).toBe(notesApi.createNote);
 });

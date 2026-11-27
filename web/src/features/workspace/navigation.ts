@@ -1,6 +1,6 @@
 import {
   Activity, Bookmark, BriefcaseBusiness, FileText, Files, GitBranch, LayoutDashboard,
-  ListChecks, MessageSquare, Newspaper, Plug, Settings, Star, SquareTerminal, UserRound, Workflow,
+  ListChecks, MessageSquare, Newspaper, NotebookPen, Plug, Settings, Star, SquareTerminal, UserRound, Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -16,6 +16,7 @@ export const navigation: NavGroup[] = [
     { path: "/briefs", icon: FileText, name: "简报与总结", ready: true },
     { path: "/daily", icon: Newspaper, name: "AI 日报", ready: true, description: "阅读 AIHOT 每日 AI 日报与近期往期。" },
     { path: "/documents", icon: Files, name: "文档资料", ready: true },
+    { path: "/notes", icon: NotebookPen, ready: true, description: "随手记录文字，搜索、阅读与编辑。", name: "随记" },
   ] },
   { name: "资产库", pages: [
     { path: "/assets/prompts", icon: SquareTerminal, description: "保存常用指令，按名称和标签查找并复用。", name: "Prompt 模板", ready: true },
