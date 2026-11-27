@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import uuid
 from contextlib import closing
@@ -121,6 +122,17 @@ def test_pagination_windows_and_next_offset(tmp_path):
         single = client.get(BASE, params={"limit": 1}).json()
         assert len(single["items"]) == 1 and single["next_offset"] == 1
         assert len(client.get(BASE, params={"offset": 34}).json()["items"]) == 1
+        exact = client.get(BASE, params={"limit": 35}).json()  # 恰好等于 limit：无下一页
+        assert len(exact["items"]) == 35 and exact["next_offset"] is None
+
+
+def test_lone_surrogate_in_body_is_422_and_not_stored(tmp_path):
+    settings, db_path = prepare(tmp_path)
+    with client_for(settings) as client:
+        response = client.post(BASE, content=json.dumps({"body": "\ud800"}), headers={"Content-Type": "application/json"})
+        assert response.status_code == 422
+        with closing(connect(db_path)) as db:
+            assert db.execute("SELECT count(*) FROM notes").fetchone()[0] == 0
 
 
 def test_delete_returns_204_then_404(tmp_path):
