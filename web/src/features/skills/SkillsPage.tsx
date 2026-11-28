@@ -25,6 +25,48 @@ export type SkillActions = {
 export function SkillsView({ view, actions, preview }: { view: SkillView; actions?: SkillActions; preview: boolean }) {
   const [pendingDelete, setPendingDelete] = useState<Skill>();
   const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const [packageFiles, setPackageFiles] = useState<string[]>([]);
+  const [packageError, setPackageError] = useState("");
+  const [packageBusy, setPackageBusy] = useState(false);
+  useEffect(() => {
+    if (!detailId || preview) { setPackageFiles([]); return; }
+    setPackageFiles([]);
+    const controller = new AbortController();
+    fetch(`/api/skills/${encodeURIComponent(detailId)}/files`, { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then((data) => setPackageFiles(data.files))
+      .catch(() => { if (!controller.signal.aborted) setPackageFiles([]); });
+    return () => controller.abort();
+  }, [view.detail?.id, preview]);
+  async function importFolder(files: FileList | null) {
+    if (!files?.length || packageBusy) return;
+    setPackageBusy(true);
+    setPackageError("");
+    try {
+      const list = Array.from(files);
+      if (list.length > 500 || list.reduce((sum, file) => sum + file.size, 0) > 10 * 1024 * 1024)
+        throw new Error("Skill 最多包含 500 个文件，总大小不超过 10 MiB。");
+      const entries = await Promise.all(list.map(async (file) => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 8192)
+          binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+        return { path: file.webkitRelativePath.split("/").slice(1).join("/"), content: btoa(binary) };
+      }));
+      const response = await fetch("/api/skills/import/package", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ files: entries }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error?.message ?? result.detail ?? "导入失败。");
+      actions?.retry();
+    } catch (error) {
+      setPackageError(error instanceof Error ? error.message : "导入失败。");
+    } finally {
+      setPackageBusy(false);
+    }
+  }
+  const detailId = view.detail?.id;
   const disabled = !actions || Boolean(view.pending);
   const detail = view.detail;
   return (
@@ -42,6 +84,13 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
               event.target.value = "";
               if (file) actions?.import(file);
             }} />
+          <input ref={folderInput} type="file" aria-label="选择 Skill 文件夹"
+            className="sr-only" disabled={disabled || packageBusy}
+            {...{ webkitdirectory: "" }}
+            onChange={(event) => { void importFolder(event.target.files); event.target.value = ""; }} />
+          <Button variant="outline" disabled={disabled || packageBusy} onClick={() => folderInput.current?.click()}>
+            <Upload aria-hidden="true" />{packageBusy ? "导入中…" : "导入 Skill 文件夹"}
+          </Button>
           <Button variant="outline" disabled={disabled} onClick={() => fileInput.current?.click()}>
             <Upload aria-hidden="true" />导入 SKILL.md
           </Button>
@@ -49,6 +98,7 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
         </div>
       </header>
       {view.pending === "validating" && <p role="status" className="text-sm text-muted-foreground">正在校验文件…</p>}
+      {packageError && <p role="alert" className="text-sm text-destructive">{packageError}</p>}
       {view.error && <p role="alert" className="text-sm text-destructive">{view.error}</p>}
       {view.notice && <p role="status" className="text-sm text-muted-foreground">{view.notice}</p>}
       {view.listError && (
@@ -94,6 +144,10 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
                       <Send aria-hidden="true" />在 Agent 中使用
                     </Button>
                     {/* 预览模式零请求：示例 Skill 不会真的去下载。 */}
+                    {!preview && <a className={buttonVariants({ variant: "outline", size: "sm" })}
+                      href={`/api/skills/${encodeURIComponent(detail.id)}/package`} download="skill.zip">
+                      <Download aria-hidden="true" />导出完整 Skill
+                    </a>}
                     {preview
                       ? <Button size="sm" variant="outline" disabled><Download aria-hidden="true" />导出 SKILL.md</Button>
                       : <a className={buttonVariants({ variant: "outline", size: "sm" })} href={api.exportUrl(detail.id)} download="SKILL.md">
@@ -111,7 +165,11 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
                   </time>
                 </div>
                 <SafeMarkdown text={detail.body} />
-                <p className="text-xs text-muted-foreground">正文中的链接和路径按原文呈现；需要的脚本或附件请作为任务资料补充。</p>
+                {packageFiles.length > 0 && <div className="space-y-1">
+                  <h3 className="text-sm font-medium">附带文件</h3>
+                  <ul className="text-xs text-muted-foreground">{packageFiles.map((path) => <li key={path} className="break-all">{path}</li>)}</ul>
+                </div>}
+                <p className="text-xs text-muted-foreground">脚本及附件保存在本机。Agent 请求使用 Skill 正文。</p>
               </>
             ) : <p className="py-8 text-center text-sm text-muted-foreground">选择一个 Skill 查看正文。</p>}
           </section>

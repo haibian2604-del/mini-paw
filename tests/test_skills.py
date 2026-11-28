@@ -248,7 +248,7 @@ def test_upgrade_from_v15_keeps_task_and_seeds_skills_once(tmp_path):
     migrate(db)
     migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(connect(db)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 23
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 24
         assert {"skill_name", "skill_description", "skill_body"} <= {row[1] for row in connection.execute("PRAGMA table_info(tasks)")}
         assert tuple(connection.execute("SELECT * FROM tasks").fetchone()) == before + (None, None, None, "default")  # 旧任务沿用模型默认思考
         assert {row[0]: row[1] for row in connection.execute("SELECT id,name FROM skills")} == SEEDS
@@ -259,3 +259,32 @@ def test_upgrade_from_v15_keeps_task_and_seeds_skills_once(tmp_path):
     with closing(connect(db)) as connection:
         assert connection.execute("SELECT COUNT(*) FROM skills").fetchone()[0] == 2  # 用户删除后不再恢复
     assert len(list((tmp_path / "data" / "backups").iterdir())) == 1
+
+
+def test_skill_package_preserves_files_and_rejects_unsafe_paths(tmp_path):
+    import base64
+    import io
+    import zipfile
+
+    settings, db = prepare(tmp_path)
+    with TestClient(create_app(settings), base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
+        encode = lambda value: base64.b64encode(value).decode()
+        files = [
+            {"path": "SKILL.md", "content": encode(b"---\nname: Package example\ndescription: Example\n---\n\nInstructions")},
+            {"path": "scripts/run.py", "content": encode(b"print('hello')\n")},
+            {"path": "assets/image.bin", "content": encode(b"\x00\xff")},
+        ]
+        response = client.post("/api/skills/import/package", json={"files": files})
+        assert response.status_code == 201
+        skill_id = response.json()["skill"]["id"]
+        assert client.get(f"/api/skills/{skill_id}/files").json()["files"] == ["assets/image.bin", "scripts/run.py"]
+        with zipfile.ZipFile(io.BytesIO(client.get(f"/api/skills/{skill_id}/package").content)) as archive:
+            assert archive.read("scripts/run.py") == b"print('hello')\n"
+            assert archive.read("assets/image.bin") == b"\x00\xff"
+            assert b"Instructions" in archive.read("SKILL.md")
+        assert client.post("/api/skills/import/package", json={"files": files}).status_code == 409
+        files[1]["path"] = "../run.py"
+        assert client.post("/api/skills/import/package", json={"files": files}).status_code == 422
+        assert client.delete(f"/api/skills/{skill_id}").status_code == 204
+        with closing(connect(db)) as connection:
+            assert connection.execute("SELECT count(*) FROM skill_files").fetchone()[0] == 0

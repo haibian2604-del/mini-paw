@@ -1,4 +1,10 @@
 from uuid import UUID
+import base64
+import binascii
+import io
+import zipfile
+import yaml
+from pathlib import PurePosixPath
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -131,6 +137,85 @@ def preview_import(payload: ImportInput, request: Request):
     conflict = next(({"id": item["id"], "name": item["name"]} for item in repo.list_skills(request.app.state.db_path)
                      if item["name"] == skill.name), None)
     return JSONResponse({"skill": skill.model_dump(), "warnings": warnings, "conflict": conflict})
+
+
+
+class PackageFile(BaseModel):
+    path: str
+    content: str
+
+
+class PackageInput(BaseModel):
+    files: list[PackageFile]
+
+
+@router.post("/import/package")
+def import_package(payload: PackageInput, request: Request):
+    if not 1 <= len(payload.files) <= 500:
+        raise HTTPException(422, "Skill 文件数量须在 1 到 500 之间。")
+    files = []
+    seen = set()
+    total = 0
+    for item in payload.files:
+        path = PurePosixPath(item.path)
+        if (not item.path or item.path.startswith("/") or "\\" in item.path
+                or any(part in ("", ".", "..") for part in item.path.split("/"))
+                or path.as_posix() in seen):
+            raise HTTPException(422, "文件路径不合法或重复。")
+        seen.add(path.as_posix())
+        try:
+            content = base64.b64decode(item.content, validate=True)
+        except (ValueError, binascii.Error):
+            raise HTTPException(422, "文件内容无法读取。") from None
+        total += len(content)
+        if total > 10 * 1024 * 1024:
+            raise HTTPException(413, "Skill 文件总大小不能超过 10 MiB。")
+        files.append((path.as_posix(), content))
+    roots = [content for path, content in files if path == "SKILL.md"]
+    if len(roots) != 1 or len(roots[0]) > MAX_FILE_BYTES:
+        raise HTTPException(422, "文件夹根目录需要一个不超过 64 KiB 的 SKILL.md。")
+    try:
+        name, description, body, warnings = parse_skill_markdown(roots[0].decode("utf-8"))
+        skill = SkillInput(name=name, description=description, body=body)
+    except (UnicodeDecodeError, SkillMarkdownError, ValidationError):
+        raise HTTPException(422, "SKILL.md 内容不符合要求。") from None
+    try:
+        created = repo.create_skill_package(request.app.state.db_path, skill.name, skill.description, skill.body,
+                                            files)
+    except SkillExists:
+        return _conflict()
+    return JSONResponse({"skill": created, "warnings": warnings}, status_code=201)
+
+
+@router.get("/{id}/files")
+def list_skill_files(id: str, request: Request):
+    _load_skill(request, id)
+    return JSONResponse({"files": [path for path, _ in repo.skill_files(request.app.state.db_path, id) if path != "SKILL.md"]})
+
+
+@router.get("/{id}/package")
+def export_package(id: str, request: Request):
+    skill = _load_skill(request, id)
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        files = repo.skill_files(request.app.state.db_path, id)
+        original = next((content for path, content in files if path == "SKILL.md"), None)
+        if original:
+            name, description, body, _ = parse_skill_markdown(original.decode("utf-8"))
+            if (name, description, body) != (skill["name"], skill["description"], skill["body"]):
+                text = original.decode("utf-8").removeprefix("\ufeff").replace("\r\n", "\n")
+                lines = text.split("\n")
+                end = next(index for index, line in enumerate(lines[1:], 1) if line in ("---", "..."))
+                header = yaml.safe_load("\n".join(lines[1:end]))
+                header.update(name=skill["name"], description=skill["description"])
+                original = ("---\n" + yaml.safe_dump(header, allow_unicode=True, sort_keys=False)
+                            + "---\n\n" + skill["body"]).encode("utf-8")
+        archive.writestr("SKILL.md", original if original else render_skill_markdown(skill))
+        for path, content in files:
+            if path != "SKILL.md":
+                archive.writestr(path, content)
+    return Response(output.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="skill.zip"'})
 
 
 @router.get("/{id}/export")

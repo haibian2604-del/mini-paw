@@ -103,3 +103,7 @@ pnpm --dir web build
 - [系统架构与 API](docs/architecture/mini-paw-system-architecture.md) · [v0.1 详细设计](docs/superpowers/specs/2026-11-22-mini-paw-design.md)
 - [v0.1 开发计划](docs/superpowers/plans/2026-11-22-mini-paw-v01.md) · [v0.2 开发计划](docs/superpowers/plans/2026-11-22-mini-paw-v02.md)
 - [协作指南](AGENT.md)
+
+### Skill 文件夹
+
+在 Skills / 工作流页面选择“导入 Skill 文件夹”，文件夹根目录需包含带名称和用途说明的 SKILL.md。脚本和资源按相对路径保存在本机，最多 500 个文件、总计 10 MiB。详情页可以查看附带文件列表，通过“导出完整 Skill”下载 ZIP。Agent 目前使用 SKILL.md 正文，附带文件不会自动发送或执行。

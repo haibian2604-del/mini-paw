@@ -58,3 +58,28 @@ def delete_skill(db_path: Path, id: str) -> bool:
     with closing(connect(db_path)) as connection, connection:
         cursor = connection.execute("DELETE FROM skills WHERE id=?", (id,))
     return cursor.rowcount > 0
+
+
+def create_skill_package(db_path: Path, name: str, description: str, body: str, files: list[tuple[str, bytes]]) -> dict:
+    id = str(uuid4())
+    timestamp = now()
+    with closing(connect(db_path)) as connection, connection:
+        try:
+            connection.execute(
+                "INSERT INTO skills (id,name,description,body,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+                (id, name, description, body, timestamp, timestamp),
+            )
+            connection.executemany(
+                "INSERT INTO skill_files (skill_id,path,content) VALUES (?,?,?)",
+                [(id, path, content) for path, content in files],
+            )
+        except sqlite3.IntegrityError as exc:
+            raise SkillExists from exc
+    return get_skill(db_path, id)
+
+
+def skill_files(db_path: Path, id: str) -> list[tuple[str, bytes]]:
+    with closing(connect(db_path)) as connection:
+        return [(row["path"], row["content"]) for row in connection.execute(
+            "SELECT path,content FROM skill_files WHERE skill_id=? ORDER BY path", (id,)
+        )]
