@@ -76,6 +76,7 @@ class ModelEndpoint(BaseModel):
 
 class ModelInput(ModelEndpoint):
     model_id: str = Field(min_length=1, max_length=200)
+    supports_reasoning: bool = False
 
     @field_validator("model_id")
     @classmethod
@@ -85,7 +86,9 @@ class ModelInput(ModelEndpoint):
     def resolve(self, current: Settings) -> Settings:
         if not self.model_id:
             raise HTTPException(422, "请填写模型名称。")
-        return self.resolve_endpoint(current).model_copy(update={"model_id": self.model_id})
+        return self.resolve_endpoint(current).model_copy(update={
+            "model_id": self.model_id, "model_supports_reasoning": self.supports_reasoning,
+        })
 
 
 def settings_path(settings: Settings) -> Path:
@@ -108,7 +111,8 @@ def load_settings(settings: Settings) -> Settings:
 
 
 def save_settings(settings: Settings):
-    payload = {"base_url": settings.model_base_url, "model_id": settings.model_id, "api_key": settings.model_api_key}
+    payload = {"base_url": settings.model_base_url, "model_id": settings.model_id, "api_key": settings.model_api_key,
+               "supports_reasoning": settings.model_supports_reasoning}
     write_settings(settings_path(settings), payload, CONFIG_LIMIT)
 
 
@@ -224,7 +228,7 @@ async def delete_model(profile_id: str, request: Request):
 
 def public_model(model: ModelInput, profile_id: str) -> dict:
     return {"id": profile_id, "base_url": model.base_url, "model_id": model.model_id,
-            "key_configured": bool(model.api_key)}
+            "key_configured": bool(model.api_key), "supports_reasoning": model.supports_reasoning}
 
 
 def save_chat_model(data: ModelInput, request: Request, profile_id: str | None):
@@ -264,7 +268,8 @@ async def edit_chat_model(profile_id: str, data: ModelInput, request: Request):
 def public_settings(settings: Settings):
     return {
         "model": {"base_url": settings.model_base_url or "", "model_id": settings.model_id or "",
-                  "key_configured": bool(settings.model_api_key)},
+                  "key_configured": bool(settings.model_api_key),
+                  "supports_reasoning": settings.model_supports_reasoning},
         "workspace": {"source_dir": str(settings.source_dir), "data_dir": str(settings.data_dir)},
     }
 

@@ -34,7 +34,8 @@ def test_settings_read_redacts_key(config):
         response = client.get("/api/settings")
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
-        assert response.json()["model"] == {"base_url": BASE, "model_id": "original", "key_configured": True}
+        assert response.json()["model"] == {"base_url": BASE, "model_id": "original", "key_configured": True,
+                                             "supports_reasoning": False}
         assert KEY not in response.text
         assert response.json()["workspace"]["source_dir"] == str(config.source_dir)
 
@@ -57,6 +58,37 @@ def test_settings_save_preserve_replace_and_restart(config):
     with client_for(config) as client:
         assert client.app.state.settings.model_api_key == "replacement"
         assert client.get("/api/settings").json()["model"]["model_id"] == "updated"
+
+
+def test_reasoning_support_flag_persists_and_round_trips(config):
+    with client_for(config) as client:
+        response = client.put("/api/settings/model", headers=ORIGIN, json=fields(supports_reasoning=True))
+        assert response.status_code == 200
+        assert response.json()["model"]["supports_reasoning"] is True
+        payload = json.loads((config.data_dir / "model-settings.json").read_text())
+        assert payload["supports_reasoning"] is True
+    with client_for(config) as client:
+        assert client.get("/api/settings").json()["model"]["supports_reasoning"] is True
+
+
+def test_reasoning_support_defaults_false_for_legacy_files(config):
+    config.data_dir.mkdir()
+    (config.data_dir / "model-settings.json").write_text(json.dumps(
+        {"base_url": BASE, "model_id": "legacy", "api_key": KEY}))
+    (config.data_dir / "chat-models.json").write_text(json.dumps(
+        {"p1": {"base_url": BASE, "model_id": "chat", "api_key": KEY}}))
+    with client_for(config) as client:
+        data = client.get("/api/settings").json()
+        assert data["model"]["supports_reasoning"] is False
+        assert data["models"][0]["supports_reasoning"] is False
+
+
+def test_imported_models_default_reasoning_false(config):
+    with client_for(config) as client:
+        response = client.post("/api/settings/model/import", headers=ORIGIN,
+                               json={"base_url": BASE, "api_key": KEY, "model_ids": ["imported"]})
+        assert response.status_code == 200
+        assert response.json()["items"][0]["supports_reasoning"] is False
 
 
 def test_settings_failed_write_keeps_disk_and_memory(config, monkeypatch):
