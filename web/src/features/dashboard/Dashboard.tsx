@@ -11,6 +11,7 @@ import * as notesApi from "@/features/notes/api";
 import { createNotesFlow, type NoteDraft, type NotesView } from "@/features/notes/notesFlow";
 import { bringToChat } from "@/features/prompts/api";
 import { classifyReminders, localDate, localDueTime } from "@/features/reminders/time";
+import { workspaceHealthState, type WorkspaceHealth } from "@/features/workspace/health";
 import { exampleDocuments, type Brief } from "@/features/workspace/examples";
 import { githubApi } from "@/features/github/api";
 import { exampleSummary } from "@/features/github/examples";
@@ -38,7 +39,7 @@ const exampleNoteView: NotesView = {
 export function Dashboard({ briefs, preview, health: sharedHealth }: {
   briefs: Brief[];
   preview: boolean;
-  health?: ReturnType<typeof useLoad<{ status: string }>>;
+  health?: WorkspaceHealth;
 }) {
   const sources = useLoad<{ items: Source[] }>(preview ? undefined : "/api/sources");
   const settings = useLoad<{ workspace: { source_dir: string } }>(preview ? undefined : "/api/settings");
@@ -83,7 +84,7 @@ export function Dashboard({ briefs, preview, health: sharedHealth }: {
   ];
   const groups = classifyReminders(items);
   const recent = [...(docs ?? [])].sort((a: Source, b: Source) => (b.updated_at ?? 0) - (a.updated_at ?? 0)).slice(0, 4);
-  const ready = health.data?.status === "ok";
+  const healthState = workspaceHealthState(health);
 
   async function upload(files: FileList | null) {
     if (!files?.length || preview || busy) return;
@@ -139,8 +140,8 @@ export function Dashboard({ briefs, preview, health: sharedHealth }: {
       <div className="dashboard-heading">
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1"><h1>工作台</h1></div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <button className={`dashboard-status ${ready ? "is-ready" : ""}`} onClick={health.refresh} disabled={preview}>
-            <span aria-hidden="true" />{preview ? "示例数据预览" : ready ? "本机服务已就绪" : health.error ? "服务连接失败 · 重试" : "正在连接服务"}
+          <button className={`dashboard-status ${healthState === "ready" ? "is-ready" : ""}`} onClick={health.refresh} disabled={preview}>
+            <span aria-hidden="true" />{preview ? "示例数据预览" : healthState === "ready" ? "本机服务已就绪" : healthState === "failed" ? "服务连接失败 · 重试" : "正在连接服务"}
           </button>
           <time>{new Date().toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" })}</time>
         </div>

@@ -90,3 +90,12 @@ test("live: quick capture drives the same notes flow the notes page uses", () =>
   const [deps] = createNotesFlowMock.mock.calls[0]!;
   expect(deps.createNote).toBe(notesApi.createNote);
 });
+
+test.each([
+  { data: { status: "ok" }, error: "offline" },
+  { data: { status: "degraded" } },
+])("offers a retry for a failed or unhealthy check (%j)", (response) => {
+  const markup = html(<Dashboard briefs={[]} preview={false} health={{ ...response, refresh() {} }} />);
+  expect(markup).toContain("服务连接失败 · 重试");
+  expect(markup).not.toContain("本机服务已就绪");
+});

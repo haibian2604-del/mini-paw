@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Bell, Search } from "lucide-react";
-import type { useLoad } from "@/features/careers/api";
+import { workspaceHealthState, type WorkspaceHealth } from "./health";
 import { getPage, navigation } from "./navigation";
 
 type Props = {
   path: string;
   preview: boolean;
-  health: ReturnType<typeof useLoad<{ status: string }>>;
+  health: WorkspaceHealth;
   showCareer: boolean;
   showActivity: boolean;
   collectionCount: number;
@@ -72,8 +72,7 @@ export function WorkspaceNavigation({ path, preview, health, showCareer, showAct
       (showCareer || !page.path.startsWith("/jobs")) && (showActivity || page.path !== "/connections/activity")),
   })).filter(({ pages }) => pages.length);
   const currentGroup = groups.find(({ name }) => name === current?.group);
-  const ready = !health.error && health.data?.status === "ok";
-  const failed = !!health.error || (!!health.data && !ready);
+  const healthState = workspaceHealthState(health);
 
   return (
     <>
@@ -103,11 +102,12 @@ export function WorkspaceNavigation({ path, preview, health, showCareer, showAct
         </nav>}
         <div className="workspace-tools">
           <PageSearch key={path} groups={groups} />
-          <a className="workspace-notifications" href="#/connections/activity" aria-label="通知" title="通知">
+          <a className="workspace-notifications" href="#/connections/activity" aria-label="通知" title="通知"
+            aria-current={!showActivity && current?.path === "/connections/activity" ? "page" : undefined}>
             <Bell size={17} aria-hidden="true" />
           </a>
-          <span className="workspace-health" role="status" data-state={ready ? "ready" : failed ? "failed" : undefined}>
-            {preview ? "示例数据预览" : ready ? "本地工作区" : failed ? "本地服务连接失败" : "正在连接本地服务"}
+          <span className="workspace-health" role="status" data-state={preview ? undefined : healthState}>
+            {preview ? "示例数据预览" : healthState === "ready" ? "本地工作区" : healthState === "failed" ? "本地服务连接失败" : "正在连接本地服务"}
           </span>
         </div>
       </header>

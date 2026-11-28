@@ -41,3 +41,20 @@ test("hides optional links while keeping explicit notifications and bookmark cou
   expect(markup).toContain('href="#/connections/activity" aria-label="通知"');
   expect(renderNavigation("/assets/collections")).toContain('aria-label="已收藏 4 条"');
 });
+
+test.each([
+  { data: { status: "ok" }, error: "offline" },
+  { data: { status: "degraded" } },
+])("shows failure for a failed or unhealthy check (%j)", (response) => {
+  const markup = renderToStaticMarkup(<WorkspaceNavigation path="/" preview={false}
+    health={{ ...response, refresh() {} }} showCareer showActivity collectionCount={0} />);
+  expect(markup).toContain('data-state="failed">本地服务连接失败');
+});
+
+
+test("marks the bell as current when the activity tab is hidden", () => {
+  const markup = renderNavigation("/connections/activity", true, false);
+  expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
+  expect(markup).toContain('href="#/connections/activity" aria-label="通知" title="通知" aria-current="page"');
+  expect(renderNavigation("/connections/activity")).toContain('href="#/connections/activity" aria-current="page"');
+});

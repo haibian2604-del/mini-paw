@@ -47,6 +47,7 @@ export default function App() {
   const briefWorkspace = route === "/briefs" || route.startsWith("/briefs/");
   const current = getPage(path);
   const health = useLoad<{ status: string }>(preview ? undefined : "/api/health");
+  const refreshHealth = health.refresh;
   const collections = useLoad<{ items: BookmarkRecord[] }>(preview ? undefined : "/api/collections");
   useEffect(() => {
     const refresh = () => collections.refresh();
@@ -88,12 +89,13 @@ export default function App() {
 
   useEffect(() => {
     if (previousPath.current !== path) {
+      if (path === "/" && !preview) refreshHealth();
       if (previousPath.current === "/chat") setChatSources(undefined);
       if (previousPath.current === "/briefs/new") setConfirmed([]);
       heading.current?.focus();
       previousPath.current = path;
     }
-  }, [path]);
+  }, [path, preview, refreshHealth]);
 
   // /chat 与 /task 共用「AI 助手」标题（取 /chat 条目的名称）
   const title = (assistant ? getPage("/chat")?.name : current?.name) ?? "找不到页面";
