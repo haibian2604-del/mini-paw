@@ -183,7 +183,7 @@ def test_upgrade_from_v12_keeps_tasks_and_leaves_role_snapshot_empty(tmp_path):
     migrate(db)
     migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(connect(db)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 22
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 23
         assert tuple(connection.execute("SELECT * FROM tasks").fetchone()) == before + (None, None, None, None, None, "default")  # 旧任务沿用模型默认思考
         assert connection.execute("SELECT COUNT(*) FROM task_role_presets").fetchone()[0] == 3
     task = repo.get_task(db, "old")
