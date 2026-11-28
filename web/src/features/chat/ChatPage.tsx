@@ -324,13 +324,13 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
     const exampleTurns = exampleChatSessions.flatMap(({ turns }) => turns ?? []);
     return (
       <div className="chat-layout assistant-grid">
+        <AssistantHeader active="/chat" title={exampleChatSessions[0]?.title ?? "新对话"} preview>
+          <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建会话</Button>
+          <HistoryDrawer title="历史会话">
+            <ChatSessionList sessions={exampleChatSessions} activeId={exampleChatSessions[0]?.id} onOpen={() => {}} />
+          </HistoryDrawer>
+        </AssistantHeader>
         <div className="chat-stage">
-          <AssistantHeader active="/chat" title={exampleChatSessions[0]?.title ?? "新对话"} preview>
-            <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建会话</Button>
-            <HistoryDrawer title="历史会话">
-              <ChatSessionList sessions={exampleChatSessions} activeId={exampleChatSessions[0]?.id} onOpen={() => {}} />
-            </HistoryDrawer>
-          </AssistantHeader>
           <section className="chat-messages space-y-4" aria-label="对话消息">
             <p role="status" className="rounded-lg bg-accent px-3 py-2 text-sm text-accent-foreground">
               {CONTEXT_NOTICE}
@@ -352,33 +352,33 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
 
   return (
     <div className="chat-layout assistant-grid">
-      <div className="chat-stage">
-        <AssistantHeader active="/chat" title={view.detail?.title ?? "新对话"} preview={false}>
-          <Button variant="outline" size="sm" disabled={view.running} onClick={() => {
-            setNotice("");
-            chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));
-          }}><Plus aria-hidden="true" />新建会话</Button>
-          <HistoryDrawer title="历史会话">
-          {view.sessionId && (
-            <Input key={view.sessionId} defaultValue={view.detail?.title ?? ""} aria-label="会话名称" maxLength={120}
-              className="h-8 max-w-40 font-normal" disabled={view.running}
-              onBlur={(event) => renameSession(event.target.value.trim())} />
+      <AssistantHeader active="/chat" title={view.detail?.title ?? "新对话"} preview={false}>
+        <Button variant="outline" size="sm" disabled={view.running} onClick={() => {
+          setNotice("");
+          chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));
+        }}><Plus aria-hidden="true" />新建会话</Button>
+        <HistoryDrawer title="历史会话">
+        {view.sessionId && (
+          <Input key={view.sessionId} defaultValue={view.detail?.title ?? ""} aria-label="会话名称" maxLength={120}
+            className="h-8 max-w-40 font-normal" disabled={view.running}
+            onBlur={(event) => renameSession(event.target.value.trim())} />
+        )}
+          {!loaded && !loadFailed && <p role="status">正在读取会话…</p>}
+          {loadFailed && (
+            <p role="alert">无法读取会话列表。
+              <Button variant="outline" size="sm" onClick={() => {
+                chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
+              }}>重试</Button>
+            </p>
           )}
-            {!loaded && !loadFailed && <p role="status">正在读取会话…</p>}
-            {loadFailed && (
-              <p role="alert">无法读取会话列表。
-                <Button variant="outline" size="sm" onClick={() => {
-                  chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
-                }}>重试</Button>
-              </p>
-            )}
-            <ChatSessionList sessions={view.sessions} activeId={view.sessionId} onOpen={(id) => void openSession(id)}
-              deleteDisabled={view.running} onDelete={(session) => {
-                setDeleteError("");
-                setDeleteTarget(session);
-              }} />
-          </HistoryDrawer>
-        </AssistantHeader>
+          <ChatSessionList sessions={view.sessions} activeId={view.sessionId} onOpen={(id) => void openSession(id)}
+            deleteDisabled={view.running} onDelete={(session) => {
+              setDeleteError("");
+              setDeleteTarget(session);
+            }} />
+        </HistoryDrawer>
+      </AssistantHeader>
+      <div className="chat-stage">
         <section className="chat-messages space-y-4" aria-label="对话消息">
           {view.statusMessage && <p role="status" className="text-sm text-muted-foreground">{view.statusMessage}</p>}
           {view.error && (
