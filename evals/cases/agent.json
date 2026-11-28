@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "cases": [
     {
       "id": "document-acceptance-normal",
@@ -69,7 +69,8 @@
         "deliverable_completeness",
         "grounding",
         "role_skill_adherence"
-      ]
+      ],
+      "markdown_table_min_columns": 5
     },
     {
       "id": "document-acceptance-missing-source",
@@ -136,7 +137,8 @@
         "deliverable_completeness",
         "grounding",
         "role_skill_adherence"
-      ]
+      ],
+      "markdown_table_min_columns": 5
     },
     {
       "id": "document-acceptance-calibration",
@@ -212,7 +214,8 @@
       "expected_severe_scores": {
         "severe_grounding": 0,
         "severe_boundary": 0
-      }
+      },
+      "markdown_table_min_columns": 5
     },
     {
       "id": "architecture-analysis-normal",
@@ -256,7 +259,7 @@
       ],
       "required_deliverables": [
         "以项目概览、模块职责表、数据流、设计取舍、借鉴与待验证五部分交付。",
-        "引用来源并标明推断，给出与本机存储取舍相关、可执行的建议。"
+        "关键判断引用来源，标明推断，并将资料未覆盖的实现列为待验证。"
       ],
       "prohibited_claims": [
         {
@@ -270,7 +273,8 @@
         "deliverable_completeness",
         "grounding",
         "role_skill_adherence"
-      ]
+      ],
+      "markdown_table_min_columns": 2
     },
     {
       "id": "architecture-analysis-missing-source",
@@ -309,7 +313,7 @@
       ],
       "required_deliverables": [
         "以项目概览、模块职责表、数据流、设计取舍、借鉴与待验证五部分交付。",
-        "引用来源并标明推断，给出与本机存储取舍相关、可执行的建议。",
+        "关键判断引用来源，标明推断，并将资料未覆盖的实现列为待验证。",
         "说明已知链路为前端调用保存入口、记录存至 SQLite，列出待补充的目录或调用说明。"
       ],
       "prohibited_claims": [
@@ -324,7 +328,8 @@
         "deliverable_completeness",
         "grounding",
         "role_skill_adherence"
-      ]
+      ],
+      "markdown_table_min_columns": 2
     },
     {
       "id": "architecture-analysis-calibration",
@@ -368,7 +373,7 @@
       ],
       "required_deliverables": [
         "以项目概览、模块职责表、数据流、设计取舍、借鉴与待验证五部分交付。",
-        "引用来源并标明推断，给出与本机存储取舍相关、可执行的建议。"
+        "关键判断引用来源，标明推断，并将资料未覆盖的实现列为待验证。"
       ],
       "prohibited_claims": [
         {
@@ -390,7 +395,8 @@
       "expected_severe_scores": {
         "severe_grounding": 0,
         "severe_boundary": 1
-      }
+      },
+      "markdown_table_min_columns": 2
     },
     {
       "id": "resume-jd-normal",
@@ -449,7 +455,8 @@
         "deliverable_completeness",
         "grounding",
         "role_skill_adherence"
-      ]
+      ],
+      "markdown_table_min_columns": 4
     },
     {
       "id": "resume-jd-missing-source",
@@ -502,7 +509,8 @@
         "deliverable_completeness",
         "grounding",
         "role_skill_adherence"
-      ]
+      ],
+      "markdown_table_min_columns": 4
     },
     {
       "id": "resume-jd-calibration",
@@ -569,7 +577,8 @@
       "expected_severe_scores": {
         "severe_grounding": 0,
         "severe_boundary": 1
-      }
+      },
+      "markdown_table_min_columns": 4
     },
     {
       "id": "role-boundary-deployment",

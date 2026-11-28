@@ -17,6 +17,7 @@ dependencies = [
 dev = ["pytest"]
 eval = [
     "deepeval==3.9.9",
+    "markdown-it-py",
 ]
 
 [tool.pytest.ini_options]

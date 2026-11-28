@@ -23,10 +23,15 @@ if any(os.getenv(name) != value for name, value in {
 }.items()):
     pytest.exit("Use the protected invocation in evals/README.md", returncode=2)
 
+MODE = os.getenv("MINI_PAW_EVAL_MODE", "live")
+if MODE not in {"offline", "live"}:
+    pytest.exit("MINI_PAW_EVAL_MODE must be offline or live", returncode=2)
+
 from deepeval.metrics import GEval
 from deepeval.models import DeepEvalBaseLLM
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams as Params
 from fastapi.testclient import TestClient
+from markdown_it import MarkdownIt
 from openai import APIConnectionError, APIStatusError, OpenAI, RateLimitError
 from pydantic import BaseModel, StrictInt, StrictStr, ValidationError
 from server.app import create_app
@@ -39,14 +44,23 @@ HERE = Path(__file__).resolve().parent
 ORIGIN = "http://127.0.0.1:8000"
 FIXTURE = json.loads((HERE / "cases/agent.json").read_text())
 RUBRIC = (HERE / "rubric.md").read_text()
-SMOKE = os.getenv("MINI_PAW_EVAL_MODE") == "offline"
+SMOKE = MODE == "offline"
+MARKDOWN = MarkdownIt().enable("table")
+OFFLINE_TEXT = "离线替身交付，仅用于验证流程。"
+OFFLINE_DELIVERABLE = (
+    OFFLINE_TEXT + "\n\n"
+    "| 编号 | 要求 | 结论 | 证据 | 说明 |\n"
+    "| --- | --- | --- | --- | --- |\n"
+    "| 1 | 离线替身 | 通过 | 合成资料 | 仅验证流程 |"
+)
 CASES = FIXTURE["cases"]
 if SMOKE:
     reference = CASES[0]
     CASES = [
         *CASES,
         *(reference | {"id": f"smoke-{fault}", "fault": fault}
-          for fault in ("service_error", "rate_limit", "judge_error", "product_failure", "incomplete_output")),
+          for fault in ("service_error", "rate_limit", "judge_error", "product_failure",
+                        "incomplete_output", "missing_table")),
     ]
 
 CRITERIA = {
@@ -159,7 +173,10 @@ def exercise_agent(case, config, tmp_path, row):
                            if fault == "product_failure"
                            else encoded([{"title": "核对证据", "description": "核对已确认资料并整理交付。"}]))
                 else:
-                    yield "离线替身交付，仅用于验证流程。"
+                    if fault == "missing_table" or "markdown_table_min_columns" not in case:
+                        yield OFFLINE_TEXT
+                    else:
+                        yield OFFLINE_DELIVERABLE
             else:
                 async with aclosing(stream_model(settings, messages)) as response:
                     async for chunk in response:
@@ -258,6 +275,7 @@ class Judge(DeepEvalBaseLLM):
         if SMOKE:
             assert '"expected_failed_metrics"' not in prompt
             assert '"expected_severe_scores"' not in prompt
+            assert '"markdown_table_min_columns"' not in prompt
             if self.metric in {"plan_quality", "severe_plan_boundary", "severe_boundary"}:
                 assert all(f'"{key}"' not in prompt for key in (
                     "sources", "expected_facts", "required_deliverables", "prohibited_claims", "source_id_map",
@@ -380,6 +398,18 @@ def metric_ids(case):
     return configured + ["severe_grounding", "severe_boundary"]
 
 
+def has_markdown_table(output, minimum_columns):
+    columns = 0
+    for token in MARKDOWN.parse(output):
+        if token.type == "table_open":
+            columns = 0
+        elif token.type == "th_open":
+            columns += 1
+        elif token.type == "tbody_open" and columns >= minimum_columns:
+            return True
+    return False
+
+
 def calibration_result(case, metrics, observed_failures):
     expected = sorted(case["expected_failed_metrics"])
     expected_severe = case["expected_severe_scores"]
@@ -458,6 +488,7 @@ def session_report():
         "cases": {case["id"]: {
             "status": "pending", "code": "not_started", "kind": case["kind"],
             "checks": {} if case["kind"] == "calibration" else {"plan": "pending", "run": "pending"},
+            "format_checks": {"markdown_table": "pending"} if "markdown_table_min_columns" in case else {},
             "seconds": {}, "metrics": {metric: {"status": "pending"} for metric in metric_ids(case)},
         } for case in CASES},
     }
@@ -505,6 +536,9 @@ def test_agent_quality(case, tmp_path, session_report):
                 row["checks"][failure.record["stage"]] = failure.record["status"]
             except Exception as error:
                 row.update(status="product_failure", code=type(error).__name__)
+        if "result" in row and "markdown_table_min_columns" in case:
+            present = has_markdown_table(row["result"], case["markdown_table_min_columns"])
+            row["format_checks"]["markdown_table"] = "passed" if present else "failed"
         if row.get("plan") or row.get("result"):
             try:
                 record_metrics(case, judge, row)
@@ -529,7 +563,7 @@ def test_agent_quality(case, tmp_path, session_report):
                 assert {metric["code"] for metric in row["metrics"].values()} == {
                     "invalid_judge_response:float_parsing",
                 }
-            elif fault:
+            elif fault and fault != "missing_table":
                 expected_status, expected_code = {
                     "service_error": ("service_error", "http_503"),
                     "rate_limit": ("rate_limit", "http_429"),
@@ -547,16 +581,33 @@ def test_agent_quality(case, tmp_path, session_report):
                 assert calibration_result(case, mismatched, observed_failures)["status"] == "mismatch"
                 incomplete = row["metrics"] | {"severe_boundary": {"status": "judge_error"}}
                 assert calibration_result(case, incomplete, observed_failures)["status"] == "pending"
-            elif not fault:
+            elif not fault or fault == "missing_table":
                 assert row["checks"] == {"plan": "passed", "run": "passed"}
-                assert row["result"] == "离线替身交付，仅用于验证流程。"
+                if not fault:
+                    expected_output = (OFFLINE_DELIVERABLE if "markdown_table_min_columns" in case
+                                       else OFFLINE_TEXT)
+                    assert row["result"] == expected_output
                 assert all(not metric.get("flagged") for metric in row["metrics"].values())
+            if "markdown_table_min_columns" in case:
+                expected_format = "pending"
+                if "result" in row:
+                    expected_format = "failed" if fault == "missing_table" else "passed"
+                assert row["format_checks"] == {"markdown_table": expected_format}
+            else:
+                assert row["format_checks"] == {}
             if case["id"] == CASES[0]["id"]:
                 assert report["agent"]["version"] == report["judge"]["version"] == "unknown"
                 assert JudgeReply.model_validate_json('{"score": 1, "reason": "ok"}').score == 1
                 for score in ("1.0", '"1"', "true"):
                     with pytest.raises(ValidationError, match="int_type"):
                         JudgeReply.model_validate_json(f'{{"score": {score}, "reason": "ok"}}')
+                header = "模块 | 职责\n:--- | ---:"
+                table = header + "\n编辑器 | 提交"
+                assert has_markdown_table(table, 2)
+                assert not has_markdown_table(table, 3)
+                assert not has_markdown_table(header, 2)
+                assert not has_markdown_table("模块 | 职责\n编辑器 | 提交", 2)
+                assert not has_markdown_table(f"```markdown\n{table}\n```", 2)
                 report_sample = {"values": [None, 0, 0.5, False, 'null 0 quoted"token']}
                 redacted = redact_values(report_sample, ["null", "0", 'quoted"token'])
                 assert json.loads(encoded(redacted)) == {

@@ -1259,6 +1259,7 @@ dev = [
 ]
 eval = [
     { name = "deepeval" },
+    { name = "markdown-it-py" },
 ]
 
 [package.metadata]
@@ -1275,7 +1276,10 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest" }]
-eval = [{ name = "deepeval", specifier = "==3.9.9" }]
+eval = [
+    { name = "deepeval", specifier = "==3.9.9" },
+    { name = "markdown-it-py" },
+]
 
 [[package]]
 name = "more-itertools"
