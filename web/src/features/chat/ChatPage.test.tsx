@@ -1,3 +1,6 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { CHAT_DRAFT_KEY, type ChatSession, type ChatTurn } from "./api";
@@ -115,9 +118,53 @@ test("session list marks the active session", () => {
 
 test("chat uses a welcome canvas, collapsed history and a dedicated composer", () => {
   const html = renderToStaticMarkup(<ChatPage preview={false} />);
-  expect(html).toContain('class="chat-layout"');
+  expect(html).toContain('class="chat-layout assistant-grid"');
   expect(html).toContain("历史记录");
   expect(html).toContain("今天，有什么想一起解决？");
   expect(html).toContain('id="chat-question"');
   expect(html).toContain("选择本轮资料");
+});
+
+
+test("the source panel changes only on confirmation or removal and counts the sent text", async () => {
+  const source = { source_id: "S1", name: "本轮资料.md", text: "原文🐾\n" };
+  const current = session("s1", "资料会话");
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => Response.json({
+    "/api/chat/sessions": { items: [current] },
+    "/api/chat/sessions/s1": { ...current, turns: [] },
+    "/api/documents": { items: [{ id: "doc", relative_path: source.name, available: true }] },
+    "/api/documents/doc/chunks": { items: [{ index: 1, text: source.text, characters: 99 }] },
+  }[path] ?? {})));
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const click = async (label: string) => {
+    const button = [...document.querySelectorAll("button")].find((item) =>
+      item.textContent?.trim().startsWith(label) || item.getAttribute("aria-label") === label);
+    expect(button, label).toBeDefined();
+    await act(async () => button!.click());
+  };
+  try {
+    await act(async () => root.render(<ChatPage preview={false} />));
+    const panel = host.querySelector("aside")!;
+    expect(panel.textContent).toContain("暂无已确认资料");
+    await click("选择本轮资料");
+    await click(source.name);
+    await click("选用此片段");
+    await click("Close");
+    expect(panel.textContent).toContain("暂无已确认资料");
+
+    await click("选择本轮资料");
+    await click(source.name);
+    await click("选用此片段");
+    await click("确认片段");
+    expect(panel.querySelector("li")?.textContent).toContain(source.name);
+    expect(panel.querySelector("li")?.textContent).toContain("4 字符");
+    await click(`移除资料：${source.name}`);
+    expect(panel.textContent).toContain("暂无已确认资料");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
 });

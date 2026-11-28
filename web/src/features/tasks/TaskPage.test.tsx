@@ -1,3 +1,6 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { exampleRolePresets, exampleSkills, exampleTasks } from "@/features/workspace/examples";
@@ -73,7 +76,7 @@ test("real mode builds the flow once, offers the role and skill selectors and th
   expect(html).not.toContain('aria-label="Skill"');
   expect(html).not.toContain("不使用 Skill");
   // 没有角色和 Skill 时披露退化为只发目标。
-  expect(html).toContain("该角色已绑定的 Skills");
+  expect(html).toContain("生成计划只发送任务目标。资料片段在确认执行后发送。");
   expect(html).toContain('id="task-goal"');
   expect(html).toContain("生成计划");
   expect(html).toContain("历史记录");
@@ -167,4 +170,58 @@ test("example data covers the feature: a 求职顾问 preset, a skill library an
   expect(exampleReview.skill_snapshot?.body).toContain("按噪音、散热和价格列出差异");
   expect(exampleSkills.map(({ name }) => name)).toContain("基于本机资料生成验收简报");
   expect(exampleTasks.some(({ skill_name }) => skill_name === null)).toBe(true);
+});
+
+
+test("Agent sends the reviewed fragment unchanged and shows a read-only binding during execution", async () => {
+  const source = { source_id: "S1", name: "确认资料.md", text: "测试🐾\n" };
+  const reviewed = detail();
+  const run = vi.fn<typeof fetch>();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/api/tasks/t1/run/stream") return run(path, init);
+    return Response.json({
+      "/api/tasks": { items: [reviewed] },
+      "/api/tasks/t1": reviewed,
+      "/api/documents": { items: [{ id: "doc", relative_path: source.name, available: true }] },
+      "/api/documents/doc/chunks": { items: [{ index: 1, text: source.text, characters: 4 }] },
+    }[path] ?? { items: [] });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  run.mockImplementation((_path, init) => Promise.resolve(new Response(new ReadableStream({
+    start(controller) {
+      init?.signal?.addEventListener("abort", () => controller.error(new DOMException("Aborted", "AbortError")));
+    },
+  }))));
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const click = async (label: string) => {
+    const button = [...document.querySelectorAll("button")].find((item) => item.textContent?.trim().startsWith(label));
+    expect(button, label).toBeDefined();
+    await act(async () => button!.click());
+  };
+  try {
+    await act(async () => root.render(<TaskPage preview={false} />));
+    await click("历史记录");
+    await click(reviewed.goal);
+    await click("选择本轮资料");
+    await click(source.name);
+    await click("选用此片段");
+    await click("确认片段");
+    const panel = host.querySelector("aside")!;
+    expect(panel.querySelector("li")?.textContent).toContain(`${source.name}4 字符`);
+    expect(run).not.toHaveBeenCalled();
+    await click("确认资料并开始执行");
+    expect(run).toHaveBeenCalledOnce();
+    expect(JSON.parse(run.mock.calls[0]![1]!.body as string).sources).toEqual([source]);
+    expect(panel.querySelector("li")?.textContent).toContain(`${source.name}4 字符`);
+    expect(panel.querySelector("button[aria-label^='移除资料']")).toBeNull();
+    expect(panel.textContent).not.toContain("选择本轮资料");
+    await click("停止执行");
+    expect(run.mock.calls[0]![1]?.signal?.aborted).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
 });

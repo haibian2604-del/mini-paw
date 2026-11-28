@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { AssistantModel, HistoryDrawer, PromptPicker, SaveAssistantBrief, SourceChips, SourcePickerModal } from "@/features/assistant/Controls";
+import { AssistantModel, ConfirmedSourcesPanel, HistoryDrawer, PromptPicker, SaveAssistantBrief, SourcePickerModal } from "@/features/assistant/Controls";
 import type { ModelSettings } from "@/features/settings/SettingsPage";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,6 +20,7 @@ import type { ChatSession, ChatSource, ChatTurn } from "./api";
 import { createChatSession, type ChatDeps } from "./chatSession";
 
 const CONTEXT_NOTICE = "消息可作为后续上下文。确认的资料片段仅用于本轮。";
+const SOURCE_NOTICE = "只有你确认的本地文本片段会随本轮消息发送给云端模型。";
 
 const statusLabels = { running: "生成中", completed: "已完成", failed: "失败", cancelled: "已停止" };
 
@@ -47,7 +48,7 @@ function SafeMarkdown({ text }: { text: string }) {
 }
 
 function UserMessage({ text }: { text: string }) {
-  return <p className="ml-auto w-fit max-w-[min(85%,40rem)] rounded-lg bg-accent px-3 py-2 whitespace-pre-wrap wrap-anywhere">{text}</p>;
+  return <p className="chat-user">{text}</p>;
 }
 
 export function ChatMessageList({ turns, pendingText, onRetry, preview = false }: {
@@ -173,6 +174,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
     return { session, handoff };
   }, [preview, initialSources]);
   const view = chat?.session.view();
+  const [previewSources, setPreviewSources] = useState<ChatSource[]>([]);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ChatSession | null>(null);
@@ -321,7 +323,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
   if (!chat || !view) {
     const exampleTurns = exampleChatSessions.flatMap(({ turns }) => turns ?? []);
     return (
-      <div className="chat-layout">
+      <div className="chat-layout assistant-grid">
         <div className="chat-stage">
           <AssistantHeader active="/chat" title={exampleChatSessions[0]?.title ?? "新对话"} preview>
             <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建会话</Button>
@@ -338,17 +340,18 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
           <section className="chat-composer space-y-2" aria-label="发送消息">
             <Textarea aria-label="问题" rows={1} disabled placeholder="预览页面中不可发送" />
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-              <SourcePickerModal preview onConfirm={() => {}} />
+              <SourcePickerModal preview sources={previewSources} onConfirm={setPreviewSources} />
               <Button size="sm" disabled>发送</Button>
             </div>
           </section>
         </div>
+        <ConfirmedSourcesPanel sources={previewSources} description="预览中的示例片段仅供演示。" onChange={setPreviewSources} />
       </div>
     );
   }
 
   return (
-    <div className="chat-layout">
+    <div className="chat-layout assistant-grid">
       <div className="chat-stage">
         <AssistantHeader active="/chat" title={view.detail?.title ?? "新对话"} preview={false}>
           <Button variant="outline" size="sm" disabled={view.running} onClick={() => {
@@ -405,7 +408,6 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
           <div ref={messageEnd} />
         </section>
         <section className="chat-composer space-y-2" aria-label="发送消息">
-          {!!view.sources.length && <SourceChips sources={view.sources} disabled={view.running} onChange={(next) => chat.session.setSources(next)} />}
           <form id="chat-send-form" onSubmit={(event) => {
             event.preventDefault();
             beginSend();
@@ -448,6 +450,8 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
           </p>
         </section>
       </div>
+      <ConfirmedSourcesPanel sources={view.sources} description={SOURCE_NOTICE}
+        onChange={view.running ? undefined : chat.session.setSources} />
       {deleteTarget && (
         <Dialog open onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null); }}>
           <DialogContent showCloseButton={false}>

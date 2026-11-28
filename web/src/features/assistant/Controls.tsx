@@ -1,5 +1,5 @@
-import { BookOpen, History, Paperclip, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { BookOpen, ChevronDown, FileText, History, Paperclip, X } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -42,6 +42,43 @@ export function SourceChips({ sources, onChange, disabled }: {
     <Button variant="ghost" size="icon-sm" disabled={disabled} aria-label={`移除资料：${source.name}`}
       onClick={() => onChange(sources.filter(({ name }) => name !== source.name))}><X /></Button>
   </li>)}</ul>;
+}
+
+export function ConfirmedSourcesPanel({ sources = [], sourceNames = [], description, onChange, children }: {
+  sources?: ConfirmedSource[];
+  sourceNames?: string[];
+  description: string;
+  onChange?: (sources: ConfirmedSource[]) => void;
+  children?: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const count = sources.length || sourceNames.length;
+  const title = "本轮已确认资料";
+  return <aside className="assistant-sources glass-card" aria-label={title}>
+    <div className="assistant-sources-heading">
+      <h3 className="pane-title">{title}</h3>
+      <span className="work-tag">{count} / 4 份</span>
+    </div>
+    <button type="button" className="assistant-sources-toggle" aria-expanded={expanded} aria-controls={id}
+      onClick={() => setExpanded(!expanded)}>
+      <span>{title} · {count} / 4 份</span><ChevronDown aria-hidden="true" />
+    </button>
+    <div id={id} className="assistant-sources-body space-y-3" data-expanded={expanded}>
+      <p className="text-sm text-muted-foreground">{description}</p>
+      {count === 0 ? <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">暂无已确认资料</p>
+        : <ul className="space-y-2">
+          {sources.length ? sources.map((source) => <li key={source.name} className="assistant-source-row">
+            <FileText className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="min-w-0 flex-1 font-medium wrap-anywhere">{source.name}</span>
+            <span className="shrink-0 tabular-nums text-muted-foreground">{Array.from(source.text).length.toLocaleString("zh-CN")} 字符</span>
+            {onChange && <Button type="button" variant="ghost" size="icon-sm" aria-label={`移除资料：${source.name}`}
+              onClick={() => onChange(sources.filter(({ name }) => name !== source.name))}><X /></Button>}
+          </li>) : sourceNames.map((name) => <li className="assistant-source-row wrap-anywhere" key={name}>{name}</li>)}
+        </ul>}
+    </div>
+    {children}
+  </aside>;
 }
 
 function ArchivedSources({ sources, onConfirm }: {

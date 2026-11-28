@@ -28,8 +28,8 @@ test("assistantBase maps only assistant paths", () => {
   expect(assistantBase("/briefs")).toBeNull();
   expect(isAssistantPath("/task")).toBe(true);
   expect(isAssistantPath("/settings")).toBe(false);
-  // 第二个页签显示为 Agent；路由仍是 #/task。
-  expect(ASSISTANT_TABS.map(({ label }) => label)).toEqual(["Chat", "Agent"]);
+  // 第二个页签显示为 Agent 任务流；路由仍是 #/task。
+  expect(ASSISTANT_TABS.map(({ label }) => label)).toEqual(["AI 对话", "Agent 任务流"]);
 });
 
 test("tabs are hash links marking exactly the active one as current", () => {

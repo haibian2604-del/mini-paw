@@ -3,7 +3,7 @@
 import { ListChecks, MessageSquare } from "lucide-react";
 import type { ReactNode } from "react";
 
-export const ASSISTANT_TABS = [{ path: "/chat", label: "Chat" }, { path: "/task", label: "Agent" }] as const;
+export const ASSISTANT_TABS = [{ path: "/chat", label: "AI 对话" }, { path: "/task", label: "Agent 任务流" }] as const;
 
 export function assistantBase(path: string): "/chat" | "/task" | null {
   return ASSISTANT_TABS.find(({ path: tab }) => tab === path)?.path ?? null;

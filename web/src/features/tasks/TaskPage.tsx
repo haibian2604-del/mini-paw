@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceSelect } from "@/components/ui/choice-select";
-import { AssistantModel, HistoryDrawer, SaveAssistantBrief, SourceChips, SourcePickerModal } from "@/features/assistant/Controls";
+import { AssistantModel, ConfirmedSourcesPanel, HistoryDrawer, SaveAssistantBrief, SourcePickerModal } from "@/features/assistant/Controls";
 import { WorkflowCards, recommendedRole } from "@/features/assistant/Workflows";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -181,12 +181,13 @@ const headings: Record<TaskView["phase"], string> = {
   idle: "新建任务", planning: "正在生成计划", ready: "审阅步骤", running: "正在执行", done: "任务结果",
 };
 
-export function TaskStage({ view, preview, actions, roleActions, reasoningControl }: {
+export function TaskStage({ view, preview, actions, roleActions, reasoningControl, previewSelection }: {
   view: TaskView;
   preview: boolean;
   actions?: StageActions;
   roleActions?: RoleActions;
   reasoningControl?: ReactNode;
+  previewSelection?: Pick<StageActions, "sources" | "setSources">;
 }) {
   const { task, phase } = view;
   const disabled = !actions;
@@ -194,9 +195,15 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
   const boundSkills = (selectedRole?.skill_ids ?? []).map((id) => view.skills.find((skill) => skill.id === id));
   const planValid = !!(task && actions && actions.excluded.length < task.steps.length
     && !Object.values(actions.edits).some((step) => !actions.excluded.includes(step.id) && (!step.title.trim() || !step.description.trim())));
-  const current = phase === "ready" && planValid && actions?.sources.length ? 1 : phase === "running" || phase === "done" ? 2 : 0;
+  const selection = actions ?? previewSelection;
+  const sources = selection?.sources ?? [];
+  const showSources = phase === "planning" || phase === "ready" || phase === "running" || !task;
+  const planningScope = selectedRole
+    ? `生成计划会发送任务目标、角色「${selectedRole.name}」的指令及该角色已绑定的 Skills。资料片段在确认执行后发送。`
+    : "生成计划只发送任务目标。资料片段在确认执行后发送。";
+  const current = phase === "ready" && planValid && sources.length ? 1 : phase === "running" || phase === "done" ? 2 : 0;
   return (
-    <>
+    <div className={showSources ? "assistant-grid" : undefined}><div className="min-w-0 space-y-4">
       {view.error && (
         <Alert variant="destructive"><AlertDescription>{view.error}</AlertDescription></Alert>
       )}
@@ -261,7 +268,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
               </details>
             )}
           </div>}
-          <p className="text-xs leading-relaxed text-muted-foreground">本次将发送任务目标、角色指令及该角色已绑定的 Skills，资料片段在确认执行后发送</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">{planningScope}</p>
           {/* 列表读取失败不影响不带角色的任务；重试入口就在表单里。 */}
           {view.rolesError && (
             <p role="alert" className="text-sm text-destructive">无法读取角色预设。{view.rolesError}
@@ -299,39 +306,18 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
         </section>
       )}
       {phase === "ready" && task && (
-        <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.64fr)]" aria-label="审阅步骤">
-          <div className="work-pane space-y-3">
-            <h3 className="pane-title">执行计划</h3>
-            <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
-            {/* 任务上固化的角色与 Skill 快照；预设之后被编辑或删除也不变。 */}
-            <TaskRole name={task.role_name} />
-            <TaskSkill name={task.skill_name} />
-            <TaskSkillSnapshot snapshot={task.skill_snapshot} />
-            <TaskStepList steps={task.steps} review={{
-              edits: actions?.edits ?? {}, edit: actions?.editStep ?? (() => {}), excluded: actions?.excluded ?? [], toggle: actions?.toggleStep ?? (() => {}), disabled,
-            }} />
-            {/* 此处 task.model_id 仍是规划时记录的模型；执行会用 start_run 覆写为实际模型。 */}
-            <p className="text-sm text-muted-foreground">计划模型 · {task.model_id} · {reasoningLabels[task.reasoning_effort ?? "default"]}</p>
-          </div>
-          <div className="work-pane space-y-3 [background:#F4F1EA]!">
-            <h3 className="pane-title">本轮资料片段确认</h3>
-            <p className="text-sm text-muted-foreground">选择与任务相关的归档文档，预览切片后确认。</p>
-            <SourcePickerModal sources={actions?.sources} preview={preview}
-              onConfirm={(confirmed) => actions?.setSources(confirmed)} />
-            {!!actions?.sources.length && <SourceChips sources={actions.sources} onChange={actions.setSources} />}
-            <div className="flex flex-col gap-3 border-t pt-3">
-              <span role="status" className="text-sm text-muted-foreground">
-                {actions && !planValid ? "请保留至少一个已填写的执行步骤。" : actions?.sources.length ? `已确认 ${actions.sources.length} 份片段，开始执行后发送。` : "请先选择并确认资料片段。"}
-              </span>
-              <div className="ml-auto flex flex-wrap gap-2">
-                <Button type="button" variant="outline" disabled={disabled} onClick={actions?.abandon}>放弃</Button>
-                <Button type="button" disabled={!planValid || !actions?.sources.length} onClick={actions?.run}>
-                  <Play aria-hidden="true" />确认资料并开始执行
-                </Button>
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">{planDisclosure(task.role_name, task.skill_name)}</p>
-          </div>
+        <section className="work-pane space-y-3" aria-label="审阅步骤">
+          <h3 className="pane-title">执行计划</h3>
+          <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
+          {/* 任务上固化的角色与 Skill 快照；预设之后被编辑或删除也不变。 */}
+          <TaskRole name={task.role_name} />
+          <TaskSkill name={task.skill_name} />
+          <TaskSkillSnapshot snapshot={task.skill_snapshot} />
+          <TaskStepList steps={task.steps} review={{
+            edits: actions?.edits ?? {}, edit: actions?.editStep ?? (() => {}), excluded: actions?.excluded ?? [], toggle: actions?.toggleStep ?? (() => {}), disabled,
+          }} />
+          {/* 此处 task.model_id 仍是规划时记录的模型；执行会用 start_run 覆写为实际模型。 */}
+          <p className="text-sm text-muted-foreground">计划模型 · {task.model_id} · {reasoningLabels[task.reasoning_effort ?? "default"]}</p>
         </section>
       )}
       {phase === "running" && task && (
@@ -398,7 +384,30 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
           <Button type="button" variant="outline" disabled={disabled} onClick={actions?.restart}>重新发起</Button>
         </section>
       )}
-    </>
+    </div>
+    {showSources && <ConfirmedSourcesPanel
+      sources={phase === "ready" || phase === "running" ? sources : undefined}
+      sourceNames={phase === "running" ? task?.source_names : undefined}
+      onChange={phase === "ready" ? selection?.setSources : undefined}
+      description={phase === "ready"
+        ? preview ? "预览中的示例片段仅供演示。" : "仅以下已确认的本地文本片段会在开始执行后发送给云端模型。"
+        : phase === "running" ? "本次执行绑定的资料。"
+        : "资料片段将在审阅执行计划后选取，生成计划时仅发送目标及适用的角色指令和 Skills。"}>
+      {phase === "ready" && <div className="space-y-3 border-t pt-3">
+        <SourcePickerModal sources={sources} preview={preview} onConfirm={(confirmed) => selection?.setSources(confirmed)} />
+        <p role="status" className="text-sm text-muted-foreground">
+          {actions && !planValid ? "请保留至少一个已填写的执行步骤。" : sources.length ? `已确认 ${sources.length} 份片段，开始执行后发送。` : "请先选择并确认资料片段。"}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" disabled={disabled} onClick={actions?.abandon}>放弃</Button>
+          <Button type="button" disabled={!planValid || !sources.length} onClick={actions?.run}>
+            <Play aria-hidden="true" />确认资料并开始执行
+          </Button>
+        </div>
+        <p className="text-xs text-muted-foreground">{planDisclosure(task?.role_name, task?.skill_name)}</p>
+      </div>}
+    </ConfirmedSourcesPanel>}
+    </div>
   );
 }
 
@@ -426,7 +435,12 @@ export function TaskPage({ preview }: { preview: boolean }) {
   const [goal, setGoal] = useState("");
   const [edits, setEdits] = useState<Record<string, StepEdit>>({});
   const [excluded, setExcluded] = useState<string[]>([]);
-  const [sources, setSources] = useState<ConfirmedSource[]>([]);
+  const [selection, setSelection] = useState<{ taskId: string; sources: ConfirmedSource[] }>();
+  const taskId = view?.task?.id ?? (preview ? exampleReview.id : undefined);
+  const sources = selection && selection.taskId === taskId ? selection.sources : [];
+  const setSources = (next: ConfirmedSource[]) => {
+    if (taskId) setSelection({ taskId, sources: next });
+  };
   const [effort, setEffort] = useState<ReasoningEffort>("default");
   const [modelProfileId, setModelProfileId] = useState("default");
   const [notice, setNotice] = useState("");
@@ -540,7 +554,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
       return;
     }
     setNotice("");
-    setSources([]);
+    setSelection(undefined);
     setExcluded([]);
     setEdits({});
     try {
@@ -627,8 +641,9 @@ export function TaskPage({ preview }: { preview: boolean }) {
         }}><Plus aria-hidden="true" />新建任务</Button>
         <HistoryDrawer title="历史任务">{history}</HistoryDrawer>
       </AssistantHeader>
-      <div className="mx-auto w-full max-w-4xl space-y-4 px-3 py-5 sm:px-6">
-        <TaskStage view={displayed} preview={preview} actions={actions} roleActions={roleActions} reasoningControl={
+      <div className="mx-auto w-full space-y-4 p-3 sm:p-5">
+        <TaskStage view={displayed} preview={preview} actions={actions} roleActions={roleActions}
+          previewSelection={preview ? { sources, setSources } : undefined} reasoningControl={
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}
               disabled={displayed.busy || preview} label="规划模型" />
