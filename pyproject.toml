@@ -15,6 +15,13 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest"]
+eval = [
+    "deepeval==3.9.9",
+    "markdown-it-py",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+testpaths = ["tests"]
+# The explicit DeepEval CLI re-enables its plugin after the privacy opt-out.
+addopts = "-p no:deepeval"
