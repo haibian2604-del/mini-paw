@@ -76,8 +76,8 @@ export function ConfirmedSourcesPanel({ sources = [], sourceNames = [], descript
               onClick={() => onChange(sources.filter(({ name }) => name !== source.name))}><X /></Button>}
           </li>) : sourceNames.map((name) => <li className="assistant-source-row wrap-anywhere" key={name}>{name}</li>)}
         </ul>}
+      {children}
     </div>
-    {children}
   </aside>;
 }
 

@@ -34,6 +34,7 @@ export type TaskView = {
   planText: string;
   stepOutputs: Record<number, string>;
   activeStep?: number;
+  runningSources?: ConfirmedSource[];
   error?: string;
   busy: boolean;
   // 断开后重读仍看到 running/planning：服务端尚未写完取消，页面应提示刷新。
@@ -76,6 +77,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let planText = "";
   let stepOutputs: Record<number, string> = {};
   let activeStep: number | undefined;
+  let runningSources: ConfirmedSource[] | undefined;
   let error: string | undefined;
   let stale = false;
   let abort: AbortController | undefined;
@@ -95,7 +97,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
 
   function view(): TaskView {
     return {
-      tasks, task, phase, planText, stepOutputs, activeStep, error, busy: abort !== undefined, stale,
+      tasks, task, phase, planText, stepOutputs, activeStep, runningSources, error, busy: abort !== undefined, stale,
       roles, rolesError, roleId, roleChosen, roleForm, roleError, roleNotice, roleSaving,
       skills, skillsError, skillId,
     };
@@ -361,6 +363,9 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     try {
       const response = await deps.runStream(id, request, abort.signal);
       if (!response.ok) throw new Error((await readStreamError(response, "无法开始执行，请重试。")).message);
+      // The server records the run and its sources before returning the stream.
+      runningSources = request.sources;
+      notify();
       for await (const event of deps.readEvents(response.body!)) {
         if (event.type === "delta") {
           if (activeStep !== undefined) stepOutputs[activeStep] = (stepOutputs[activeStep] ?? "") + event.text;
@@ -388,6 +393,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       if (aborted) await rereadSettled(id);
       else await refresh(id);
     } finally {
+      runningSources = undefined;
       abort = undefined;
       notify();
     }

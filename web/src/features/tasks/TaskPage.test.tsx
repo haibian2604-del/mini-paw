@@ -173,30 +173,42 @@ test("example data covers the feature: a 求职顾问 preset, a skill library an
 });
 
 
-test("Agent sends the reviewed fragment unchanged and shows a read-only binding during execution", async () => {
+test.each([
+  ["accepted locally", false],
+  ["rejected after another tab starts the same task with a same-name fragment", true],
+])("Agent shows the correct source binding when execution is %s", async (_case, conflict) => {
   const source = { source_id: "S1", name: "确认资料.md", text: "测试🐾\n" };
   const reviewed = detail();
+  const remote = { ...reviewed, status: "running", source_names: [source.name] };
   const run = vi.fn<typeof fetch>();
+  let remoteStarted = false;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
     if (path === "/api/tasks/t1/run/stream") return run(path, init);
     return Response.json({
       "/api/tasks": { items: [reviewed] },
-      "/api/tasks/t1": reviewed,
+      "/api/tasks/t1": remoteStarted ? remote : reviewed,
       "/api/documents": { items: [{ id: "doc", relative_path: source.name, available: true }] },
       "/api/documents/doc/chunks": { items: [{ index: 1, text: source.text, characters: 4 }] },
     }[path] ?? { items: [] });
   });
   vi.stubGlobal("fetch", fetchMock);
-  run.mockImplementation((_path, init) => Promise.resolve(new Response(new ReadableStream({
-    start(controller) {
-      init?.signal?.addEventListener("abort", () => controller.error(new DOMException("Aborted", "AbortError")));
-    },
-  }))));
+  run.mockImplementation(async (_path, init) => {
+    if (conflict) {
+      // The other tab confirmed different text from this document. History keeps only the filename.
+      remoteStarted = true;
+      return Response.json({ error: { code: "task_not_awaiting_confirmation", message: "任务不在待执行状态" } }, { status: 409 });
+    }
+    return new Response(new ReadableStream({
+      start(controller) {
+        init?.signal?.addEventListener("abort", () => controller.error(new DOMException("Aborted", "AbortError")));
+      },
+    }));
+  });
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   const click = async (label: string) => {
-    const button = [...document.querySelectorAll("button")].find((item) => item.textContent?.trim().startsWith(label));
+    const button = [...document.querySelectorAll("button")].find((item) => item.textContent?.trim().startsWith(label) || item.getAttribute("aria-label") === label);
     expect(button, label).toBeDefined();
     await act(async () => button!.click());
   };
@@ -204,21 +216,38 @@ test("Agent sends the reviewed fragment unchanged and shows a read-only binding 
     await act(async () => root.render(<TaskPage preview={false} />));
     await click("历史记录");
     await click(reviewed.goal);
-    await click("选择本轮资料");
-    await click(source.name);
-    await click("选用此片段");
-    await click("确认片段");
     const panel = host.querySelector("aside")!;
+    const execute = () => [...panel.querySelectorAll("button")].find((button) => button.textContent === "确认资料并开始执行")!;
+    expect(execute().closest(".assistant-sources-body")?.textContent).toContain("发送给云端模型");
+    const choose = async () => {
+      await click("选择本轮资料");
+      await click(source.name);
+      await click("选用此片段");
+    };
+    await choose();
+    await click("Close");
+    expect(panel.querySelector("li")).toBeNull();
+    await choose();
+    await click("确认片段");
+    await click(`移除资料：${source.name}`);
+    expect(panel.querySelector("li")).toBeNull();
+    expect(execute().disabled).toBe(true);
+    await choose();
+    await click("确认片段");
     expect(panel.querySelector("li")?.textContent).toContain(`${source.name}4 字符`);
     expect(run).not.toHaveBeenCalled();
     await click("确认资料并开始执行");
     expect(run).toHaveBeenCalledOnce();
     expect(JSON.parse(run.mock.calls[0]![1]!.body as string).sources).toEqual([source]);
-    expect(panel.querySelector("li")?.textContent).toContain(`${source.name}4 字符`);
+    expect(panel.querySelector("li")?.textContent).toBe(conflict ? source.name : `${source.name}4 字符`);
     expect(panel.querySelector("button[aria-label^='移除资料']")).toBeNull();
     expect(panel.textContent).not.toContain("选择本轮资料");
-    await click("停止执行");
-    expect(run.mock.calls[0]![1]?.signal?.aborted).toBe(true);
+    if (conflict) {
+      expect(host.textContent).toContain("任务不在待执行状态");
+    } else {
+      await click("停止执行");
+      expect(run.mock.calls[0]![1]?.signal?.aborted).toBe(true);
+    }
   } finally {
     await act(async () => root.unmount());
     host.remove();
