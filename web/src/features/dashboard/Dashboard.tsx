@@ -102,11 +102,13 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
   });
   const maxCount = Math.max(1, ...days.map(({ count }) => count));
   const chartTotal = days.reduce((sum, { count }) => sum + count, 0);
-  const index = new Map(catalog.data?.items.map((document) => [document.relative_path, document.available]));
+  const archived = preview || catalog.error ? [] : catalog.data?.items ?? [];
+  const index = new Map(archived.map((document) => [document.relative_path, document.available]));
+  const unavailable = archived.filter((document) => !document.available);
   const briefError = !preview && briefHistory?.listError;
   const briefLoading = !preview && briefHistory?.loading;
   const recentBriefs = [...briefs].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)).slice(0, 3);
-  const recent = [...(docs ?? [])].sort((a: Source, b: Source) => (b.updated_at ?? 0) - (a.updated_at ?? 0)).slice(0, 4);
+  const recent = (docs ?? []).filter(({ name }) => index.get(name) !== false).sort((a: Source, b: Source) => (b.updated_at ?? 0) - (a.updated_at ?? 0)).slice(0, 4);
   const healthState = workspaceHealthState(health);
 
   async function upload(files: FileList | null) {
@@ -217,9 +219,14 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
                   <span className="block truncate text-sm" title={name}>{name}</span>
                   <span className="text-xs text-muted-foreground">{updated_at !== undefined ? when(updated_at * 1000) : preview ? "示例" : "更新时间未知"}</span>
                 </span>
-                <span className="text-xs text-muted-foreground">{preview ? "示例资料" : catalog.error ? "索引状态不可用" : !catalog.data ? "读取索引…" : index.get(name) === true ? "已归档 · 可用" : index.has(name) ? "原文件不可用" : "待归档"}</span>
+                <span className="text-xs text-muted-foreground">{preview ? "示例资料" : catalog.error ? "索引状态不可用" : !catalog.data ? "读取索引…" : index.get(name) === true ? "已归档 · 可用" : "待归档"}</span>
               </a></li>)}
-            </ul> : <p className="my-3 text-sm text-muted-foreground">{sources.error ? "资料暂时无法读取" : docs ? "本地资料库为空。" : "正在读取资料…"}</p>}
+            </ul> : <p className="my-3 text-sm text-muted-foreground">{sources.error ? "资料暂时无法读取" : docs ? "暂无可读取的本地资料。" : "正在读取资料…"}</p>}
+            {unavailable.length > 0 && <section aria-label="原文件不可用的归档">
+              <div className="pane-heading mt-3"><h3 className="text-sm font-medium">原文件不可用</h3><a className="work-link text-xs" href="#/documents">查看归档（{unavailable.length}）→</a></div>
+              <ul className="my-2 divide-y">{unavailable.slice(0, 3).map(({ id, relative_path }) =>
+                <li key={id}><a className="dashboard-record block wrap-anywhere text-sm" href="#/documents">{relative_path}</a></li>)}</ul>
+            </section>}
             <div className="pane-heading mt-3"><h3 className="text-sm font-medium">近期简报</h3><a className="work-link text-xs" href="#/briefs">查看历史 →</a></div>
             {recentBriefs.length ? <ul className="my-2 divide-y">{recentBriefs.map((brief) => <li key={brief.id}><a href={`#/briefs/${brief.id}`} className="dashboard-record">
               <span className="work-tag">简报</span>

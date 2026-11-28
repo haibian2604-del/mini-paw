@@ -160,12 +160,12 @@ test("shows catalog availability for local documents", () => {
   load.mockImplementation((url) => ({
     refresh() {},
     data: {
-      items: url === "/api/sources" ? ["可引用.md", "待归档.md", "不可用.md"].map((name) => ({ name, format: "md" }))
-        : url === "/api/documents" ? [{ relative_path: "可引用.md", available: true }, { relative_path: "不可用.md", available: false }] : [],
+      items: url === "/api/sources" ? ["可引用.md", "待归档.md"].map((name) => ({ name, format: "md" }))
+        : url === "/api/documents" ? [{ id: "ready", relative_path: "可引用.md", available: true }, { id: "missing", relative_path: "不可用.md", available: false }] : [],
     },
   }));
   const markup = html(<Dashboard briefs={[]} preview={false} />);
   expect(markup).toMatch(/可引用.md.*?已归档 · 可用<\/span>/);
   expect(markup).toMatch(/待归档.md.*?待归档<\/span>/);
-  expect(markup).toMatch(/不可用.md.*?原文件不可用<\/span>/);
+  expect(markup).toMatch(/aria-label="原文件不可用的归档".*?不可用.md.*?<\/section>/);
 });
