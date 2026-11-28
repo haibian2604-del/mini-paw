@@ -71,7 +71,7 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
   const detail = view.detail;
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className="prompt-header">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">Skills / 工作流</h1>
           <p className="mt-1 text-sm text-muted-foreground">保存任务方法与交付要求；在 Agent 中选用后，正文随计划请求发送。</p>
@@ -118,7 +118,7 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
                 return (
                   <li key={skill.id}>
                     <button type="button" aria-current={active ? "true" : undefined}
-                      className={`block w-full rounded-xl border p-3 text-left transition-colors ${active ? "border-primary bg-[#F4F1EA]" : "bg-white hover:bg-accent/40"}`}
+                      className={`block w-full rounded-xl border p-3 text-left transition-colors ${active ? "border-primary bg-muted" : "bg-white hover:bg-accent/40"}`}
                       onClick={() => actions?.select(skill.id)}>
                       <span className="block font-medium wrap-anywhere">{skill.name}</span>
                       <span className="mt-1 block text-sm text-muted-foreground wrap-anywhere">{skill.description}</span>

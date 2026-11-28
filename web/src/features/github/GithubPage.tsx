@@ -402,9 +402,9 @@ export function GithubSurface({ snap, actions, preview = false }: { snap: Github
             <ConnectionCard connection={connection} form={snap.form} actions={actions} preview={preview} />
           </div>}
     {active && <>
-      <nav aria-label="GitHub 视图" className="flex flex-wrap gap-1 rounded-2xl border bg-[#F4F1EA] p-1.5">
+      <nav aria-label="GitHub 视图" className="flex flex-wrap gap-1 rounded-2xl border bg-muted p-1.5">
         {GITHUB_TABS.map(({ key, label }) => <a key={key} href={`#/connections/github?view=${key}`}
-          className="rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-white/70 aria-[current=page]:bg-white aria-[current=page]:text-[#9A4626]"
+          className="rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-white/70 aria-[current=page]:bg-white aria-[current=page]:text-primary"
           aria-current={key === snap.viewName ? "page" : undefined}>{label}</a>)}
       </nav>
       {snap.viewName === "overview" && <OverviewPanel snap={snap} actions={actions} preview={preview} now={now} />}

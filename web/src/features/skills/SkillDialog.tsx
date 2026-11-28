@@ -17,9 +17,9 @@ export function SkillEditor({ view, actions }: { view: SkillView; actions: Skill
   const conflict = view.conflict && view.conflict.name === form.name.trim() ? view.conflict : null;
   return (
     <form className="space-y-3" aria-label={title} noValidate onSubmit={(event) => { event.preventDefault(); actions.save(); }}>
-      {form.source === "import" && <p className="rounded-xl bg-[#FAF9F6] px-3 py-2 text-xs text-muted-foreground">{IMPORT_NOTICE}</p>}
+      {form.source === "import" && <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">{IMPORT_NOTICE}</p>}
       {!!view.warnings.length && (
-        <ul aria-label="导入提示" className="space-y-1 rounded-xl bg-[#FAF9F6] px-3 py-2 text-xs text-muted-foreground">
+        <ul aria-label="导入提示" className="space-y-1 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
           {view.warnings.map((warning) => <li key={warning}>{warning}</li>)}
         </ul>
       )}

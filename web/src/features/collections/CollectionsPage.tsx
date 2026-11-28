@@ -40,9 +40,9 @@ function AssetCard({ item, onReuse, onDelete, busy }: {
   const [copy, setCopy] = useState("");
   const isSnippet = item.kind === "snippet";
   const Icon = isSnippet ? Code2 : Bookmark;
-  return <article className="min-w-0 space-y-3 rounded-2xl border bg-white p-4 shadow-xs sm:p-5">
+  return <article className="prompt-card space-y-3">
     <header className="flex items-start gap-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#F4F1EA] text-primary"><Icon className="size-4" /></span>
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted text-primary"><Icon className="size-4" /></span>
       <div className="min-w-0 flex-1">
         <h3 className="font-semibold wrap-anywhere">{item.title}</h3>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -53,11 +53,11 @@ function AssetCard({ item, onReuse, onDelete, busy }: {
       </div>
     </header>
     {!!item.tags.length && <ul className="flex flex-wrap gap-1.5" aria-label="标签">
-      {item.tags.map((tag) => <li key={tag} className="max-w-full rounded-full bg-[#F4F1EA] px-2 py-0.5 text-xs wrap-anywhere">#{tag}</li>)}
+      {item.tags.map((tag) => <li key={tag} className="max-w-full rounded-full bg-muted px-2 py-0.5 text-xs wrap-anywhere">#{tag}</li>)}
     </ul>}
     {item.note && <p className="text-sm whitespace-pre-wrap wrap-anywhere">{item.note}</p>}
     {isSnippet
-      ? <pre tabIndex={0} aria-label="代码预览" className="max-h-44 overflow-auto rounded-xl border bg-[#FAF9F6] p-3 font-mono text-xs leading-6"><code>{item.code}</code></pre>
+      ? <pre tabIndex={0} aria-label="代码预览" className="max-h-44 overflow-auto rounded-xl border bg-muted p-3 font-mono text-xs leading-6"><code>{item.code}</code></pre>
       : item.summary && <p className="line-clamp-3 text-sm text-muted-foreground wrap-anywhere">{item.summary}</p>}
     <footer className="flex flex-wrap items-center gap-2 border-t pt-3">
       {isSnippet && <Button variant="outline" size="sm" onClick={async () => {
@@ -196,7 +196,7 @@ export function CollectionsPage({ preview }: { preview: boolean }) {
   }
 
   return <div className="space-y-5">
-    <header className="flex flex-wrap items-end justify-between gap-4">
+    <header className="prompt-header">
       <div>
         <h2 className="text-2xl font-semibold tracking-tight">收藏</h2>
         <p className="mt-1 text-sm text-muted-foreground">保存常用代码和参考链接，随时带入 AI 助手。</p>
@@ -210,10 +210,10 @@ export function CollectionsPage({ preview }: { preview: boolean }) {
 
     <div className="grid items-start gap-5 xl:grid-cols-12">
       <section className="min-w-0 space-y-3 xl:col-span-8" aria-label="资产列表">
-        <div className="space-y-3 rounded-2xl border bg-white p-3 sm:p-4">
+        <div className="prompt-filter space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             {filters.map(({ value, label }) => <Button key={value} size="sm" variant={type === value ? "secondary" : "ghost"}
-              className={`rounded-full ${type === value ? "bg-[#F4F1EA] text-primary" : ""}`}
+              className={`rounded-full ${type === value ? "bg-muted text-primary" : ""}`}
               aria-pressed={type === value} onClick={() => setType(value)}>{label}<span className="text-xs tabular-nums">{counts[value]}</span></Button>)}
             <label className="relative min-w-0 flex-1 basis-40 sm:ml-auto sm:max-w-64">
               <Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
@@ -227,12 +227,12 @@ export function CollectionsPage({ preview }: { preview: boolean }) {
           </div>}
         </div>
 
-        {loadError && <div role="alert" className="rounded-2xl border bg-white p-3">{loadError} <Button variant="ghost" size="sm" onClick={refresh}>重试</Button></div>}
+        {loadError && <div role="alert" className="prompt-card text-sm text-destructive">{loadError} <Button variant="ghost" size="sm" onClick={refresh}>重试</Button></div>}
         {!loaded && !loadError && <p role="status">正在读取资产…</p>}
         {visible.map((item) => <AssetCard key={`${item.kind}:${assetId(item)}`} item={item} busy={busy || preview}
           onDelete={() => { setFeedback({ error: "", notice: "" }); setDeleting(item); }}
           onReuse={() => { setActive(item); focusPanel(); }} />)}
-        {loaded && !visible.length && <div className="space-y-3 rounded-2xl border border-dashed bg-white p-6">
+        {loaded && !visible.length && <div className="prompt-card space-y-3">
           <h3 className="font-semibold">{assets.length ? "没有匹配的资产" : "建立你的第一份资产"}</h3>
           <p className="text-sm text-muted-foreground">{assets.length ? "试试缩短关键词或清空筛选。" : "保存一段常用代码，或从 AI 日报与 GitHub 热榜收藏值得回看的内容。"}</p>
           <div className="flex flex-wrap items-center gap-2">{assets.length
@@ -246,7 +246,7 @@ export function CollectionsPage({ preview }: { preview: boolean }) {
         </div>}
       </section>
 
-      <section ref={panel} tabIndex={-1} className="min-w-0 space-y-3 rounded-2xl border bg-[#F4F1EA] p-4 sm:p-5 xl:sticky xl:top-4 xl:col-span-4" aria-label="新建与复用工作台">
+      <section ref={panel} tabIndex={-1} className="prompt-card space-y-3 xl:sticky xl:top-4 xl:col-span-4" aria-label="新建与复用工作台">
         <h3 className="pane-title">新建与复用工作台</h3>
         {feedback.notice && <p role="status" className="text-sm text-muted-foreground">{feedback.notice}</p>}
         {feedback.error && !deleting && <p role="alert" className="text-sm text-destructive">{feedback.error}</p>}

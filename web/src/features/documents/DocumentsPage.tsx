@@ -197,7 +197,7 @@ export function DocumentsPage({ preview, onContinue }: {
               }}><Input aria-label="新标签" className="h-8 w-36" maxLength={40} value={newTag} onChange={(event) => setNewTag(event.target.value)} />
                 <Button type="submit" size="sm" disabled={blocked || !newTag.trim() || document.tags.includes(newTag.trim())}>添加</Button></form>}
             </div>}
-            {document && expanded === name && <div className="space-y-2 rounded-xl bg-[#F4F1EA] p-3">
+            {document && expanded === name && <div className="space-y-2 rounded-xl bg-muted p-3">
               {chunks[document.id]?.truncated && <p className="text-xs text-muted-foreground">预览前 64,000 字符。</p>}
               {!chunks[document.id]?.items.length && <p className="text-sm text-muted-foreground">没有可选文字片段。</p>}
               {chunks[document.id]?.items.map((chunk) => <details key={chunk.index} className="rounded-lg border bg-white p-2">

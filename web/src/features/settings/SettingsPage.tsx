@@ -162,7 +162,7 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
         </div>
         <p className="text-sm text-muted-foreground">按场景分配默认模型，点击下方模型标签编辑接口参数。</p>
       </header>
-      <div className="space-y-3 rounded-2xl bg-[#F4F1EA] p-4">
+      <div className="space-y-3 rounded-2xl bg-muted p-4">
         <h3 className="text-sm font-semibold">场景默认模型分配</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           {(["global_profile", "assistant_profile"] as const).map((field) => (
@@ -321,7 +321,7 @@ function WorkspaceInfo({ workspace, preview }: { workspace: Settings["workspace"
       </h2>
       <dl className="space-y-3 text-sm">
         {([["source", "材料目录 · 只读访问", workspace.source_dir], ["data", "应用数据目录", workspace.data_dir]] as const).map(([key, label, path]) => (
-          <div key={key} className="rounded-xl border bg-[#F4F1EA] p-3">
+          <div key={key} className="rounded-xl border bg-muted p-3">
             <div className="flex items-center justify-between gap-2">
               <dt className="text-xs text-muted-foreground">{label}</dt>
               <div className="flex">

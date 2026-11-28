@@ -50,7 +50,7 @@ export function FeedTasks({ source, items, loading, error, disabled, save, compl
       <div><h2 className="pane-title">{title}</h2>{source === "reminders" && <p className="text-xs text-muted-foreground">{localTimeZone()}</p>}</div>
       <Button size="sm" variant="outline" aria-expanded={adding} disabled={disabled} onClick={() => setAdding(!adding)}><Plus aria-hidden="true" />{adding ? "收起表单" : "快速添加"}</Button>
     </header>
-    {adding && <div className="rounded-xl bg-[#F4F1EA] p-3"><FeedTaskForm source={source} disabled={disabled} save={async (...args) => { await save(...args); setAdding(false); }} /></div>}
+    {adding && <div className="rounded-xl bg-muted p-3"><FeedTaskForm source={source} disabled={disabled} save={async (...args) => { await save(...args); setAdding(false); }} /></div>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {loading ? <p role="status" className="text-sm text-muted-foreground">正在读取…</p> : !items.length && !error
       ? <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">当前没有{title}，可用上方「快速添加」新建。</p> : null}

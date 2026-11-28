@@ -120,7 +120,7 @@ export function FeedPage({ preview }: { preview: boolean }) {
   const newsCount = tasks.news?.filter((row) => !row.completed_at).length ?? 0;
   const counts = { reminders: reminderCount, news: newsCount, github: unread.length, all: reminderCount + newsCount + unread.length };
   return <div className="min-w-0 space-y-4">
-    <header className="flex flex-wrap items-center justify-between gap-3">
+    <header className="prompt-header">
       <div><h2 className="text-[28px] font-semibold leading-tight">变更与消息流</h2>
         <p role="status" className="mt-1 text-xs text-muted-foreground">{loading ? "正在读取动态…" : updated ? `本次读取 · ${updated.toLocaleTimeString("zh-CN")}` : "汇总本机提醒、新闻行动与 GitHub"}</p>
       </div>
@@ -129,9 +129,9 @@ export function FeedPage({ preview }: { preview: boolean }) {
         <Button size="sm" variant="outline" title="标记当前同步页的 GitHub 通知，保留提醒和待办状态" disabled={disabled || !unread.length} onClick={() => void mark(unread)}><CheckCheck aria-hidden="true" />全部标为已读</Button>
       </div>
     </header>
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-3">
+    <div className="prompt-filter flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap gap-1" role="group" aria-label="动态来源">
-        {sections.map(([key, label]) => <Button size="sm" variant={filter === key ? "secondary" : "ghost"} className={filter === key ? "rounded-full bg-[#F4F1EA] text-[#9A4626]" : "rounded-full"}
+        {sections.map(([key, label]) => <Button size="sm" variant={filter === key ? "secondary" : "ghost"} className={filter === key ? "rounded-full bg-muted text-primary" : "rounded-full"}
           key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} <span className="tabular-nums">{counts[key]}</span></Button>)}
       </div>
       <label className="flex items-center gap-2 text-xs"><Switch checked={openOnly} onCheckedChange={setOpenOnly} />仅看未读 / 未完成</label>
@@ -159,7 +159,7 @@ export function FeedPage({ preview }: { preview: boolean }) {
           })} />}
       </div>
       <aside className="min-w-0 space-y-4 lg:sticky lg:top-4 lg:col-span-4">
-        <section className="space-y-3 rounded-2xl border bg-[#F4F1EA] p-4">
+        <section className="prompt-card space-y-3">
           <h2 className="pane-title">快速新建</h2>
           <div className="flex flex-wrap gap-1" role="group" aria-label="新建类型">
             {(["reminders", "news"] as const).map((kind) => <Button key={kind} size="sm" variant={source === kind ? "outline" : "ghost"}

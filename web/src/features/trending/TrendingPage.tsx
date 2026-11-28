@@ -39,7 +39,7 @@ export function TrendingList({ feed, visible = feed.items, actions, header = tru
       <ol className="divide-y">{visible.map((repo) => {
         const rank = feed.items.indexOf(repo) + 1;
         return <li key={repo.full_name} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-          <span className={`w-7 shrink-0 rounded-md text-center text-sm tabular-nums ${rank <= 3 ? "bg-[#f7e7da] font-semibold text-primary" : "text-muted-foreground"}`}>{rank}</span>
+          <span className={`w-7 shrink-0 rounded-md text-center text-sm tabular-nums ${rank <= 3 ? "bg-accent font-semibold text-primary" : "text-muted-foreground"}`}>{rank}</span>
           <div className="min-w-0 flex-1 space-y-2">
             <p className="flex flex-wrap items-baseline justify-between gap-x-3">
               {repo.url.startsWith(GITHUB) ? <a className="work-link font-semibold wrap-anywhere" href={repo.url} target="_blank" rel="noreferrer">{repo.full_name}</a> :
@@ -48,7 +48,7 @@ export function TrendingList({ feed, visible = feed.items, actions, header = tru
             </p>
             {repo.description && <p className="text-sm leading-relaxed text-muted-foreground wrap-anywhere">{repo.description}</p>}
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              {repo.language && <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: languageColors[repo.language] ?? "#8a796b" }} />{repo.language}</span>}
+              {repo.language && <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: languageColors[repo.language] ?? "var(--muted-foreground)" }} />{repo.language}</span>}
               {topics.filter(([, pattern]) => pattern.test(corpus(repo))).map(([label]) => <span key={label} className="work-tag">{label}</span>)}
             </div>
             {actions?.(repo)}

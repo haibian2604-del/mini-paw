@@ -78,7 +78,7 @@ function PromptForm({ original, onDone, onCancel }: { original?: Prompt; onDone:
     <label className="grid gap-1.5 text-sm font-medium">名称<Input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required disabled={busy} /></label>
     <div className="space-y-2">
       <label htmlFor="prompt-body" className="text-sm font-medium">正文</label>
-      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#F4F1EA] p-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-muted p-2">
         <span className="text-xs text-muted-foreground">快捷插入</span>
         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => insert("目标内容")}>{"{{目标内容}}"}</Button>
         <Input aria-label="自定义变量名" className="h-8 w-36 bg-white" placeholder="自定义变量名" value={variable} onChange={(event) => setVariable(event.target.value)} />
@@ -116,7 +116,7 @@ function PromptPreview({ prompt, preview }: { prompt: Prompt; preview: boolean }
         <Textarea rows={2} value={values[variable] ?? ""} placeholder={`填写${variable}`} onChange={(event) => { setValues({ ...values, [variable]: event.target.value }); setStatus(""); }} />
       </label>)}</div> : <p className="text-sm text-muted-foreground">此模板没有变量，可以直接复用。</p>}
     <div className="space-y-2"><h3 className="text-sm font-semibold">实时渲染预览</h3>
-      <div className="max-h-72 overflow-auto rounded-xl border bg-[#F4F1EA] p-4 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere select-text">{rendered}</div>
+      <div className="max-h-72 overflow-auto rounded-xl border bg-muted p-4 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere select-text">{rendered}</div>
       {variables.some((name) => !values[name]) && <p className="text-xs text-muted-foreground">未填写的变量会保留占位符。</p>}
       {tooLong && <p role="alert" className="text-xs text-destructive">结果超过对话输入上限 4000 字符，请缩短后发送。</p>}
     </div>

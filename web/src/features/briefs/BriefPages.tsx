@@ -30,7 +30,7 @@ function BriefList({ briefs, path }: { briefs: Brief[]; path: string }) {
         const formats = [...new Set(brief.sources.map(format).filter(Boolean))];
         const excerpt = (brief.summary ?? brief.markdown).replace(/^[#>*\s]+/gm, "").trim();
         return <TableRow key={brief.id}
-          className={`cursor-pointer ${selected ? "bg-[#F4F1EA] outline -outline-offset-1 outline-[#9A4626]/45" : ""}`}
+          className={`cursor-pointer ${selected ? "bg-muted outline -outline-offset-1 outline-primary/45" : ""}`}
           onClick={(event) => { if (!(event.target as Element).closest("a")) window.location.hash = href; }}>
           <TableCell className="min-w-28 whitespace-normal wrap-anywhere">
             <a className="block font-semibold hover:underline" href={href} aria-current={selected ? "page" : undefined}>{brief.title}</a>
@@ -102,7 +102,7 @@ function BriefReader({ brief, preview, onRemoved }: { brief: Brief; preview: boo
       {brief.sources.length ? <ul className="space-y-2">
         {brief.sources.map((source) => <li key={source.source_id}>
           <button id={`brief-source-${source.source_id}`} type="button" aria-pressed={selected === source.source_id}
-            className={`block w-full rounded-xl border p-3 text-left wrap-anywhere ${selected === source.source_id ? "border-primary bg-[#F4F1EA]" : "hover:bg-[#FAF9F6]"}`}
+            className={`block w-full rounded-xl border p-3 text-left wrap-anywhere ${selected === source.source_id ? "border-primary bg-muted" : "hover:bg-muted"}`}
             onClick={() => setSelected(source.source_id)}>
             <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
               <span className="work-tag">[{source.source_id}]</span>{source.name}
