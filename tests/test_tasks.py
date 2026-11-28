@@ -120,7 +120,7 @@ def test_plan_stream_persists_awaiting_task(tmp_path):
 
     async def scenario():
         seen = []
-        async def fake(config, messages):
+        async def fake(config, messages, effort):
             seen.append(list(messages))
             yield PLAN_JSON[:half]
             yield PLAN_JSON[half:]
@@ -152,7 +152,7 @@ def test_plan_ignores_fenced_json(tmp_path):
     settings, db = prepare(tmp_path)
 
     async def scenario():
-        async def fake(config, messages):
+        async def fake(config, messages, effort):
             yield f"```json\n{PLAN_JSON}\n```"
         app = create_app(settings)
         async with app.router.lifespan_context(app):
@@ -179,7 +179,7 @@ def test_plan_invalid_rejected(tmp_path, output):
     settings, db = prepare(tmp_path)
 
     async def scenario():
-        async def fake(config, messages):
+        async def fake(config, messages, effort):
             yield output
         app = create_app(settings)
         async with app.router.lifespan_context(app):
@@ -202,7 +202,7 @@ def test_plan_invalid_rejected(tmp_path, output):
 def test_duplicate_request_id_returns_existing_task(tmp_path):
     settings, db = prepare(tmp_path)
     calls = []
-    async def fake(config, messages):
+    async def fake(config, messages, effort):
         calls.append(messages)
         yield PLAN_JSON
     app = create_app(settings)
@@ -237,7 +237,7 @@ def test_plan_preconditions(tmp_path, change, unconfigured, chat_busy, status, c
         async def forbidden(*args):
             pytest.fail("Rejected request reached model")
             yield ""
-        async def chatting(config, messages):
+        async def chatting(config, messages, effort):
             yield "回答中"
             await asyncio.Event().wait()
         app = create_app(settings)
@@ -263,7 +263,7 @@ def test_plan_stream_disconnect_marks_cancelled_and_releases_slot(tmp_path):
 
     async def scenario():
         closed = asyncio.Event()
-        async def fake(config, messages):
+        async def fake(config, messages, effort):
             try:
                 yield PLAN_JSON[:10]
                 await asyncio.Event().wait()
@@ -330,7 +330,7 @@ def run_path(task_id):
     return f"/api/tasks/{task_id}/run/stream"
 
 
-async def plan_model(config, messages):
+async def plan_model(config, messages, effort):
     yield PLAN_JSON
 
 
@@ -361,7 +361,7 @@ def test_run_executes_steps_in_order_with_previous_outputs(tmp_path):
 
     async def scenario():
         seen = []
-        async def running(config, messages):
+        async def running(config, messages, effort):
             seen.append(messages)
             yield f"输出{len(seen)}"
         app = create_app(settings)
@@ -404,7 +404,7 @@ def test_sources_never_persisted(tmp_path):
 
     async def scenario():
         seen = []
-        async def running(config, messages):
+        async def running(config, messages, effort):
             seen.append(messages)
             yield "输出"
         app = create_app(settings)
@@ -429,7 +429,7 @@ def test_step_failure_stops_remaining_steps(tmp_path):
 
     async def scenario():
         calls = []
-        async def failing(config, messages):
+        async def failing(config, messages, effort):
             calls.append(messages)
             yield "半段"
             raise RuntimeError("model broke")
@@ -456,7 +456,7 @@ def test_run_starts_only_once_from_awaiting_confirmation(tmp_path):
 
     async def scenario():
         release, calls = asyncio.Event(), []
-        async def running(config, messages):
+        async def running(config, messages, effort):
             calls.append(messages)
             yield "输出"
             await release.wait()
@@ -521,7 +521,7 @@ def test_run_rejected_while_chat_generating(tmp_path):
     settings, db = prepare(tmp_path)
 
     async def scenario():
-        async def chatting(config, messages):
+        async def chatting(config, messages, effort):
             yield "回答中"
             await asyncio.Event().wait()
         app = create_app(settings)
@@ -545,7 +545,7 @@ def test_disconnect_cancels_run_and_releases_slot(tmp_path):
 
     async def scenario():
         closed, calls = asyncio.Event(), []
-        async def running(config, messages):
+        async def running(config, messages, effort):
             calls.append(messages)
             if len(calls) == 1:
                 yield "输出1"
@@ -593,7 +593,7 @@ def test_run_records_executing_model(tmp_path):
 
     async def scenario():
         seen = []
-        async def running(config, messages):
+        async def running(config, messages, effort):
             seen.append(config.model_id)
             yield "输出"
         app = create_app(settings)
@@ -639,7 +639,7 @@ def test_saved_profile_plans_and_executes_with_its_model(tmp_path):
 
     async def scenario():
         seen = []
-        async def running(config, messages):
+        async def running(config, messages, effort):
             seen.append((config.model_id, config.model_base_url, config.model_api_key))
             yield "输出"
         app = create_app(settings)
@@ -666,7 +666,7 @@ def test_history_run_falls_back_to_the_recorded_profile(tmp_path):
 
     async def scenario():
         seen = []
-        async def running(config, messages):
+        async def running(config, messages, effort):
             seen.append(config.model_id)
             yield "输出"
         app = create_app(settings)
@@ -692,11 +692,11 @@ def test_role_snapshot_reaches_plan_and_every_step_and_outlives_the_preset(tmp_p
     preset_id = create_preset(db, ROLE["name"], ROLE["instructions"])["id"]
     seen = []
 
-    async def planning(config, messages):
+    async def planning(config, messages, effort):
         seen.append(messages)
         yield PLAN_JSON
 
-    async def running(config, messages):
+    async def running(config, messages, effort):
         seen.append(messages)
         yield f"输出{len(seen)}"
 
@@ -787,7 +787,7 @@ def test_run_executes_only_reviewed_steps_and_can_save_deliverable(tmp_path):
     settings, db = prepare(tmp_path)
     received = []
 
-    async def model(config, messages):
+    async def model(config, messages, effort):
         received.append(json.loads(messages[1]["content"]))
         yield "# 交付物"
 
@@ -844,7 +844,7 @@ def test_skill_snapshot_reaches_plan_and_every_step_and_outlives_the_skill(tmp_p
     update_preset(db, preset_id, ROLE["name"], ROLE["instructions"], skill_ids=[skill_id])
     seen = []
 
-    async def model(config, messages):
+    async def model(config, messages, effort):
         seen.append(messages)
         yield PLAN_JSON if len(seen) == 1 else f"输出{len(seen) - 1}"  # 第一次是规划，之后是各步执行
 
@@ -902,7 +902,7 @@ def test_without_skill_messages_stay_byte_identical(tmp_path):
     preset_id = create_preset(db, ROLE["name"], ROLE["instructions"])["id"]
     seen = []
 
-    async def model(config, messages):
+    async def model(config, messages, effort):
         seen.append(messages)
         yield PLAN_JSON if len(seen) == 1 else f"输出{len(seen) - 1}"
 
@@ -940,7 +940,7 @@ def test_task_without_skill_reports_null_snapshot_and_runs_without_skill(tmp_pat
     settings, db = prepare(tmp_path)
     seen = []
 
-    async def running(config, messages):
+    async def running(config, messages, effort):
         seen.append(messages)
         yield "输出"
 
@@ -1034,7 +1034,7 @@ def test_busy_generation_precedes_the_skill_lookup(tmp_path):
 
     async def scenario():
         release = asyncio.Event()
-        async def chatting(config, messages):
+        async def chatting(config, messages, effort):
             yield "回答中"
             await release.wait()
         async def forbidden(*args):
@@ -1076,7 +1076,7 @@ def test_run_with_skill_sends_the_snapshot_to_the_edited_step(tmp_path):
     skill_id = create_skill(db, SKILL["name"], SKILL["description"], SKILL["body"])["id"]
     seen = []
 
-    async def running(config, messages):
+    async def running(config, messages, effort):
         seen.append(messages)
         yield "输出"
 
@@ -1104,7 +1104,7 @@ def test_disconnect_cancels_run_with_skill_and_releases_slot(tmp_path):
     skill_id = create_skill(db, SKILL["name"], SKILL["description"], SKILL["body"])["id"]
     seen, closed = [], asyncio.Event()
 
-    async def running(config, messages):
+    async def running(config, messages, effort):
         seen.append(messages)
         if len(seen) == 1:
             yield "输出1"
@@ -1164,7 +1164,7 @@ def test_role_owns_multiple_skill_snapshots_and_boundary(tmp_path):
     preset = create_preset(db, "验收角色", "负责验收", boundary="职责为文档核对", skill_ids=[first, second])
     seen = []
 
-    async def model(config, messages):
+    async def model(config, messages, effort):
         seen.append(messages)
         yield PLAN_JSON
 

@@ -73,7 +73,7 @@ async def stream(selection: BriefRequest, request: Request):
         } for source in sources]
         create_run(state.db_path, id, selection.topic, references, settings.model_id)
         return GenerationResponse(
-            generate(id, state.db_path, settings, selection.topic, sources, state.model_stream),
+            generate(id, state.db_path, settings, selection.topic, sources, state.model_stream, "default"),
             state=state, on_cancel=lambda: finish_run(state.db_path, id, "cancelled"),
         )
     except BaseException:

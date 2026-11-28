@@ -73,14 +73,14 @@ def parse_plan(text: str) -> list[dict]:
 
 
 async def plan_stream(
-    task_id: str, db_path: Path, settings: Settings, model_stream,
+    task_id: str, db_path: Path, settings: Settings, model_stream, effort,
 ) -> AsyncIterator[str]:
     yield event("started", {"id": task_id})
     text = ""
     try:
         task = get_task(db_path, task_id)
         async with aclosing(model_deltas(
-            settings, build_plan_messages(task["goal"], task["role_instructions"], skill_snapshot(task)), model_stream,
+            settings, build_plan_messages(task["goal"], task["role_instructions"], skill_snapshot(task)), model_stream, effort,
         )) as output:
             async for delta in output:
                 text += delta
@@ -129,7 +129,7 @@ def build_step_messages(
 
 
 def start_run_stream(
-    task_id: str, db_path: Path, settings: Settings, sources: list[dict], model_stream,
+    task_id: str, db_path: Path, settings: Settings, sources: list[dict], model_stream, effort,
 ) -> tuple[AsyncIterator[str], Callable[[], None]]:
     current_step = None  # 进行中的步骤行；GenerationResponse 在流结束时调用 cancel()
 
@@ -153,7 +153,7 @@ def start_run_stream(
                 result = ""
                 async with aclosing(model_deltas(
                     settings, build_step_messages(task["goal"], sources, task["steps"], step["step_index"],
-                                                  task["role_instructions"], skill_snapshot(task)), model_stream,
+                                                  task["role_instructions"], skill_snapshot(task)), model_stream, effort,
                 )) as output:
                     async for delta in output:
                         result += delta

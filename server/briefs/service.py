@@ -39,12 +39,12 @@ class GenerationError(Exception):
         super().__init__(message)
 
 
-async def model_deltas(settings: Settings, messages: list[dict[str, str]], model_stream) -> AsyncIterator[str]:
+async def model_deltas(settings: Settings, messages: list[dict[str, str]], model_stream, effort) -> AsyncIterator[str]:
     length = 0
     nonblank = False
     try:
         async with asyncio.timeout(MODEL_TIMEOUT):
-            async with aclosing(model_stream(settings, messages)) as output:
+            async with aclosing(model_stream(settings, messages, effort)) as output:
                 async for delta in output:
                     length += len(delta)
                     if length > MAX_OUTPUT:
@@ -62,12 +62,12 @@ async def model_deltas(settings: Settings, messages: list[dict[str, str]], model
 
 
 async def generate(
-    id: str, db_path: Path, settings: Settings, topic: str, sources: list[dict], model_stream,
+    id: str, db_path: Path, settings: Settings, topic: str, sources: list[dict], model_stream, effort,
 ) -> AsyncIterator[str]:
     yield event("started", {"id": id})
     text = ""
     try:
-        async with aclosing(model_deltas(settings, build_messages(topic, sources), model_stream)) as output:
+        async with aclosing(model_deltas(settings, build_messages(topic, sources), model_stream, effort)) as output:
             async for delta in output:
                 text += delta
                 yield event("delta", {"text": delta})

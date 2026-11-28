@@ -31,7 +31,7 @@ def suggestion_workspace(tmp_path):
 def test_confirmed_suggestion_only_creates_version_after_save(suggestion_workspace):
     app, client, body = suggestion_workspace
     seen = []
-    async def fake(settings, messages):
+    async def fake(settings, messages, effort):
         seen.extend(messages)
         yield "# Suggested resume"
     app.state.model_stream = fake

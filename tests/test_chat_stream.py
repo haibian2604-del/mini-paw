@@ -94,7 +94,7 @@ def test_second_turn_receives_prior_pair(tmp_path):
 
     async def scenario():
         seen = []
-        async def fake(config, messages):
+        async def fake(config, messages, effort):
             seen.append(list(messages))
             yield "第一答"
         app = create_app(settings)
@@ -129,7 +129,7 @@ def test_context_window_keeps_last_ten_turns(tmp_path):
 
     async def scenario():
         seen = []
-        async def fake(config, messages):
+        async def fake(config, messages, effort):
             seen.append(list(messages))
             yield "新答"
         app = create_app(settings)
@@ -158,7 +158,7 @@ def test_failed_and_cancelled_turns_excluded_from_context(tmp_path):
 
     async def scenario():
         seen = []
-        async def fake(config, messages):
+        async def fake(config, messages, effort):
             seen.append(list(messages))
             yield "回答"
         app = create_app(settings)
@@ -179,7 +179,7 @@ def test_sources_scoped_to_current_turn(tmp_path):
 
     async def scenario():
         seen = []
-        async def fake(config, messages):
+        async def fake(config, messages, effort):
             seen.append(list(messages))
             yield "回答引用 [S1]"
         app = create_app(settings)
@@ -210,7 +210,7 @@ def test_sources_scoped_to_current_turn(tmp_path):
 def test_duplicate_request_id_returns_existing_turn(tmp_path):
     settings, db, session_id, path = prepare(tmp_path)
     calls = []
-    async def fake(config, messages):
+    async def fake(config, messages, effort):
         calls.append(messages)
         yield "第一答"
     app = create_app(settings)
@@ -230,7 +230,7 @@ def test_generation_error_marks_failed_and_releases_slot(tmp_path):
     settings, db, session_id, path = prepare(tmp_path)
 
     async def scenario():
-        async def fake(config, messages):
+        async def fake(config, messages, effort):
             raise GenerationError("model_timeout", "模型响应超时，请重试。")
             yield ""
         app = create_app(settings)
@@ -256,7 +256,7 @@ def test_disconnect_cancels_turn_and_releases_slot(tmp_path):
 
     async def scenario():
         closed = asyncio.Event()
-        async def fake(config, messages):
+        async def fake(config, messages, effort):
             try:
                 yield "第一"
                 await asyncio.Event().wait()
@@ -337,7 +337,7 @@ def test_saved_model_selection_survives_restart_and_routes_only_selected_turn(tm
     app = create_app(settings)
     seen = []
 
-    async def fake_stream(config, messages):
+    async def fake_stream(config, messages, effort):
         seen.append((config.model_id, config.model_base_url, config.model_api_key))
         yield "答复"
 

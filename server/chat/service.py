@@ -30,13 +30,13 @@ def build_chat_messages(completed_turns: list[dict], text: str, sources: list[di
 
 async def generate(
     turn_id: str, db_path: Path, settings: Settings, text: str, sources: list[dict],
-    completed_turns: list[dict], model_stream,
+    completed_turns: list[dict], model_stream, effort,
 ) -> AsyncIterator[str]:
     yield event("started", {"id": turn_id})
     assistant_text = ""
     try:
         async with aclosing(model_deltas(
-            settings, build_chat_messages(completed_turns, text, sources), model_stream,
+            settings, build_chat_messages(completed_turns, text, sources), model_stream, effort,
         )) as output:
             async for delta in output:
                 assistant_text += delta

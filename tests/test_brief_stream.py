@@ -71,7 +71,7 @@ class StreamConnection:
 
 def test_model_receives_only_confirmed_payload(settings):
     seen = []
-    async def fake(config, messages):
+    async def fake(config, messages, effort):
         seen.extend(messages)
         yield "Result [S2]"
 

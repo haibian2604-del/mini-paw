@@ -81,7 +81,7 @@ async def plan(selection: PlanRequest, request: Request):
                     skill_name=skill and skill["name"], skill_description=skill and skill["description"],
                     skill_body=skill and skill["body"], reasoning_effort=selection.reasoning_effort)
         return GenerationResponse(
-            plan_stream(task_id, state.db_path, settings, state.model_stream),
+            plan_stream(task_id, state.db_path, settings, state.model_stream, selection.reasoning_effort),
             state=state, on_cancel=lambda: finish_task(state.db_path, task_id, "cancelled"),
         )
     except BaseException:
@@ -145,7 +145,8 @@ async def run(task_id: str, selection: RunRequest, request: Request):
     # Check and assignment have no await between them in the single-process server.
     state.generation_busy = True
     try:
-        stream, cancel = start_run_stream(task_id, state.db_path, settings, sources, state.model_stream)
+        stream, cancel = start_run_stream(task_id, state.db_path, settings, sources, state.model_stream,
+                                          task["reasoning_effort"])
         return GenerationResponse(stream, state=state, on_cancel=cancel)
     except BaseException:
         state.generation_busy = False

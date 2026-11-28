@@ -9,7 +9,6 @@ class Settings(BaseModel):
     data_dir: Path
     model_base_url: str | None = None
     model_id: str | None = None
-    reasoning_effort: str = "default"
     model_supports_reasoning: bool = False
     model_api_key: str | None = Field(default=None, repr=False)
 

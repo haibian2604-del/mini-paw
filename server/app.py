@@ -120,6 +120,7 @@ def create_app(settings: Settings, keychain=None) -> FastAPI:
         interrupt_chat_running(app.state.db_path)
         interrupt_task_running(app.state.db_path)
         app.state.generation_busy = False
+        # model_stream 契约：(settings, messages, effort) -> AsyncIterator[str]
         app.state.model_stream = stream_model
         app.state.daily_client = DailyClient()
         app.state.trending_client = TrendingClient()

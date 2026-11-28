@@ -42,7 +42,7 @@ async def suggestions(id: str, state, data: SuggestionInput, settings):
     ]
     result = ""
     try:
-        async with aclosing(model_deltas(settings, messages, state.model_stream)) as output:
+        async with aclosing(model_deltas(settings, messages, state.model_stream, "default")) as output:
             async for delta in output:
                 result += delta
                 yield event("delta", {"text": delta})

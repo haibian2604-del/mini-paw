@@ -40,7 +40,7 @@ def test_news_assets_persist_and_completed_chat_transfers_once(tmp_path):
         body = {"session_id": session, "date": "2026-11-24"}
         assert client.post("/api/ai-daily/brief", headers=ORIGIN, json=body).status_code == 409
 
-        async def model_stream(settings, messages):
+        async def model_stream(settings, messages, effort):
             yield "三条趋势与来源"
         app.state.model_stream = model_stream
         assert client.post(f"/api/chat/sessions/{session}/stream", headers=ORIGIN, json={

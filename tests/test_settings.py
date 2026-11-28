@@ -140,7 +140,7 @@ def test_suggestions_hold_settings_snapshot(config):
     from types import SimpleNamespace
     from server.careers.suggestions import SuggestionInput, suggestions
     seen = []
-    async def model(settings, messages):
+    async def model(settings, messages, effort):
         seen.append(settings.model_id)
         yield "建议"
     async def run():
@@ -411,7 +411,7 @@ def test_open_workspace_only_allows_configured_paths(config, monkeypatch):
 def test_routed_generation_uses_scene_models_and_task_keeps_planning_profile(config):
     app = create_app(config)
     called = []
-    async def model_stream(settings, messages):
+    async def model_stream(settings, messages, effort):
         called.append(settings.model_id)
         if "规划" in messages[0]["content"] or "JSON" in messages[0]["content"]:
             yield '[{"title":"总结","description":"生成总结"}]'

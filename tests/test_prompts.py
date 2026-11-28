@@ -91,7 +91,7 @@ def test_template_edit_and_delete_leave_sent_messages_intact(tmp_path):
     session = chat_repo.create_session(db)
     path = f"/api/chat/sessions/{session['id']}/stream"
 
-    async def fake(config, messages):
+    async def fake(config, messages, effort):
         yield "已收到"
     app = create_app(settings)
     with TestClient(app, base_url=ORIGIN) as client:

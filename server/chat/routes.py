@@ -124,7 +124,8 @@ async def stream(id: str, selection: ChatRequest, request: Request):
                            [source["name"] for source in sources])
         completed = [item for item in session["turns"] if item["status"] == "completed"]
         return GenerationResponse(
-            generate(turn["id"], state.db_path, settings, selection.text, sources, completed, state.model_stream),
+            generate(turn["id"], state.db_path, settings, selection.text, sources, completed, state.model_stream,
+                     selection.reasoning_effort),
             state=state, on_cancel=lambda: finish_turn(state.db_path, turn["id"], "cancelled"),
         )
     except BaseException:
