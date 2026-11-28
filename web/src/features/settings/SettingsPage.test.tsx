@@ -1,6 +1,71 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test, vi } from "vitest";
-import { SettingsPage } from "./SettingsPage";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { SettingsPage, type Settings } from "./SettingsPage";
+
+const settings: Settings = {
+  model: { base_url: "https://api.example.com/v1", model_id: "示例模型", key_configured: true, supports_reasoning: false },
+  models: [{ id: "deepseek", base_url: "https://api.deepseek.com", model_id: "deepseek-chat", key_configured: true, supports_reasoning: false }],
+  routing: { global_profile: "default", assistant_profile: "global" },
+  workspace: { source_dir: "材料目录", data_dir: "应用数据目录" },
+};
+
+let host: HTMLDivElement;
+let root: Root;
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockReset().mockImplementation(async (input, init) => {
+    const url = String(input);
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (url === "/api/settings") return Response.json(settings);
+    if (url === "/api/settings/model") return Response.json({ ...settings, model: { ...body, key_configured: true } });
+    if (url === "/api/settings/models") return Response.json({ id: "created", ...body });
+    if (url === "/api/settings/models/deepseek") return Response.json({ id: "deepseek", ...body });
+    return Response.json({});
+  });
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+function button(label: string) {
+  const found = [...host.querySelectorAll("button")].find((element) => element.textContent?.includes(label));
+  if (!found) throw new Error(`找不到按钮 ${label}`);
+  return found;
+}
+const reasoningSwitch = () => host.querySelector<HTMLElement>("form [role=\"switch\"]");
+
+async function click(label: string) {
+  await act(async () => button(label).click());
+}
+async function toggle() {
+  // Base UI 的 span 根节点转发点击到隐藏 checkbox；happy-dom 无法合成该转发，直接点击同一目标
+  await act(async () => host.querySelector<HTMLInputElement>("form input[type=\"checkbox\"]")!.click());
+}
+async function input(name: string, value: string) {
+  const field = host.querySelector<HTMLInputElement>(`[name="${name}"]`);
+  if (!field) throw new Error(`找不到输入框 ${name}`);
+  await act(async () => {
+    // 用原型上的原生 setter 绕过 React 的 value tracker，否则 onChange 不会触发
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+function payload(url: string, method: string) {
+  const call = fetchMock.mock.calls.find(([requested, init]) => requested === url && init?.method === method);
+  if (!call) throw new Error(`未捕获 ${method} ${url}`);
+  return JSON.parse(String(call[1]!.body));
+}
 
 test("preview settings are visibly disabled and never read real configuration", () => {
   const fetch = vi.spyOn(globalThis, "fetch");
@@ -24,4 +89,41 @@ test("service presets only offer OpenAI-compatible endpoints", () => {
     expect(html).not.toContain("https://api.deepseek.com/anthropic");
     expect(fetch).not.toHaveBeenCalled();
   } finally { fetch.mockRestore(); }
+});
+
+test("the reasoning support toggle renders with label and help text", () => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  try {
+    const html = renderToStaticMarkup(<SettingsPage preview />);
+    expect(html).toContain("支持思考模式");
+    expect(html).toContain("开启后可在 Chat 与任务中选择思考程度");
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { fetch.mockRestore(); }
+});
+
+test("a known reasoning combo prefills the toggle and a manual override survives save", async () => {
+  await act(async () => root.render(<SettingsPage />));
+  await click("deepseek-chat");
+  expect(reasoningSwitch()?.getAttribute("aria-checked")).toBe("false");
+  await input("model_id", "deepseek-flash");
+  expect(reasoningSwitch()?.getAttribute("aria-checked")).toBe("true");
+  await toggle();
+  expect(reasoningSwitch()?.getAttribute("aria-checked")).toBe("false");
+  await click("保存配置");
+  expect(payload("/api/settings/models/deepseek", "PUT")).toEqual(expect.objectContaining({ supports_reasoning: false }));
+});
+
+test("unknown combos keep the toggle off across the default and new-model save branches", async () => {
+  await act(async () => root.render(<SettingsPage />));
+  await input("base_url", "https://api.example.com/v1");
+  await input("model_id", "unknown-model");
+  expect(reasoningSwitch()?.getAttribute("aria-checked")).toBe("false");
+  await click("保存配置");
+  expect(payload("/api/settings/model", "PUT")).toEqual(expect.objectContaining({ supports_reasoning: false }));
+  await click("新增模型");
+  await input("api_key", "sk-test");
+  await input("base_url", "https://api.unknown.dev/v1");
+  await input("model_id", "mystery");
+  await click("保存配置");
+  expect(payload("/api/settings/models", "POST")).toEqual(expect.objectContaining({ supports_reasoning: false }));
 });

@@ -6,14 +6,15 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { guessReasoningSupport } from "@/features/assistant/reasoning";
 import { PlatformsPage } from "@/features/github/GithubConnection";
 import { api, useLoad } from "@/features/careers/api";
 
-type ModelConfig = { base_url: string; model_id: string; key_configured: boolean };
+type ModelConfig = { base_url: string; model_id: string; key_configured: boolean; supports_reasoning: boolean };
 export type SavedChatModel = ModelConfig & { id: string };
 type Routing = { global_profile: string; assistant_profile: string };
 export type ModelSettings = { model: ModelConfig; models: SavedChatModel[]; routing?: Routing };
-type Settings = ModelSettings & { workspace: { source_dir: string; data_dir: string } };
+export type Settings = ModelSettings & { workspace: { source_dir: string; data_dir: string } };
 
 const modelPresets = [
   { value: "https://api.deepseek.com", label: "DeepSeek · OpenAI" },
@@ -23,15 +24,15 @@ const modelPresets = [
   { value: "http://127.0.0.1:11434/v1", label: "本地 Ollama" },
 ];
 
-const emptyModel = { base_url: "", model_id: "", key_configured: false };
+const emptyModel = { base_url: "", model_id: "", key_configured: false, supports_reasoning: false };
 const example: Settings = {
-  model: { base_url: "https://api.example.com/v1", model_id: "示例模型", key_configured: false },
+  model: { base_url: "https://api.example.com/v1", model_id: "示例模型", key_configured: false, supports_reasoning: false },
   models: [],
   workspace: { source_dir: "示例材料目录", data_dir: "示例应用数据目录" },
 };
 
 function modelDraft(model: ModelConfig) {
-  return { base_url: model.base_url, model_id: model.model_id, api_key: "" };
+  return { base_url: model.base_url, model_id: model.model_id, api_key: "", supports_reasoning: model.supports_reasoning };
 }
 
 function ModelForm({ model: initial, models: initialModels, routing: initialRouting, preview }: ModelSettings & { preview: boolean }) {
@@ -55,7 +56,11 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
   useEffect(() => () => controller.current?.abort(), []);
 
   function edit(field: keyof typeof draft, value: string) {
-    setDraft((previous) => ({ ...previous, [field]: value }));
+    setDraft((previous) => {
+      const next = { ...previous, [field]: value };
+      if (field === "base_url" || field === "model_id") next.supports_reasoning = guessReasoningSupport(next.base_url, next.model_id);
+      return next;
+    });
     if (field !== "model_id") {
       setAvailableModels([]);
       setSelectedModels([]);
@@ -259,6 +264,14 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
               items={availableModels.map((id) => ({ value: id, label: id }))} />}
             <Input id="settings-model-id" name="model_id" value={draft.model_id} onChange={(event) => edit("model_id", event.target.value)}
               required maxLength={200} placeholder="选择或手动填写模型标识" />
+          </div>
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <Switch checked={draft.supports_reasoning} aria-describedby="model-reasoning-help"
+                onCheckedChange={(checked) => setDraft((previous) => ({ ...previous, supports_reasoning: checked }))} />
+              支持思考模式
+            </label>
+            <p id="model-reasoning-help" className="text-xs text-muted-foreground">开启后可在 Chat 与任务中选择思考程度</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t pt-4">
             <Button type="submit"><Save aria-hidden="true" />{busy === "save" ? "保存中…" : "保存配置"}</Button>

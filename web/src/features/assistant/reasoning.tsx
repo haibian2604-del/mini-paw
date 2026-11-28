@@ -31,6 +31,15 @@ export function reasoningOptions(settings?: ModelSettings, profile = "default"):
   return ["default"];
 }
 
+export function guessReasoningSupport(base_url: string, model_id: string): boolean {
+  let host: string;
+  try { host = new URL(base_url).hostname; } catch { return false; }
+  const name = model_id.toLowerCase();
+  if (host === "api.deepseek.com" && ["deepseek-flash", "deepseek-v4-pro"].includes(name)) return true;
+  if (host === "open.bigmodel.cn" && (["glm-5.3", "glm-5.3-flash", "glm-5.3-flashx"].includes(name) || name === "glm-5.2")) return true;
+  return false;
+}
+
 export function ReasoningSelect({ settings, profile, value, onChange, disabled }: {
   settings?: ModelSettings; profile: string; value: ReasoningEffort;
   onChange: (value: ReasoningEffort) => void; disabled?: boolean;
