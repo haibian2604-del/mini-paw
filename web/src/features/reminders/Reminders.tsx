@@ -15,7 +15,7 @@ type Reminder = {
 };
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-function useReminders() {
+export function useReminders() {
   const [attempt, setAttempt] = useState(0);
   const [items, setItems] = useState<Reminder[]>();
   const [error, setError] = useState("");

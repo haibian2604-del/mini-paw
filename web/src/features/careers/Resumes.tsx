@@ -28,7 +28,7 @@ export function Resumes() {
   const query = search.trim().toLowerCase();
   const visible = items.filter((item) => (format === "all" || item.format === format) &&
     [item.label, item.direction ?? ""].some((value) => value.toLowerCase().includes(query)));
-  const current = items.find((item) => item.id === selected) ?? visible[0];
+  const current = visible.find((item) => item.id === selected) ?? visible[0];
 
   function focusPanel() {
     requestAnimationFrame(() => {
@@ -65,14 +65,14 @@ export function Resumes() {
   return <div className="space-y-4">
     <header className="prompt-header">
       <div><h2 className="text-3xl font-semibold tracking-tight">简历版本</h2><p className="mt-1 text-sm text-muted-foreground">登记、预览与管理 PDF、HTML 和 Markdown 简历。</p></div>
-      <Button onClick={register}><Plus />登记新版本</Button>
+      <Button className="rounded-full" onClick={register}><Plus />登记新版本</Button>
     </header>
-    <div className="prompt-filter space-y-2">
+    <div className="work-pane space-y-2 rounded-[22px]!">
       <div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
-        <Input className="bg-white pl-9" aria-label="搜索简历版本" placeholder="搜索版本名称或岗位方向" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
+        <Input className="bg-background/60 pl-9" aria-label="搜索简历版本" placeholder="搜索版本名称或岗位方向" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
       <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="简历格式筛选">
         {formats.map(({ id, label }) => <Button key={id} size="sm" className="rounded-full" variant={format === id ? "default" : "outline"} aria-pressed={format === id} onClick={() => setFormat(id)}>
-          {label} <span className="tabular-nums">{id === "all" ? items.length : items.filter((item) => item.format === id).length}</span>
+          {label} <span className="tabular-nums">{versions.data && !versions.error && (id === "all" ? items.length : items.filter((item) => item.format === id).length)}</span>
         </Button>)}
       </div>
     </div>
@@ -81,15 +81,15 @@ export function Resumes() {
       <Button size="sm" variant="ghost" onClick={() => { setError(""); versions.refresh(); }}>刷新</Button></p>}
     <div className="grid items-start gap-4 lg:grid-cols-12">
       <section className="min-w-0 space-y-3 lg:col-span-7" aria-label="已保存版本">
-        <h2 className="pane-title">已保存版本 <span className="text-xs font-normal text-muted-foreground">{visible.length} 个</span></h2>
+        <h2 className="pane-title">已保存版本 <span className="text-xs font-normal text-muted-foreground">{versions.data && !versions.error && `${visible.length} 个`}</span></h2>
         {!versions.data && !versions.error && <p role="status">正在读取简历版本…</p>}
-        {versions.data && !visible.length && <div className="prompt-card space-y-3 py-10 text-center">
+        {versions.data && !versions.error && !visible.length && <div className="work-pane space-y-3 rounded-[22px]! py-10 text-center">
           <Upload className="mx-auto size-7 text-primary" />
           <p className="text-sm text-muted-foreground">{items.length ? "没有匹配的版本，请调整搜索或筛选。" : "上传 PDF、HTML 或 Markdown，或选择已归档的简历资料。"}</p>
           {!items.length && <Button onClick={register}><Plus />登记第一份简历</Button>}
         </div>}
         <ul className="space-y-3">
-          {visible.map((version) => <li key={version.id} className={`prompt-card space-y-3 ${version.id === current?.id && !creating ? "prompt-selected" : ""}`}>
+          {visible.map((version) => <li key={version.id} className={`work-pane space-y-3 rounded-[22px]! ${version.id === current?.id && !creating ? "prompt-selected" : ""}`}>
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 flex-wrap items-baseline gap-2"><span className={`resume-format resume-format-${version.format}`}>{version.format.toUpperCase()}</span>
                 <button type="button" className="text-left font-semibold wrap-anywhere hover:text-primary" onClick={() => open(version)}>{version.label}</button>
@@ -119,7 +119,7 @@ export function Resumes() {
           </li>)}
         </ul>
       </section>
-      <aside ref={panel} tabIndex={-1} className="prompt-card prompt-panel lg:col-span-5">
+      <aside ref={panel} tabIndex={-1} className="work-pane prompt-panel rounded-[22px]! lg:col-span-5">
         {creating ? <ResumeRegistration onCancel={() => setCreating(false)} onSaved={(version) => {
           setFormat("all"); setSearch(""); setSelected(version.id); setCreating(false); setNotice("简历版本已保存。"); versions.refresh();
         }} /> : current ? <ResumePreview key={current.id} version={current} /> :

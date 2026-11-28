@@ -121,10 +121,10 @@ export function JobPage({ id }: { id: string }) {
   return (
     <div className="space-y-4">
       {detail.error && <p role="alert">{detail.error} <Button onClick={detail.refresh}><RefreshCw aria-hidden="true" />重试</Button></p>}
-      <div className="flex flex-wrap justify-between gap-3">
-        <p className="wrap-anywhere text-lg font-medium">{job.company} · {job.title} <span className="work-tag">{statuses[job.status]}</span></p>
+      <header className="prompt-header">
+        <div className="min-w-0"><h2 className="wrap-anywhere text-3xl font-semibold tracking-tight">{job.company} · {job.title}</h2><span className="work-tag">{statuses[job.status]}</span></div>
         <a className={buttonVariants({ variant: "outline" })} href="#/jobs"><ArrowLeft aria-hidden="true" />返回岗位列表</a>
-      </div>
+      </header>
       <div className="work-grid">
         <section className="work-pane space-y-4"><h2 className="pane-title">岗位信息</h2>
           <JobForm initial={job} onSaved={detail.refresh} />
