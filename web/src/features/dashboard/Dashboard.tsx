@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useMemo, useReducer } from "react";
-import { ArrowRight, FileText, FolderOpen, NotebookPen, Plus, Sparkles, Upload, Monitor } from "lucide-react";
+import { ArrowRight, FileText, FolderOpen, NotebookPen, Plus, MessageSquare, Upload, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ChoiceSelect } from "@/components/ui/choice-select";
@@ -185,7 +185,7 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
         <div className="dashboard-main">
           <section className="dashboard-card dashboard-command" data-enter="once">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="dashboard-chip"><Sparkles className="size-4" />AI 快捷指令</h2>
+              <h2 className="dashboard-chip"><MessageSquare className="size-4" />AI 快捷指令</h2>
               <a href="#/documents" className="text-xs hover:underline">仅发送你确认的片段</a>
             </div>
             <p className="dashboard-command-lead">让助手帮你汇总资料、整理想法</p>
@@ -270,7 +270,7 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
             <button className="dashboard-shortcut" aria-haspopup="dialog" onClick={() => (preview ? setExampleNoteOpen(true) : notesFlow?.edit())}><NotebookPen />记随记</button>
             <button className="dashboard-shortcut" disabled={preview || busy} onClick={() => fileInput.current?.click()}><Upload />传资料</button>
             <a className="dashboard-shortcut" href="#/briefs/new"><FileText />新简报</a>
-            <button className="dashboard-shortcut" onClick={openChat}><Sparkles />问 AI</button>
+            <button className="dashboard-shortcut" onClick={openChat}><MessageSquare />问 AI</button>
           </div>
           {noteView?.notice && !noteView.draft && <p role="status" className="mt-2 text-sm text-muted-foreground">{noteView.notice}<a className="ml-2 work-link text-xs" href="#/notes">前往随记查看 →</a></p>}
           <section className="mt-5 space-y-3 border-t pt-4">
