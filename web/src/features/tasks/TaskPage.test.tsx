@@ -48,6 +48,13 @@ const idleView = (overrides: Partial<TaskView> = {}): TaskView => ({
 const BOTH = "本次将发送：目标、角色「求职顾问」的指令、Skill「求职技能」的正文；资料片段在确认执行后发送。";
 const NONE = "本次将发送：目标；资料片段在确认执行后发送。";
 
+test("Agent shows a pending source binding without an empty count", () => {
+  const html = renderToStaticMarkup(<TaskStage preview={false} view={idleView({ task: detail(), phase: "running", busy: true })} />);
+  expect(html).toContain("正在确认本次执行绑定的资料");
+  expect(html).not.toContain("0 / 4 份");
+  expect(html).not.toContain("暂无已确认资料");
+});
+
 test("preview shows the example task under review with disabled controls and never builds the flow", () => {
   const html = renderToStaticMarkup(<TaskPage preview />);
   expect(createFlow).not.toHaveBeenCalled();

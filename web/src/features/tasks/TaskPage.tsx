@@ -201,7 +201,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
   const planningScope = selectedRole
     ? `生成计划会发送任务目标、角色「${selectedRole.name}」的指令及该角色已绑定的 Skills。资料片段在确认执行后发送。`
     : "生成计划只发送任务目标。资料片段在确认执行后发送。";
-  const pendingBinding = view.busy && !view.runningSources && !task?.source_names.length;
+  const pendingBinding = phase === "running" && view.busy && !view.runningSources && !task?.source_names.length;
   const current = phase === "ready" && planValid && sources.length ? 1 : phase === "running" || phase === "done" ? 2 : 0;
   return (
     <div className={showSources ? "assistant-grid" : undefined}><div className="min-w-0 space-y-4">
@@ -389,6 +389,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
     {showSources && <ConfirmedSourcesPanel
       sources={phase === "ready" ? sources : view.runningSources}
       sourceNames={phase === "running" ? task?.source_names : undefined}
+      pending={pendingBinding}
       onChange={phase === "ready" ? selection?.setSources : undefined}
       description={phase === "ready"
         ? preview ? "预览中的示例片段仅供演示。" : "仅以下已确认的本地文本片段会在开始执行后发送给云端模型。"

@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CHAT_DRAFT_KEY } from "@/features/chat/api";
 import { CHAT_HANDOFF_KEY } from "@/features/prompts/api";
+import { FeedPage } from "@/features/feed/FeedPage";
 import { Dashboard } from "./Dashboard";
 
 let root: Root;
@@ -98,4 +99,44 @@ test("preview mount and shortcuts make zero requests", async () => {
   await action("问 AI");
   expect(sessionStorage.getItem(CHAT_DRAFT_KEY)).toBeNull();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("a workspace reminder created in the feed can be completed from the dashboard", async () => {
+  let reminder: { id: string; title: string; due_at: string; completed_at: string | null } | undefined;
+  const title = "回查本周简报";
+  fetchMock.mockImplementation(async (url, init) => {
+    if (url === "/api/reminders" && init?.method === "POST") {
+      reminder = { ...JSON.parse(String(init.body)), id: "workspace-1", completed_at: null };
+      return Response.json(reminder);
+    }
+    if (url === "/api/reminders/workspace-1" && init?.method === "PATCH" && reminder && JSON.parse(String(init.body)).completed === true) {
+      reminder.completed_at = new Date().toISOString();
+      return Response.json({ status: "ok" });
+    }
+    if (init?.method === "PATCH") return Response.json({ error: { message: "找不到待办" } }, { status: 404 });
+    if (url === "/api/reminders?include_completed=true" || url === "/api/reminders") {
+      const visible = reminder && (url !== "/api/reminders" || !reminder.completed_at);
+      return Response.json({ items: visible ? [{ ...reminder, job_id: "", company: "工作区", is_due: false }] : [] });
+    }
+    return Response.json({ items: [], failed: [] });
+  });
+
+  await act(async () => root.render(<FeedPage preview={false} />));
+  const form = host.querySelector<HTMLFormElement>("form")!;
+  form.querySelector<HTMLInputElement>('input[name="title"]')!.value = title;
+  form.querySelector<HTMLInputElement>('input[name="due"]')!.value = "2099-01-01T09:00";
+  await act(async () => form.requestSubmit());
+  expect(host.querySelector(`[aria-label="完成 ${title}"]`)).not.toBeNull();
+
+  await render();
+  const checkbox = host.querySelector<HTMLElement>(`[role="checkbox"][aria-label="完成 工作区 ${title}"]`)!;
+  expect(checkbox).not.toBeNull();
+  const href = checkbox.closest("li")?.querySelector("a")?.getAttribute("href");
+  await act(async () => checkbox.click());
+  expect(fetchMock).toHaveBeenCalledWith("/api/reminders/workspace-1", expect.objectContaining({ method: "PATCH" }));
+  expect(href).toBe("#/connections/activity");
+  expect(host.textContent).not.toContain(title);
+
+  await act(async () => root.render(<FeedPage preview={false} />));
+  expect(host.querySelector(`[role="checkbox"][aria-label="已完成 ${title}"][aria-checked="true"]`)).not.toBeNull();
 });

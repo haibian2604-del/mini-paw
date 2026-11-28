@@ -44,29 +44,31 @@ export function SourceChips({ sources, onChange, disabled }: {
   </li>)}</ul>;
 }
 
-export function ConfirmedSourcesPanel({ sources = [], sourceNames = [], description, onChange, children }: {
+export function ConfirmedSourcesPanel({ sources = [], sourceNames = [], description, pending = false, onChange, children }: {
   sources?: ConfirmedSource[];
   sourceNames?: string[];
   description: string;
+  pending?: boolean;
   onChange?: (sources: ConfirmedSource[]) => void;
   children?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
   const count = sources.length || sourceNames.length;
+  const summary = pending ? "正在确认…" : `${count} / 4 份`;
   const title = "本轮已确认资料";
   return <aside className="assistant-sources glass-card" aria-label={title}>
     <div className="assistant-sources-heading">
       <h3 className="pane-title">{title}</h3>
-      <span className="work-tag">{count} / 4 份</span>
+      <span className="work-tag">{summary}</span>
     </div>
     <button type="button" className="assistant-sources-toggle" aria-expanded={expanded} aria-controls={id}
       onClick={() => setExpanded(!expanded)}>
-      <span>{title} · {count} / 4 份</span><ChevronDown aria-hidden="true" />
+      <span>{title} · {summary}</span><ChevronDown aria-hidden="true" />
     </button>
     <div id={id} className="assistant-sources-body space-y-3" data-expanded={expanded}>
       <p className="text-sm text-muted-foreground">{description}</p>
-      {count === 0 ? <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">暂无已确认资料</p>
+      {!pending && (count === 0 ? <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">暂无已确认资料</p>
         : <ul className="space-y-2">
           {sources.length ? sources.map((source) => <li key={source.name} className="assistant-source-row">
             <FileText className="size-4 shrink-0 text-primary" aria-hidden="true" />
@@ -75,7 +77,7 @@ export function ConfirmedSourcesPanel({ sources = [], sourceNames = [], descript
             {onChange && <Button type="button" variant="ghost" size="icon-sm" aria-label={`移除资料：${source.name}`}
               onClick={() => onChange(sources.filter(({ name }) => name !== source.name))}><X /></Button>}
           </li>) : sourceNames.map((name) => <li className="assistant-source-row wrap-anywhere" key={name}>{name}</li>)}
-        </ul>}
+        </ul>)}
       {children}
     </div>
   </aside>;

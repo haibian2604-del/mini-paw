@@ -18,7 +18,8 @@ import { exampleSummary } from "@/features/github/examples";
 import { createGithubCard, GithubSummaryCard, githubCardState } from "./GithubSummaryCard";
 
 type Source = { name: string; format: string; updated_at?: number };
-type Reminder = { id: string; job_id: string; company: string; title: string; kind: string; due_at: string; is_due: boolean };
+type Reminder = { id: string; job_id: string; company: string; title: string; due_at: string; is_due: boolean };
+type DashboardReminder = Omit<Reminder, "job_id"> & { source: "reminders" | "daily-todos"; href: string };
 const when = (date: string | number) => new Date(date).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 // 工作台不轮询：挂载时读一次 summary；预览用静态示例，零请求、零控制器构建。
@@ -75,10 +76,13 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
         requestClose: () => setExampleNoteOpen(false), discard: () => setExampleNoteOpen(false), resume: () => {},
       };
   const docs = preview ? [...exampleDocuments] : sources.data?.items;
-  const items: Reminder[] = [
-    ...(reminders.data?.items ?? []),
+  const items: DashboardReminder[] = [
+    ...(reminders.data?.items ?? []).map((item) => ({
+      ...item, source: "reminders" as const,
+      href: item.job_id ? `#/jobs/${encodeURIComponent(item.job_id)}` : "#/connections/activity",
+    })),
     ...(newsTodos.data?.items ?? []).map((todo) => ({
-      ...todo, job_id: "", company: "新闻行动", kind: "follow_up",
+      ...todo, company: "新闻行动", source: "daily-todos" as const, href: "#/daily",
       is_due: new Date(todo.due_at) <= new Date(),
     })),
   ];
@@ -148,9 +152,9 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
     finally { setBusy(false); }
   }
 
-  async function complete(id: string, news: boolean) {
+  async function complete({ id, source }: DashboardReminder) {
     setBusy(true);
-    try { await api(news ? `/api/daily-todos/${id}` : `/api/reminders/${id}`, "PATCH", { completed: true }); reminders.refresh(); newsTodos.refresh(); }
+    try { await api(`/api/${source}/${encodeURIComponent(id)}`, "PATCH", { completed: true }); reminders.refresh(); newsTodos.refresh(); }
     catch (error) { setNotice(error instanceof Error ? error.message : "操作失败"); }
     finally { setBusy(false); }
   }
@@ -283,9 +287,9 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
               !remindersLoaded && <p role="status" className="text-xs text-muted-foreground">正在读取提醒…</p>}
             {[{ title: "已到期", cue: "TODAY", values: due }, { title: "即将到来", cue: "UPCOMING", values: upcoming }].map(({ title, cue, values }) => <section key={title} aria-label={title} className="dashboard-timeline">
               <h3>{title} <span>{cue}</span></h3>
-              {values.length ? <ul>{values.slice(0, 3).map((item) => <li className="flex items-start gap-2 py-2" key={`${item.job_id}:${item.id}`}>
-                <Checkbox aria-label={`完成 ${item.company} ${item.title}`} checked={false} disabled={busy} onCheckedChange={() => void complete(item.id, !item.job_id)} />
-                <div className="min-w-0 text-sm"><a className="work-link wrap-anywhere" href={item.job_id ? `#/jobs/${item.job_id}` : "#/daily"}>{item.company} · {item.title}</a><p className="text-xs text-muted-foreground">{when(item.due_at)}</p></div>
+              {values.length ? <ul>{values.slice(0, 3).map((item) => <li className="flex items-start gap-2 py-2" key={`${item.source}:${item.id}`}>
+                <Checkbox aria-label={`完成 ${item.company} ${item.title}`} checked={false} disabled={busy} onCheckedChange={() => void complete(item)} />
+                <div className="min-w-0 text-sm"><a className="work-link wrap-anywhere" href={item.href}>{item.company} · {item.title}</a><p className="text-xs text-muted-foreground">{when(item.due_at)}</p></div>
               </li>)}</ul> : remindersLoaded && !reminderError && <p className="py-2 text-xs text-muted-foreground">暂无{title}的提醒</p>}
             </section>)}
             <a href="#/connections/activity" className="work-link text-xs">查看全部提醒 →</a>
