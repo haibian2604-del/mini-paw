@@ -272,9 +272,38 @@
 .dashboard-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .dashboard-heading h1 { font-size: 28px; font-weight: 600; letter-spacing: -.04em; }
 .dashboard-card { min-width: 0; padding: 20px; border: 1px solid #E8E4DC; border-radius: 1rem; background: white; box-shadow: 0 2px 5px #40352404; }
-.dashboard-kpi { display: grid; gap: 6px; padding-block: 14px; }
-.dashboard-kpi:hover { border-color: #9A4626; }
-.dashboard-command { background: #F4F1EA; }
+.dashboard-summary { border-block: 1px solid var(--border); }
+.dashboard-kpi { display: grid; min-width: 0; gap: 5px; padding: 13px 16px; }
+.dashboard-kpi:nth-child(even) { border-inline-start: 1px solid var(--border); }
+.dashboard-kpi:hover { background: #efeae0; }
+.dashboard-command {
+  background: #263832;
+  color: #fffdf6;
+  border-color: #263832;
+  padding: clamp(18px, 3vw, 32px);
+}
+.dashboard-command .pane-title { color: inherit; }
+.dashboard-command .pane-title svg { color: #e6bb91; }
+.dashboard-command-lead { margin-top: 8px; font-size: clamp(19px, 3vw, 30px); font-weight: 600; }
+.dashboard-command form { color: #27231e; }
+.dashboard-command .dashboard-shortcut { background: #ffffff13; color: inherit; }
+.dashboard-command .dashboard-shortcut svg { color: #e6bb91; flex-shrink: 0; }
+.dashboard-command .dashboard-shortcut:hover { background: #ffffff23; }
+.dashboard-command .dashboard-shortcut:disabled { opacity: .65; }
+.dashboard-command .dashboard-shortcut:not(:disabled),
+.dashboard-kpi { transition: background-color 160ms ease, transform 160ms ease; }
+.dashboard-command .dashboard-shortcut:not(:disabled):hover { transform: translateY(-2px); }
+.dashboard-command .dashboard-shortcut:not(:disabled):active { transform: translateY(0); }
+@media (max-width: 1023px) { .dashboard-kpi:nth-child(n+3) { border-top: 1px solid var(--border); } }
+@media (min-width: 1024px) { .dashboard-kpi + .dashboard-kpi { border-inline-start: 1px solid var(--border); } }
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-command[data-enter] { animation: dashboard-enter 280ms ease-out both; }
+  @keyframes dashboard-enter { from { opacity: .6; transform: translateY(6px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-command .dashboard-shortcut:not(:disabled), .dashboard-kpi { transition: none; }
+  .dashboard-command .dashboard-shortcut:not(:disabled):hover { transform: none; }
+}
 .dashboard-shortcut { display: flex; align-items: center; gap: 8px; padding: 12px 8px; border-radius: 10px; background: #ffffff90; text-align: left; font-size: 12px; }
 .dashboard-shortcut:hover { background: white; }
 .dashboard-empty { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 14px 8px; border: 1px dashed #cfc6b8; border-radius: 10px; color: #766a5b; }

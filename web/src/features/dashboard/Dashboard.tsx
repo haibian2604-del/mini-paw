@@ -132,7 +132,7 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
   return (
     <div className="dashboard space-y-4">
       <div className="dashboard-heading">
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1"><h1>工作台</h1><p className="text-sm text-muted-foreground">从资料到行动，开始今天的工作。</p></div>
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1"><h1>工作台</h1></div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <button className={`dashboard-status ${ready ? "is-ready" : ""}`} onClick={health.refresh} disabled={preview}>
             <span aria-hidden="true" />{preview ? "示例数据预览" : ready ? "本机服务已就绪" : health.error ? "服务连接失败 · 重试" : "正在连接服务"}
@@ -140,20 +140,14 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
           <time>{new Date().toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" })}</time>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {kpis.map(({ title, value, detail, href, icon: Icon }) => <a key={title} href={`#${href}`} className="dashboard-card dashboard-kpi">
-          <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">{title}<Icon className="size-4" /></div>
-          <strong className="block text-3xl font-semibold tabular-nums">{value ?? "—"}</strong>
-          <p className="truncate text-xs text-muted-foreground" title={detail}>{detail}</p>
-        </a>)}
-      </div>
       {(notice || sources.error || settings.error || prompts.error || reminders.error || newsTodos.error || jobs.error) && <p role="status" className="text-sm text-destructive">
         {notice || sources.error || settings.error || prompts.error || reminders.error || newsTodos.error || jobs.error}
         <Button variant="ghost" size="sm" onClick={() => { sources.refresh(); settings.refresh(); prompts.refresh(); reminders.refresh(); newsTodos.refresh(); jobs.refresh(); }}>刷新数据</Button>
       </p>}
       <div className="grid items-stretch gap-4 lg:grid-cols-12">
-        <section className="dashboard-card dashboard-command lg:col-span-8">
+        <section className="dashboard-card dashboard-command lg:col-span-8" data-enter="once">
           <h2 className="pane-title flex items-center gap-2"><Sparkles className="size-5 text-primary" />AI 快捷指令台</h2>
+          <p className="dashboard-command-lead">问 AI，或从本机资料开始。</p>
           <form className="mt-4 rounded-xl border bg-white p-3" onSubmit={(event) => { event.preventDefault(); if (command.trim()) bringToChat(command.trim()); }}>
             <Textarea aria-label="AI 快捷指令" placeholder="今天想完成什么？例如，帮我梳理本周工作重点…" rows={2} maxLength={4000} value={command} onChange={(event) => setCommand(event.target.value)} className="resize-none border-0 shadow-none" />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -161,7 +155,7 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
               <Button type="submit" size="sm" disabled={preview || !command.trim()}><Send className="size-4" />开始对话</Button>
             </div>
           </form>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             {[{ href: "/documents", text: "从本机资料新建简报", icon: FileText }, { href: "/daily", text: "查看今日 AI 日报", icon: Sparkles }].map(({ href, text, icon: Icon }) => <a key={href} className="dashboard-shortcut" href={`#${href}`}><Icon className="size-5 text-primary" />{text}<ArrowUpRight className="ml-auto size-4" /></a>)}
             <button className="dashboard-shortcut" disabled={preview || busy} onClick={() => fileInput.current?.click()}><Upload className="size-5 text-primary" />导入本机文件<ArrowUpRight className="ml-auto size-4" /></button>
             <button className="dashboard-shortcut" aria-haspopup="dialog" onClick={() => (preview ? setExampleNoteOpen(true) : notesFlow?.edit())}>
@@ -185,6 +179,13 @@ export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boole
             <Plus className="size-4" />{busy ? "正在保存…" : "拖拽或点击添加 PDF / Markdown"}
           </button>
         </section>
+      </div>
+      <div className="dashboard-summary grid grid-cols-2 lg:grid-cols-4">
+        {kpis.map(({ title, value, detail, href, icon: Icon }) => <a key={title} href={`#${href}`} className="dashboard-kpi">
+          <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">{title}<Icon className="size-4" /></div>
+          <strong className="block text-3xl font-semibold tabular-nums">{value ?? "—"}</strong>
+          <p className="truncate text-xs text-muted-foreground" title={detail}>{detail}</p>
+        </a>)}
       </div>
       <section className="dashboard-card space-y-3">
         <div className="pane-heading"><h2 className="pane-title">今日待办与面试</h2><Button size="sm" variant="outline" aria-label="新建待办" disabled={preview} onClick={() => setCreating(!creating)}><Plus />新建待办</Button></div>
