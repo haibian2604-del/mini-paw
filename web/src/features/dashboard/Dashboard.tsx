@@ -35,14 +35,19 @@ const exampleNoteView: NotesView = {
   draft: { title: "", body: "" },
 };
 
-export function Dashboard({ briefs, preview }: { briefs: Brief[]; preview: boolean }) {
+export function Dashboard({ briefs, preview, health: sharedHealth }: {
+  briefs: Brief[];
+  preview: boolean;
+  health?: ReturnType<typeof useLoad<{ status: string }>>;
+}) {
   const sources = useLoad<{ items: Source[] }>(preview ? undefined : "/api/sources");
   const settings = useLoad<{ workspace: { source_dir: string } }>(preview ? undefined : "/api/settings");
   const prompts = useLoad<{ items: unknown[] }>(preview ? undefined : "/api/prompts");
   const reminders = useLoad<{ items: Reminder[] }>(preview ? undefined : "/api/reminders");
   const newsTodos = useLoad<{ items: { id: string; title: string; due_at: string }[] }>(preview ? undefined : "/api/daily-todos");
   const jobs = useLoad<{ items: Job[] }>(preview ? undefined : "/api/jobs");
-  const health = useLoad<{ status: string }>(preview ? undefined : "/api/health");
+  const pageHealth = useLoad<{ status: string }>(preview || sharedHealth ? undefined : "/api/health");
+  const health = sharedHealth ?? pageHealth;
   const [command, setCommand] = useState("");
   const [creating, setCreating] = useState(false);
   const [jobId, setJobId] = useState("");

@@ -1,6 +1,6 @@
 import { acceptHashChange } from "@/lib/useHashLeaveGuard";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Monitor, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { BriefWorkspace } from "@/features/briefs/BriefPages";
@@ -15,8 +15,9 @@ import { SkillsPage } from "@/features/skills/SkillsPage";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { TaskPage } from "@/features/tasks/TaskPage";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
-import { assistantBase, isAssistantPath } from "@/features/workspace/assistantTabs";
-import { getPage, navigation } from "@/features/workspace/navigation";
+import { assistantBase } from "@/features/workspace/assistantTabs";
+import { getPage, resolveWorkspaceRoute } from "@/features/workspace/navigation";
+import { WorkspaceNavigation } from "@/features/workspace/WorkspaceNavigation";
 
 const DocumentsPage = lazy(() => import("@/features/documents/DocumentsPage").then(({ DocumentsPage }) => ({ default: DocumentsPage })));
 const TrendingPage = lazy(() => import("@/features/trending/TrendingPage").then(({ TrendingPage }) => ({ default: TrendingPage })));
@@ -32,8 +33,7 @@ function subscribeRoute(onChange: () => void) {
 }
 
 function currentRoute() {
-  const path = window.location.hash.slice(1) || "/";
-  return path === "/connections/platforms" ? "/settings?section=integrations" : path;
+  return resolveWorkspaceRoute(window.location.hash.slice(1) || "/");
 }
 
 const CAREER_NAV_KEY = "mini-paw:show-career-navigation";
@@ -45,7 +45,8 @@ export default function App() {
   const route = path.split("?")[0];
   const routeQuery = new URLSearchParams(path.split("?")[1] ?? "");
   const briefWorkspace = route === "/briefs" || route.startsWith("/briefs/");
-  const current = getPage(briefWorkspace ? "/briefs" : route);
+  const current = getPage(path);
+  const health = useLoad<{ status: string }>(preview ? undefined : "/api/health");
   const collections = useLoad<{ items: BookmarkRecord[] }>(preview ? undefined : "/api/collections");
   useEffect(() => {
     const refresh = () => collections.refresh();
@@ -53,17 +54,6 @@ export default function App() {
     return () => window.removeEventListener("mini-paw:collections-changed", refresh);
   }, [collections.refresh]);
   const assistant = assistantBase(path);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    try { return localStorage.getItem("mini-paw:sidebar-collapsed") === "true"; }
-    catch { return false; }
-  });
-
-  function toggleSidebar() {
-    const next = !sidebarCollapsed;
-    setSidebarCollapsed(next);
-    try { localStorage.setItem("mini-paw:sidebar-collapsed", String(next)); }
-    catch { /* Storage may be unavailable. */ }
-  }
   const [showCareerNav, setShowCareerNav] = useState(() => {
     try {
       return localStorage.getItem(CAREER_NAV_KEY) !== "false";
@@ -109,48 +99,10 @@ export default function App() {
   const title = (assistant ? getPage("/chat")?.name : current?.name) ?? "找不到页面";
 
   return (
-    <div className={`work-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
-      <aside className="work-sidebar">
-        <div className="work-sidebar-header">
-          <div className="work-brand">
-            <button type="button" className="work-logo-toggle shrink-0 rounded-lg" onClick={toggleSidebar}
-              aria-label={sidebarCollapsed ? "展开菜单栏" : "收起菜单栏"}
-              title={sidebarCollapsed ? "展开菜单栏" : "收起菜单栏"}
-              aria-expanded={!sidebarCollapsed} aria-controls="workspace-navigation">
-              <img src="/logo.svg" width="34" height="34" alt="" />
-            </button>
-            <a href="#/" className="work-sidebar-text" aria-label="mini-paw 工作台">mini-paw</a>
-          </div>
-        </div>
-        <nav id="workspace-navigation" aria-label="工作台导航">
-          {navigation.map(({ name, pages }) => {
-            // /task 由页签进入，侧栏只显示 /chat（AI 助手）
-            const links = pages.filter(({ path }) => path !== "/task" && (showActivityNav || path !== "/connections/activity") && (showCareerNav || (path !== "/jobs" && path !== "/jobs/resumes")));
-            if (!links.length) return null;
-            return (
-              <div className="work-group" role="group" aria-label={name} key={name}>
-                <div className="work-label">{name}</div>
-                {links.map((page) => (
-                  <a className="work-nav-link"
-                    key={page.path} href={`#${page.path}`} aria-label={page.name} title={sidebarCollapsed ? page.name : undefined}
-                    aria-current={(isAssistantPath(path) && isAssistantPath(page.path)) || current?.path === page.path ? "page" : undefined}>
-                    <page.icon className="size-4 shrink-0" aria-hidden="true" />
-                    <span className="work-sidebar-text">{page.name}</span>
-                    {page.path === "/assets/collections" && !!collections.data?.items.length && <span className="work-tag ml-auto" aria-label={`已收藏 ${collections.data.items.length} 条`}>{collections.data.items.length}</span>}
-                  </a>
-                ))}
-              </div>
-            );
-          })}
-        </nav>
-        <span className="work-nav-scroll-hint">滚动浏览更多菜单 ↓</span>
-        <p className="work-local" title="本地工作区" aria-label="本地工作区"><Monitor className="work-local-icon size-4" aria-hidden="true" /><span className="work-sidebar-text">本地工作区</span></p>
-      </aside>
+    <div className="work-shell">
+      <WorkspaceNavigation path={path} preview={preview} health={health} showCareer={showCareerNav}
+        showActivity={showActivityNav} collectionCount={collections.data?.items.length ?? 0} />
       <div className={path === "/" ? "work-surface dashboard-surface" : path === "/connections/activity" ? "work-surface prompt-surface feed-surface" : path === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (route === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
-        {!assistant && <header className="work-bar">
-          <span>{current?.group ?? "工作区"} <span aria-hidden="true">/</span> <strong>{current?.name ?? title}</strong></span>
-          {preview && <span className="work-tag">页面预览 · 示例数据</span>}
-        </header>}
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
           <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/assets/skills" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github" || path === "/connections/activity" || path === "/notes" || briefWorkspace) ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
@@ -173,7 +125,7 @@ export default function App() {
 
             {history.loading && <p role="status">正在读取简报历史…</p>}
             {history.listError && <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}><RefreshCw aria-hidden="true" />重试</Button></p>}
-            <Dashboard briefs={briefs} preview={preview} />
+            <Dashboard briefs={briefs} preview={preview} health={health} />
           </>}
           {path === "/documents" && <DocumentsPage preview={preview} onContinue={(target, sources) => {
             if (target === "brief") setConfirmed(sources);

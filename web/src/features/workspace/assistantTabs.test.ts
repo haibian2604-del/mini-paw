@@ -4,16 +4,14 @@ import { expect, test } from "vitest";
 import { getPage, navigation } from "./navigation";
 import { ASSISTANT_TABS, AssistantTabs, assistantBase, isAssistantPath } from "./assistantTabs";
 
-test("chat and task share one sidebar entry named AI 助手", () => {
+test("chat and task are adjacent in the same navigation group", () => {
   const flat = navigation.flatMap(({ pages }) => pages);
   const chat = flat.find(({ path }) => path === "/chat");
   const task = flat.find(({ path }) => path === "/task");
   expect(chat?.name).toBe("AI 助手");
   expect(task?.ready).toBe(true);
-  // 同一导航组内相邻，且侧栏只显示 /chat 一项（/task 由页签进入）
   const pages = navigation.find(({ pages }) => pages.includes(chat!))!.pages;
   expect(pages.indexOf(task!) - pages.indexOf(chat!)).toBe(1);
-  // Chat 仍是入口：页签第一位，侧栏只显示 /chat；Agent 只经页签或 #/task 进入。
   expect(ASSISTANT_TABS[0]?.path).toBe("/chat");
   expect(task?.path).toBe("/task");
 });
