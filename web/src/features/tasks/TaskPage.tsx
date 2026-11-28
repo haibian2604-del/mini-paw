@@ -636,7 +636,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
 
   return (
     <>
-      <AssistantHeader active="/task" title={title} preview={preview}>
+      <AssistantHeader title={title} preview={preview}>
         <Button variant="outline" size="sm" disabled={!actions || displayed.busy} onClick={() => {
           setGoal("");
           void openTask();

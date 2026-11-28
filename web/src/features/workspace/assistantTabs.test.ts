@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { getPage, navigation } from "./navigation";
-import { ASSISTANT_TABS, AssistantTabs, assistantBase, isAssistantPath } from "./assistantTabs";
+import { ASSISTANT_TABS, AssistantHeader, assistantBase, isAssistantPath } from "./assistantTabs";
 
 test("chat and task are adjacent in the same navigation group", () => {
   const flat = navigation.flatMap(({ pages }) => pages);
@@ -32,13 +32,8 @@ test("assistantBase maps only assistant paths", () => {
   expect(ASSISTANT_TABS.map(({ label }) => label)).toEqual(["AI 对话", "Agent 任务流"]);
 });
 
-test("tabs are hash links marking exactly the active one as current", () => {
-  for (const active of ASSISTANT_TABS) {
-    const html = renderToStaticMarkup(createElement(AssistantTabs, { active: active.path }));
-    expect(html).toContain('<nav aria-label="助手模式"');
-    expect(html).toContain('href="#/chat"');
-    expect(html).toContain('href="#/task"');
-    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(html).toMatch(new RegExp(`href="#${active.path}"[^>]*aria-current="page">.*${active.label}</a>`));
-  }
+test("assistant header leaves mode navigation to the workspace navigation", () => {
+  const html = renderToStaticMarkup(createElement(AssistantHeader, { title: "新对话", preview: false, children: null }));
+  expect(html).toContain("新对话");
+  expect(html).not.toContain('aria-label="助手模式"');
 });

@@ -324,7 +324,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
     const exampleTurns = exampleChatSessions.flatMap(({ turns }) => turns ?? []);
     return (
       <div className="chat-layout assistant-grid">
-        <AssistantHeader active="/chat" title={exampleChatSessions[0]?.title ?? "新对话"} preview>
+        <AssistantHeader title={exampleChatSessions[0]?.title ?? "新对话"} preview>
           <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建会话</Button>
           <HistoryDrawer title="历史会话">
             <ChatSessionList sessions={exampleChatSessions} activeId={exampleChatSessions[0]?.id} onOpen={() => {}} />
@@ -352,7 +352,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
 
   return (
     <div className="chat-layout assistant-grid">
-      <AssistantHeader active="/chat" title={view.detail?.title ?? "新对话"} preview={false}>
+      <AssistantHeader title={view.detail?.title ?? "新对话"} preview={false}>
         <Button variant="outline" size="sm" disabled={view.running} onClick={() => {
           setNotice("");
           chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));
