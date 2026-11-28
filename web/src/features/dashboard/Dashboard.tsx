@@ -172,9 +172,9 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
     <div className="dashboard space-y-4">
       <div className="dashboard-heading">
         <div><h1>工作台</h1><time className="text-sm text-muted-foreground">{now.toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" })}</time></div>
-        <button className={`dashboard-status text-xs ${healthState === "ready" ? "is-ready" : ""}`} onClick={health.refresh} disabled={preview}>
-          <span aria-hidden="true" />{preview ? "示例数据预览" : healthState === "ready" ? "本机服务已就绪" : healthState === "failed" ? "服务连接失败 · 重试" : "正在连接服务"}
-        </button>
+        {!preview && healthState === "failed" && <button className="dashboard-status text-xs" onClick={health.refresh}>
+          <span aria-hidden="true" />服务连接失败 · 重试
+        </button>}
       </div>
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {dataError && <p role="status" className="text-sm text-destructive">
@@ -248,7 +248,7 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
               <Plus className="size-4" />{busy ? "正在保存…" : "拖拽 PDF / Markdown 或选择文件"}
             </button>
           </section>
-          <section className="dashboard-card flex flex-col">
+          <section className="dashboard-card dashboard-connections flex flex-col">
             <div className="pane-heading"><h2 className="pane-title">GitHub 与连接动态</h2></div>
             <div className="dashboard-github"><GithubSummaryCardLive preview={preview} /></div>
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs">
@@ -285,8 +285,8 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
         </form>}
             {reminderError ? <p role="status" className="text-xs text-destructive">部分提醒无法读取 · {reminderError}</p> :
               !remindersLoaded && <p role="status" className="text-xs text-muted-foreground">正在读取提醒…</p>}
-            {[{ title: "已到期", cue: "TODAY", values: due }, { title: "即将到来", cue: "UPCOMING", values: upcoming }].map(({ title, cue, values }) => <section key={title} aria-label={title} className="dashboard-timeline">
-              <h3>{title} <span>{cue}</span></h3>
+            {[{ title: "已到期", values: due }, { title: "即将到来", values: upcoming }].map(({ title, values }) => <section key={title} aria-label={title} className="dashboard-timeline">
+              <h3>{title}</h3>
               {values.length ? <ul>{values.slice(0, 3).map((item) => <li className="flex items-start gap-2 py-2" key={`${item.source}:${item.id}`}>
                 <Checkbox aria-label={`完成 ${item.company} ${item.title}`} checked={false} disabled={busy} onCheckedChange={() => void complete(item)} />
                 <div className="min-w-0 text-sm"><a className="work-link wrap-anywhere" href={item.href}>{item.company} · {item.title}</a><p className="text-xs text-muted-foreground">{when(item.due_at)}</p></div>
