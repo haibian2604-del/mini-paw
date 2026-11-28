@@ -19,6 +19,7 @@ export type Brief = {
   id: string;
   title: string;
   date: string;
+  finishedAt?: string | null;
   sources: (Pick<ConfirmedSource, "source_id" | "name"> & { format?: string; excerpt?: string })[];
   summary?: string;
   markdown: string;

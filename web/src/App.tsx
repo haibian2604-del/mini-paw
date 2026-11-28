@@ -1,8 +1,7 @@
 import { acceptHashChange } from "@/lib/useHashLeaveGuard";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { RefreshCw } from "lucide-react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { BriefWorkspace } from "@/features/briefs/BriefPages";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { CollectionsPage, type BookmarkRecord } from "@/features/collections/CollectionsPage";
@@ -123,12 +122,7 @@ export default function App() {
             </span>}
           </div>
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
-          {path === "/" && <>
-
-            {history.loading && <p role="status">正在读取简报历史…</p>}
-            {history.listError && <p role="alert">{history.listError} <Button variant="outline" onClick={history.retry}><RefreshCw aria-hidden="true" />重试</Button></p>}
-            <Dashboard briefs={briefs} preview={preview} health={health} />
-          </>}
+          {path === "/" && <Dashboard briefs={briefs} preview={preview} health={health} briefHistory={history} />}
           {path === "/documents" && <DocumentsPage preview={preview} onContinue={(target, sources) => {
             if (target === "brief") setConfirmed(sources);
             else setChatSources(sources);

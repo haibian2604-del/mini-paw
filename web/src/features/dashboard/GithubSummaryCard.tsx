@@ -1,9 +1,8 @@
 import { GithubApiError, type GithubSummary } from "@/features/github/api";
 
-// 工作台摘要卡：GET /api/github/summary 一次，未连接(409)或请求失败 → 整卡隐藏；
-// 401 reauth / 403 forbidden → 单行横幅；成功 → 三个计数各链到对应筛选视图。
 export type GithubCardView =
-  | { kind: "hidden" }
+  | { kind: "loading" }
+  | { kind: "unavailable" }
   | { kind: "banner"; text: string; href: string }
   | { kind: "card"; summary: GithubSummary };
 
@@ -11,11 +10,11 @@ export function githubCardState(summary?: GithubSummary, error?: GithubApiError)
   if (summary) return { kind: "card", summary };
   if (error?.code === "github_reauth_required") return { kind: "banner", text: "GitHub 需要重新连接", href: "#/connections/github" };
   if (error?.code === "github_forbidden") return { kind: "banner", text: "GitHub 授权受限", href: "#/connections/github" };
-  return { kind: "hidden" };
+  return { kind: "unavailable" };
 }
 
 export function createGithubCard(deps: { summary(): Promise<GithubSummary> }, notify: () => void) {
-  let view: GithubCardView = { kind: "hidden" };
+  let view: GithubCardView = { kind: "loading" };
   return {
     view: () => view,
     async init() {
@@ -36,7 +35,8 @@ const CARD_PARTS = [
 ] as const;
 
 export function GithubSummaryCard({ view }: { view: GithubCardView }) {
-  if (view.kind === "hidden") return null;
+  if (view.kind === "loading") return <p role="status" className="text-sm">正在读取 GitHub 摘要…</p>;
+  if (view.kind === "unavailable") return <p role="status" className="text-sm">GitHub 摘要暂不可用，请检查连接设置。</p>;
   if (view.kind === "banner") {
     return <p role="status" className="mb-3 text-sm"><a className="work-link" href={view.href}>{view.text}</a></p>;
   }

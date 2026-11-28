@@ -5,6 +5,7 @@ type BriefRun = {
   topic: string;
   status: "running" | "completed" | "failed" | "cancelled";
   created_at: string;
+  finished_at?: string | null;
   sources: Brief["sources"];
   summary?: string | null;
   result_markdown?: string | null;
@@ -20,7 +21,7 @@ export async function readJson<T>(url: string, signal?: AbortSignal): Promise<T>
 
 export function fromRun(run: BriefRun): Brief {
   return {
-    id: run.id, title: run.topic, date: run.created_at, sources: run.sources,
+    id: run.id, title: run.topic, date: run.created_at, finishedAt: run.finished_at, sources: run.sources,
     markdown: run.result_markdown ?? "", summary: run.summary ?? undefined, status: run.status, errorCode: run.error_code,
   };
 }
