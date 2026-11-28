@@ -176,6 +176,22 @@ body {
 .workspace-brand img { width: 44px; height: 44px; filter: var(--brand-tint); }
 .workspace-brand:hover img { filter: var(--brand-tint) brightness(1.1); }
 .workspace-rail-settings { margin-block-start: auto; }
+.workspace-rail-tooltip {
+  position: fixed;
+  z-index: 50;
+  transform: translateY(-50%);
+  pointer-events: none;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: 0 4px 12px rgb(30 41 59 / .12);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.workspace-rail-tooltip.is-below { transform: translateX(-50%); }
 
 .workspace-topbar {
   grid-column: 2;

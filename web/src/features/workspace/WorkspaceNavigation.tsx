@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Bell, Search } from "lucide-react";
 import { workspaceHealthState, type WorkspaceHealth } from "./health";
 import { getPage, navigation } from "./navigation";
@@ -65,6 +66,22 @@ function PageSearch({ groups }: { groups: typeof navigation }) {
 }
 
 export function WorkspaceNavigation({ path, preview, health, showCareer, showActivity, collectionCount }: Props) {
+  const [tooltip, setTooltip] = useState<{ label: string; x: number; y: number; below: boolean } | null>(null);
+  useEffect(() => {
+    const dismiss = () => setTooltip(null);
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, []);
+  function showTooltip(element: HTMLElement, label: string) {
+    const rect = element.getBoundingClientRect();
+    const below = window.innerWidth <= 1024;
+    setTooltip({ label, x: below ? Math.max(48, Math.min(window.innerWidth - 48, rect.left + rect.width / 2)) : rect.right + 10,
+      y: below ? rect.bottom + 8 : rect.top + rect.height / 2, below });
+  }
   const current = getPage(path);
   const groups = navigation.map((group) => ({
     ...group,
@@ -77,12 +94,18 @@ export function WorkspaceNavigation({ path, preview, health, showCareer, showAct
   return (
     <>
       <aside className="workspace-rail">
-        <a className="workspace-brand" href="#/" aria-label="mini-paw 工作台">
+        <a className="workspace-brand" href="#/" aria-label="mini-paw 工作台"
+          onMouseEnter={(event) => showTooltip(event.currentTarget, "工作台")}
+          onMouseLeave={() => setTooltip(null)} onFocus={(event) => showTooltip(event.currentTarget, "工作台")}
+          onBlur={() => setTooltip(null)} onClick={() => setTooltip(null)}>
           <img src="/logo.svg" width="34" height="34" alt="" />
         </a>
         <nav aria-label="工作台导航">
           {groups.map(({ name, icon: Icon, pages }) => (
-            <a key={name} href={`#${pages[0].path}`} title={name} aria-label={name}
+            <a key={name} href={`#${pages[0].path}`} aria-label={name}
+              onMouseEnter={(event) => showTooltip(event.currentTarget, name)}
+              onMouseLeave={() => setTooltip(null)} onFocus={(event) => showTooltip(event.currentTarget, name)}
+              onBlur={() => setTooltip(null)} onClick={() => setTooltip(null)}
               aria-current={currentGroup?.name === name ? "true" : undefined}
               className={pages[0].path === "/settings" ? "workspace-rail-settings" : undefined}>
               <Icon size={21} aria-hidden="true" />
@@ -90,6 +113,9 @@ export function WorkspaceNavigation({ path, preview, health, showCareer, showAct
           ))}
         </nav>
       </aside>
+      {tooltip && createPortal(
+        <span aria-hidden="true" className={`workspace-rail-tooltip${tooltip.below ? " is-below" : ""}`}
+          style={{ left: tooltip.x, top: tooltip.y }}>{tooltip.label}</span>, document.body)}
       <header className="workspace-topbar">
         {currentGroup && <nav className="workspace-tabs" aria-label={`${currentGroup.name}页面`}>
           {currentGroup.pages.map((page) => (
