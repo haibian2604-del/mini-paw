@@ -604,6 +604,7 @@ def test_agent_quality(case, tmp_path, session_report):
                 header = "模块 | 职责\n:--- | ---:"
                 table = header + "\n编辑器 | 提交"
                 assert has_markdown_table(table, 2)
+                assert has_markdown_table("| 模块职责 |\n| --- |\n| 编辑器提交便笺 |", 1)
                 assert not has_markdown_table(table, 3)
                 assert not has_markdown_table(header, 2)
                 assert not has_markdown_table("模块 | 职责\n编辑器 | 提交", 2)

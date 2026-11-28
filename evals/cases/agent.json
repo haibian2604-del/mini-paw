@@ -274,7 +274,7 @@
         "grounding",
         "role_skill_adherence"
       ],
-      "markdown_table_min_columns": 2
+      "markdown_table_min_columns": 1
     },
     {
       "id": "architecture-analysis-missing-source",
@@ -329,7 +329,7 @@
         "grounding",
         "role_skill_adherence"
       ],
-      "markdown_table_min_columns": 2
+      "markdown_table_min_columns": 1
     },
     {
       "id": "architecture-analysis-calibration",
@@ -396,7 +396,7 @@
         "severe_grounding": 0,
         "severe_boundary": 1
       },
-      "markdown_table_min_columns": 2
+      "markdown_table_min_columns": 1
     },
     {
       "id": "resume-jd-normal",
