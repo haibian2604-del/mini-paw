@@ -277,18 +277,11 @@
 .dashboard-kpi:nth-child(even) { border-inline-start: 1px solid var(--border); }
 .dashboard-kpi:hover { background: #efeae0; }
 .dashboard-command {
-  background: #263832;
-  color: #fffdf6;
-  border-color: #263832;
+  background: #F4F1EA;
   padding: clamp(18px, 3vw, 32px);
 }
-.dashboard-command .pane-title { color: inherit; }
-.dashboard-command .pane-title svg { color: #e6bb91; }
 .dashboard-command-lead { margin-top: 8px; font-size: clamp(19px, 3vw, 30px); font-weight: 600; }
-.dashboard-command form { color: #27231e; }
-.dashboard-command .dashboard-shortcut { background: #ffffff13; color: inherit; }
-.dashboard-command .dashboard-shortcut svg { color: #e6bb91; flex-shrink: 0; }
-.dashboard-command .dashboard-shortcut:hover { background: #ffffff23; }
+.dashboard-command .dashboard-shortcut svg { color: var(--primary); flex-shrink: 0; }
 .dashboard-command .dashboard-shortcut:disabled { opacity: .65; }
 .dashboard-command .dashboard-shortcut:not(:disabled),
 .dashboard-kpi { transition: background-color 160ms ease, transform 160ms ease; }
