@@ -111,8 +111,9 @@ export function JobBoard() {
         </TableRow></TableHeader>
         <TableBody>{visible.map((job) => {
           const followUp = nextFollowUp.get(job.id);
-          const resumeId = job.tracked_resume_id ?? job.latest_resume_id;
-          const resumeLabel = job.resume_label || (resumeId && resumeLabels.get(resumeId));
+          const resumeId = job.latest_resume_id ?? job.tracked_resume_id;
+          const hasDifferentTrackedResume = job.latest_resume_id && job.tracked_resume_id && job.latest_resume_id !== job.tracked_resume_id;
+          const resumeLabel = (resumeId && resumeLabels.get(resumeId)) || (hasDifferentTrackedResume ? undefined : job.resume_label);
           return <TableRow key={job.id} data-state={current?.id === job.id && !form ? "selected" : undefined}>
             <TableCell className="space-y-1 py-3 whitespace-normal wrap-anywhere">
               <div className="text-xs text-muted-foreground">{job.company}</div>
@@ -123,9 +124,11 @@ export function JobBoard() {
               {job.tags?.length ? <div className="flex flex-wrap gap-1">{job.tags.map((tag) => <span key={tag} className="work-tag max-w-full whitespace-normal">#{tag}</span>)}</div> : null}
             </TableCell>
             <TableCell><span className="work-tag">{statuses[job.status]}</span></TableCell>
-            <TableCell className="whitespace-normal wrap-anywhere text-muted-foreground">{resumeLabel || (resumeId
-              ? versions.error ? "读取失败" : versions.data ? "版本不可用" : "读取中…"
-              : "未关联")}</TableCell>
+            <TableCell className="whitespace-normal wrap-anywhere text-muted-foreground">
+              {job.latest_resume_id && <div className="text-xs">最近投递快照</div>}
+              {!job.latest_resume_id && (resumeId || resumeLabel) && <div className="text-xs">岗位关联</div>}
+              {resumeLabel || (resumeId ? versions.error ? "读取失败" : versions.data ? "版本不可用" : "读取中…" : "未关联")}
+            </TableCell>
             <TableCell className="whitespace-normal text-muted-foreground">
               {reminders.error ? "读取失败" : !reminders.items ? "读取中…" : followUp
                 ? <time dateTime={followUp} className={`tabular-nums ${new Date(followUp) <= new Date() ? "font-medium text-destructive" : ""}`}>{formatCareerTime(followUp)}</time>
