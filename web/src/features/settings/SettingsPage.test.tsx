@@ -15,3 +15,13 @@ test("preview settings are visibly disabled and never read real configuration", 
     expect(fetch).not.toHaveBeenCalled();
   } finally { fetch.mockRestore(); }
 });
+
+test("service presets only offer OpenAI-compatible endpoints", () => {
+  const fetch = vi.spyOn(globalThis, "fetch");
+  try {
+    const html = renderToStaticMarkup(<SettingsPage preview />);
+    expect(html.match(/Anthropic/g)).toBeNull();
+    expect(html).not.toContain("https://api.deepseek.com/anthropic");
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { fetch.mockRestore(); }
+});

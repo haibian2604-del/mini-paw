@@ -17,9 +17,7 @@ type Settings = ModelSettings & { workspace: { source_dir: string; data_dir: str
 
 const modelPresets = [
   { value: "https://api.deepseek.com", label: "DeepSeek · OpenAI" },
-  { value: "https://api.deepseek.com/anthropic", label: "DeepSeek · Anthropic" },
   { value: "https://open.bigmodel.cn/api/paas/v4", label: "GLM · 通用端点（OpenAI）" },
-  { value: "https://open.bigmodel.cn/api/anthropic", label: "GLM · Coding Plan（Anthropic）" },
   { value: "https://open.bigmodel.cn/api/coding/paas/v4", label: "GLM · Coding Plan（OpenAI）" },
   { value: "https://api.openai.com/v1", label: "OpenAI" },
   { value: "http://127.0.0.1:11434/v1", label: "本地 Ollama" },
