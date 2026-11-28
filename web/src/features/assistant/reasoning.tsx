@@ -19,16 +19,7 @@ export function assistantModel(settings?: ModelSettings, profile = "default") {
 
 export function reasoningOptions(settings?: ModelSettings, profile = "default"): ReasoningEffort[] {
   const model = assistantModel(settings, profile);
-  if (!model) return ["default"];
-  let host: string;
-  try { host = new URL(model.base_url).hostname; } catch { return ["default"]; }
-  const name = model.model_id.toLowerCase();
-  if (host === "api.deepseek.com" && ["deepseek-flash", "deepseek-v4-pro"].includes(name)) return ["default", "off", "low", "high", "max"];
-  if (host === "open.bigmodel.cn") {
-    if (["glm-5.3", "glm-5.3-flash", "glm-5.3-flashx"].includes(name)) return ["default", "low", "high", "max"];
-    if (name === "glm-5.2") return ["default", "off", "high", "max"];
-  }
-  return ["default"];
+  return model?.supports_reasoning ? ["default", "off", "low", "high", "max"] : ["default"];
 }
 
 export function guessReasoningSupport(base_url: string, model_id: string): boolean {
