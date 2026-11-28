@@ -223,8 +223,13 @@ body {
 
 .work-surface { grid-column: 2; min-width: 0; margin: 0 12px 12px 0; border: 1px solid var(--glass-border); border-radius: 24px; background: transparent; }
 
+@layer components {
+  .daily-card { border: 1px solid var(--glass-border); }
+}
+
+.glass-card, .work-pane, .dashboard-card, .prompt-card { border: 1px solid var(--glass-border); }
+
 .glass-card, .work-pane, .dashboard-card, .daily-card, .prompt-card {
-  border: 1px solid var(--glass-border);
   border-radius: 22px;
   background: var(--card);
   box-shadow: var(--glass-shadow);
@@ -462,8 +467,11 @@ body {
 
 .prompt-card.trending-insight { background: var(--muted); }
 
+@layer components {
+  [data-slot="dialog-content"]:not(.news-drawer, .assistant-drawer) { max-height: calc(100dvh - 2rem); }
+}
+
 [data-slot="dialog-content"]:not(.news-drawer, .assistant-drawer) {
-  max-height: calc(100dvh - 2rem);
   overflow-y: auto;
   border: 1px solid var(--glass-border);
   border-radius: 22px;
