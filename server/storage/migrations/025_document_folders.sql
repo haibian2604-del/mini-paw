@@ -37,7 +37,8 @@ CREATE TABLE task_file_changes (
     file_name TEXT,
     base_fingerprint TEXT,
     candidate_key TEXT,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','applied','discarded')),
+    reason TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','applying','applied','discarded')),
     idempotency_key TEXT,
     created_at TEXT NOT NULL,
     applied_at TEXT

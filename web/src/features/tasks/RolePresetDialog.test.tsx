@@ -9,7 +9,7 @@ const view = (overrides: Partial<TaskView> = {}): TaskView => ({
   roles: exampleRolePresets, roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
   folders: [], folderId: "", includeDescendants: false, suggestions: [], suggestTotal: 0,
   suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [],
-  changes: [], changesBatch: { pending: 0, applied: 0 }, changeChecked: [], changeSkipped: [], ...overrides,
+  changes: [], changesBatch: { pending: 0, applied: 0 }, changeChecked: [], changeSkipped: [], changeApplying: false, ...overrides,
 });
 const actions = (): RoleActions => ({
   retry: vi.fn(), create: vi.fn(), edit: vi.fn(), change: vi.fn(), cancel: vi.fn(),

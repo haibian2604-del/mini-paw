@@ -199,7 +199,7 @@ def test_upgrade_from_v24_backfills_root_and_display_names(tmp_path):
     db.migrate(path)
     db.migrate(path)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(db.connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 26
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 25
         root = connection.execute("SELECT parent_id,name FROM document_folders WHERE id=?", (ROOT,)).fetchone()
         assert tuple(root) == (None, "全部文档")
         assert tuple(connection.execute("SELECT folder_id,display_name,active_version_id,trashed_at FROM documents WHERE id='doc1'").fetchone()) == \

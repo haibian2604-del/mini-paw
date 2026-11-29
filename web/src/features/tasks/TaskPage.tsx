@@ -201,11 +201,13 @@ type StageActions = {
 };
 
 // 文件变更确认面板：操作徽章 + 前后差异 + 勾选确认；移入回收站不影响 Finder 原件。
-export function FileChangesPanel({ changes, checked, skipped, busy, batch, onToggle, onApply }: {
+export function FileChangesPanel({ changes, checked, skipped, busy, applying, error, batch, onToggle, onApply }: {
   changes: FileChange[];
   checked: string[];
   skipped: { id: string; reason: string }[];
   busy: boolean;
+  applying: boolean;
+  error?: string;
   batch: { pending: number; applied: number };
   onToggle: (id: string) => void;
   onApply: () => void;
@@ -219,6 +221,7 @@ export function FileChangesPanel({ changes, checked, skipped, busy, batch, onTog
         <span className="work-tag">待确认 {batch.pending} · 已提交 {batch.applied}</span>
       </div>
       <p className="text-sm text-muted-foreground">Agent 建议的资料改动需勾选确认后才会写入资料库；移入回收站不影响 Finder 原件。</p>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <ul className="space-y-2">
         {changes.map((change) => (
           <li key={change.id} className="space-y-2 rounded-lg border p-3">
@@ -247,7 +250,7 @@ export function FileChangesPanel({ changes, checked, skipped, busy, batch, onTog
           </li>
         ))}
       </ul>
-      <Button type="button" disabled={busy || !checked.length} onClick={onApply}>确认提交变更</Button>
+      <Button type="button" disabled={busy || applying || !checked.length} onClick={onApply}>确认提交变更</Button>
     </section>
   );
 }
@@ -487,7 +490,8 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
               : <p className="text-muted-foreground">任务已完成，模型没有返回结果文本。</p>}
           </div>
           {task.folder_id && <FileChangesPanel changes={view.changes} checked={view.changeChecked}
-            skipped={view.changeSkipped} busy={view.busy} batch={view.changesBatch}
+            skipped={view.changeSkipped} busy={view.busy} applying={view.changeApplying} error={view.changesError}
+            batch={view.changesBatch}
             onToggle={(id) => actions?.toggleChange(id)} onApply={() => actions?.applyChanges()} />}
           <details className="work-pane space-y-3">
             <summary className="cursor-pointer font-medium">查看执行步骤</summary>
@@ -799,7 +803,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
     roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
     folders: exampleFolders, folderId: "", includeDescendants: false, suggestions: [], suggestTotal: 0,
     suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [],
-    changes: [], changesBatch: { pending: 0, applied: 0 }, changeChecked: [], changeSkipped: [],
+    changes: [], changesBatch: { pending: 0, applied: 0 }, changeChecked: [], changeSkipped: [], changeApplying: false,
   };
   const title = displayed.task?.goal ?? headings[displayed.phase];
 

@@ -1109,6 +1109,30 @@ test("completed workspace task loads changes checked by default and reuses the i
   expect(keys[0]).toBe(keys[1]);
 });
 
+test("overlapping applyChanges shares one in-flight request and flips changeApplying", async () => {
+  const items = [change("c1")];
+  const store = { tasks: [APPLIED_TASK] };
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const deps = storeDeps(store, {}, {}, {}, {}, {
+    listFileChanges: vi.fn(async () => ({ items, batch: { pending: 1, applied: 0 } })),
+    applyFileChanges: vi.fn(async () => {
+      await gate;
+      return { applied: [{ ...items[0]!, status: "applied" as const }], skipped: [] };
+    }),
+  });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.open("t1");
+  const first = flow.applyChanges();
+  const second = flow.applyChanges(); // 双击：第一次未完成前不发第二个请求，复用同一 promise
+  expect(second).toBe(first);
+  expect(flow.view().changeApplying).toBe(true);
+  release?.();
+  await Promise.all([first, second]);
+  expect(deps.applyFileChanges).toHaveBeenCalledTimes(1);
+  expect(flow.view()).toMatchObject({ changeApplying: false, changesBatch: { pending: 0, applied: 1 } });
+});
+
 test("legacy completed tasks never load file changes", async () => {
   const store = { tasks: [task("t1", { status: "completed", result: "结果", steps: [step(1, { status: "completed" })] })] };
   const deps = storeDeps(store, {}, {}, {}, {}, { listFileChanges: vi.fn(), applyFileChanges: vi.fn() });

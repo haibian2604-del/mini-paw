@@ -57,11 +57,17 @@ def record_proposals(db_path: Path, source_dir: Path, versions_dir: Path, task: 
         return visible
     confirmed = {source["document_id"]: source for source in sources}
     accepted, invalid = [], 0
+    proposed_names: set[str] = set()
     for entry in entries:
         change = _validate(db_path, source_dir, versions_dir, confirmed, entry)
         if change is None:
             invalid += 1
             continue
+        if change["operation"] == "create_md":
+            if change["file_name"] in proposed_names:  # 同批同名新建只保留第一条
+                invalid += 1
+                continue
+            proposed_names.add(change["file_name"])
         # 修改建议的候选文件直接落在最终版本路径（{document_id}/{version_id}.md），应用时无需移动；新建还没有文档，先放 pending。
         if change["content"] is None:  # trash 没有候选文件
             change["candidate_key"] = None
@@ -195,30 +201,33 @@ def apply_changes(db_path: Path, source_dir: Path, versions_dir: Path, task: dic
     for change in rows:
         if change["id"] in skipped:
             continue
-        _apply_one(db_path, versions_dir, task["folder_id"], change, idempotency_key)
-        applied.append(_item(change))
+        if _apply_one(db_path, versions_dir, task["folder_id"], change, idempotency_key):
+            applied.append(_item(change))
     return {"applied": applied, "skipped": [{"id": id, "reason": reason} for id, reason in skipped.items()]}
 
 
 def _check(db_path: Path, source_dir: Path, versions_dir: Path, task: dict, change: dict) -> str | None:
     if change["operation"] == "create_md":
         with closing(connect(db_path)) as connection:
-            return SKIP_CONFLICT if name_taken(connection, task["folder_id"], change["file_name"]) else None
-    document = get_document(db_path, change["document_id"])
-    if document is None:
-        return SKIP_GONE
-    if document["trashed_at"] is not None:
-        return SKIP_TRASHED
-    if document_fingerprint(document, db_path=db_path, source_dir=source_dir,
-                            versions_dir=versions_dir) != (change["base_fingerprint"] or ""):
-        return SKIP_STALE
-    if change["operation"] == "modify_md" and not (versions_dir / change["candidate_key"]).is_file():
+            if name_taken(connection, task["folder_id"], change["file_name"]):
+                return SKIP_CONFLICT
+    else:
+        document = get_document(db_path, change["document_id"])
+        if document is None:
+            return SKIP_GONE
+        if document["trashed_at"] is not None:
+            return SKIP_TRASHED
+        if document_fingerprint(document, db_path=db_path, source_dir=source_dir,
+                                versions_dir=versions_dir) != (change["base_fingerprint"] or ""):
+            return SKIP_STALE
+    if change["candidate_key"] and not (versions_dir / change["candidate_key"]).is_file():
         return SKIP_MISSING
     return None
 
 
-def _apply_one(db_path: Path, versions_dir: Path, task_folder: str, change: dict, idempotency_key: str) -> None:
-    """先写候选/版本文件，再在单个 SQLite 事务里写版本行、切换活跃版本/回收状态并标记已应用。"""
+def _apply_one(db_path: Path, versions_dir: Path, task_folder: str, change: dict, idempotency_key: str) -> bool:
+    """事务内先原子认领（pending→applying，并发同键请求只有一个成功），再写文件、版本行与状态；
+    认领失败说明该变更已被并发请求应用，本轮不重复产生效果。"""
     stamp = now()
     if change["operation"] == "create_md":
         document_id, version_id = str(uuid4()), str(uuid4())
@@ -226,6 +235,8 @@ def _apply_one(db_path: Path, versions_dir: Path, task_folder: str, change: dict
         storage_key = f"{document_id}/{version_id}.md"
         write_candidate(versions_dir, storage_key, content)
         with closing(connect(db_path)) as connection, connection:
+            if not _claim(connection, change):
+                return False
             connection.execute(
                 "INSERT INTO documents (id,relative_path,tags,folder_id,display_name) VALUES (?,?,'[]',?,?)",
                 (document_id, f".agent/{document_id}.md", task_folder, change["file_name"]))
@@ -235,24 +246,36 @@ def _apply_one(db_path: Path, versions_dir: Path, task_folder: str, change: dict
             connection.execute("UPDATE documents SET active_version_id=? WHERE id=?", (version_id, document_id))
             _mark_applied(connection, change, idempotency_key, stamp)
         change["document_id"] = document_id
+        return True
     elif change["operation"] == "modify_md":
         content = read_version(versions_dir, change["candidate_key"])
         # 候选文件已按最终路径预写，版本 ID 即路径 stem。
         version_id = Path(change["candidate_key"]).stem
         with closing(connect(db_path)) as connection, connection:
+            if not _claim(connection, change):
+                return False
             connection.execute(
                 "INSERT INTO document_versions (id,document_id,fingerprint,storage_key,created_at) VALUES (?,?,?,?,?)",
                 (version_id, change["document_id"], version_fingerprint(content), change["candidate_key"], stamp))
             connection.execute("UPDATE documents SET active_version_id=? WHERE id=?",
                                (version_id, change["document_id"]))
             _mark_applied(connection, change, idempotency_key, stamp)
+        return True
     else:
         with closing(connect(db_path)) as connection, connection:
+            if not _claim(connection, change):
+                return False
             connection.execute("UPDATE documents SET trashed_at=? WHERE id=?", (stamp, change["document_id"]))
             _mark_applied(connection, change, idempotency_key, stamp)
+        return True
+
+
+def _claim(connection, change: dict) -> bool:
+    return connection.execute(
+        "UPDATE task_file_changes SET status='applying' WHERE id=? AND status='pending'", (change["id"],)).rowcount > 0
 
 
 def _mark_applied(connection, change: dict, idempotency_key: str, stamp: str) -> None:
     connection.execute(
-        "UPDATE task_file_changes SET status='applied',idempotency_key=?,applied_at=? WHERE id=? AND status='pending'",
+        "UPDATE task_file_changes SET status='applied',idempotency_key=?,applied_at=? WHERE id=?",
         (idempotency_key, stamp, change["id"]))

@@ -46,7 +46,7 @@ const idleView = (overrides: Partial<TaskView> = {}): TaskView => ({
   roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
   folders: [], folderId: "", includeDescendants: false, suggestions: [], suggestTotal: 0,
   suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [],
-  changes: [], changesBatch: { pending: 0, applied: 0 }, changeChecked: [], changeSkipped: [], ...overrides,
+  changes: [], changesBatch: { pending: 0, applied: 0 }, changeChecked: [], changeSkipped: [], changeApplying: false, ...overrides,
 });
 
 const BOTH = "本次将发送：目标、角色「求职顾问」的指令、Skill「求职技能」的正文；资料片段在确认执行后发送。";
@@ -340,7 +340,7 @@ test("file changes panel renders operation badges, diffs, pending checkboxes and
     { id: "c3", operation: "trash", document_id: "d2", file_name: "旧档.md", reason: "清理", status: "applied" },
   ];
   const html = renderToStaticMarkup(<FileChangesPanel changes={changes} checked={["c1"]} skipped={[]}
-    busy={false} batch={{ pending: 2, applied: 1 }} onToggle={() => {}} onApply={() => {}} />);
+    busy={false} applying={false} batch={{ pending: 2, applied: 1 }} onToggle={() => {}} onApply={() => {}} />);
   expect(html).toContain("周报.md");
   expect(html).toContain("纪要.md");
   expect(html).toContain("新建");
@@ -355,7 +355,18 @@ test("file changes panel renders operation badges, diffs, pending checkboxes and
   expect((html.match(/type="checkbox"/g) ?? []).length).toBe(2);
   expect(html).toContain("aria-label=\"选择变更：纪要.md\"");
   const skipped = renderToStaticMarkup(<FileChangesPanel changes={changes} checked={[]}
-    skipped={[{ id: "c2", reason: "目标文件夹已有同名资料。" }]} busy={false} batch={{ pending: 2, applied: 0 }}
+    skipped={[{ id: "c2", reason: "目标文件夹已有同名资料。" }]} busy={false} applying={false} batch={{ pending: 2, applied: 0 }}
     onToggle={() => {}} onApply={() => {}} />);
   expect(skipped).toContain("目标文件夹已有同名资料。");
+  // 提交失败提示以 role=alert 渲染；提交进行中按钮禁用（防双击双发）。
+  const failed = renderToStaticMarkup(<FileChangesPanel changes={changes} checked={["c1"]} skipped={[]}
+    busy={false} applying={false} error="提交变更失败，请重试。" batch={{ pending: 2, applied: 0 }}
+    onToggle={() => {}} onApply={() => {}} />);
+  expect(failed).toMatch(/role="alert"[^>]*>提交变更失败，请重试。</);
+  const applying = renderToStaticMarkup(<FileChangesPanel changes={changes} checked={["c1"]} skipped={[]}
+    busy={false} applying error={undefined} batch={{ pending: 2, applied: 0 }}
+    onToggle={() => {}} onApply={() => {}} />);
+  expect(applying).toContain("disabled");
+  expect(applying).toMatch(/<button[^>]*\sdisabled=""[^>]*>确认提交变更/);
+  expect(failed).toMatch(/<button[^>]*>确认提交变更/);
 });

@@ -3,6 +3,8 @@
 import asyncio
 import json
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from uuid import uuid4
 
@@ -10,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from server.app import create_app
 from server.storage.db import connect
-from server.tasks import repository as repo
+from server.tasks import file_changes, repository as repo
 from test_sources import write_pdf
 from test_tasks import ORIGIN, PLAN_PATH, StreamConnection, drain, events, prepare
 from test_workspace import (
@@ -106,6 +108,20 @@ def test_invalid_entries_dropped_with_note(tmp_path):
     assert [row["operation"] for row in rows_of(db, task_id)] == ["create_md"]
     task = repo.get_task(db, task_id)
     assert task["result"] == "最终交付结果\n\n已忽略 8 条无效的文件变更建议。"
+
+
+def test_duplicate_create_names_dropped_with_note(tmp_path):
+    settings, db, source, ids = setup_library(tmp_path)
+    payload = {"changes": [
+        {"operation": "create_md", "file_name": "重复.md", "content": "# 第一份", "reason": "r"},
+        {"operation": "create_md", "file_name": "重复.md", "content": "# 第二份", "reason": "r"},
+    ]}
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload))
+    rows = rows_of(db, task_id)
+    # 同批同名新建只保留第一条，重复条目按无效计数注记。
+    assert [row["file_name"] for row in rows] == ["重复.md"]
+    assert (settings.data_dir / "versions" / f"pending/{rows[0]['id']}.md").read_text(encoding="utf-8") == "# 第一份"
+    assert repo.get_task(db, task_id)["result"] == "最终交付结果\n\n已忽略 1 条无效的文件变更建议。"
 
 
 def test_fragment_only_modify_converts_to_draft(tmp_path):
@@ -217,6 +233,62 @@ def test_apply_rechecks_fingerprint_and_name_conflicts_per_change(tmp_path):
         with closing(connect(db)) as connection:
             weekly = connection.execute("SELECT active_version_id FROM documents WHERE id=?", (ids["weekly"],)).fetchone()[0]
         assert weekly is None
+
+
+def test_apply_skips_create_when_candidate_file_missing(tmp_path):
+    settings, db, source, ids = setup_library(tmp_path)
+    payload = {"changes": [
+        {"operation": "create_md", "file_name": "丢失.md", "content": "# 丢失", "reason": "新建"},
+        {"operation": "create_md", "file_name": "完好.md", "content": "# 完好", "reason": "新建"},
+    ]}
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload))
+    rows = {row["file_name"]: row for row in rows_of(db, task_id)}
+    (settings.data_dir / "versions" / f"pending/{rows['丢失.md']['id']}.md").unlink()  # 候选文件被外部删除
+    with client_of(settings) as client:
+        applied = client.post(f"/api/tasks/{task_id}/file-changes/apply", headers=HEADERS,
+                              json={"idempotency_key": "idem-missing",
+                                    "change_ids": [row["id"] for row in rows.values()]})
+        assert applied.status_code == 200, applied.text
+        result = applied.json()
+        # 缺失候选的条目跳过并注明原因，其余照常应用，不产生 500。
+        assert result["skipped"] == [{"id": rows["丢失.md"]["id"], "reason": "候选版本文件缺失，请重新执行任务。"}]
+        assert [item["file_name"] for item in result["applied"]] == ["完好.md"]
+    statuses = {row["file_name"]: row["status"] for row in rows_of(db, task_id)}
+    assert statuses == {"丢失.md": "pending", "完好.md": "applied"}
+
+
+def test_concurrent_apply_creates_document_once(tmp_path):
+    settings, db, source, ids = setup_library(tmp_path)
+    payload = {"changes": [{"operation": "create_md", "file_name": "并发.md", "content": "# 并发", "reason": "r"}]}
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload))
+    change_id = rows_of(db, task_id)[0]["id"]
+    task = repo.get_task(db, task_id)
+    barrier = threading.Barrier(2, timeout=5)
+    original_check = file_changes._check
+
+    def racing_check(*args, **kwargs):
+        barrier.wait()  # 两个请求都已读完 pending 行，同时进入应用阶段
+        return original_check(*args, **kwargs)
+
+    def worker():
+        return file_changes.apply_changes(db, settings.source_dir, settings.data_dir / "versions",
+                                          task, "idem-race", [change_id])
+
+    file_changes._check = racing_check
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(worker) for _ in range(2)]  # 先提交两个再收结果，避免串行化
+            results = [future.result() for future in futures]
+    finally:
+        file_changes._check = original_check
+    # 事务内认领：并发同键请求只有一个产生效果，不会双建资料或版本行。
+    with closing(connect(db)) as connection:
+        documents = connection.execute("SELECT COUNT(*) FROM documents WHERE display_name='并发.md'").fetchone()[0]
+        versions = connection.execute("SELECT COUNT(*) FROM document_versions").fetchone()[0]
+        row = dict(connection.execute("SELECT * FROM task_file_changes WHERE id=?", (change_id,)).fetchone())
+    assert documents == 1 and versions == 1
+    assert row["status"] == "applied" and row["idempotency_key"] == "idem-race"
+    assert sum(len(result["applied"]) for result in results) == 1  # 输家本轮不再报告已应用
 
 
 def test_duplicate_idempotency_key_returns_original_result(tmp_path):

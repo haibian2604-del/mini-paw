@@ -79,6 +79,8 @@ export type TaskView = {
   changesError?: string;
   changeChecked: string[];
   changeSkipped: { id: string; reason: string }[];
+  // 提交进行中：面板按钮禁用，防双击双发。
+  changeApplying: boolean;
 };
 
 // ponytail: 断开时服务端在自己的 finally 里写 cancelled，读得太早会拿到 running；
@@ -139,6 +141,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let changesError: string | undefined;
   let changeChecked: string[] = [];
   let changeSkipped: { id: string; reason: string }[] = [];
+  let changeApplying = false;
+  let applying: Promise<void> | undefined;
   let idempotencyKey = "";
 
   function view(): TaskView {
@@ -148,7 +152,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       skills, skillsError, skillId,
       folders, foldersError, folderId, includeDescendants, suggestions, suggestTotal, suggestTruncated,
       suggestLoading, suggestError, checked,
-      changes, changesBatch, changesError, changeChecked, changeSkipped,
+      changes, changesBatch, changesError, changeChecked, changeSkipped, changeApplying,
       confirmed: suggestions
         .filter((fragment) => checked.includes(fragment.document_id))
         .map(({ source_id, document_name, text }) => ({ source_id, name: document_name, text })),
@@ -166,6 +170,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     changesError = undefined;
     changeChecked = [];
     changeSkipped = [];
+    changeApplying = false;
+    applying = undefined;
     idempotencyKey = "";
   }
 
@@ -192,12 +198,20 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     notify();
   }
 
-  async function applyChanges() {
+  // 双击防护：提交进行中的第二次调用复用同一 promise，不再发第二个请求。
+  function applyChanges(): Promise<void> {
+    applying ??= submitChanges().finally(() => { applying = undefined; });
+    return applying;
+  }
+
+  async function submitChanges() {
     if (abort) return;
     const ids = changeChecked.filter((id) => changes.some((change) => change.id === id && change.status === "pending"));
     if (!task || !ids.length) return;
     // 幂等键每次任务视图生成一次，失败重试复用；服务端按键重放原结果。
     idempotencyKey ||= crypto.randomUUID();
+    changeApplying = true;
+    notify();
     try {
       const result = await deps.applyFileChanges(task.id, { idempotency_key: idempotencyKey, change_ids: ids });
       const appliedIds = new Set(result.applied.map((change) => change.id));
@@ -210,6 +224,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       changeChecked = changes.filter((change) => change.status === "pending").map((change) => change.id);
     } catch (err) {
       changesError = err instanceof Error ? err.message : "提交变更失败，请重试。";
+    } finally {
+      changeApplying = false;
     }
     notify();
   }
