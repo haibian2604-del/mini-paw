@@ -1,8 +1,8 @@
 import type { ReasoningEffort } from "@/features/assistant/reasoning";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { Skill } from "@/features/skills/api";
-import type { PlanRequest, RolePreset, RolePresetInput, RunRequest, StepEdit, SuggestRequest, Task, TaskDetail,
-  TaskStatus, WorkspaceFolder, WorkspaceSuggestResponse, WorkspaceSuggestion } from "./api";
+import type { ApplyChangesResponse, FileChange, FileChangesResponse, PlanRequest, RolePreset, RolePresetInput, RunRequest,
+  StepEdit, SuggestRequest, Task, TaskDetail, TaskStatus, WorkspaceFolder, WorkspaceSuggestResponse, WorkspaceSuggestion } from "./api";
 import type { readTaskEvents } from "./taskStream";
 
 export type TaskDeps = {
@@ -19,6 +19,9 @@ export type TaskDeps = {
   // 工作目录：目录树与本地推荐。
   listFolders(): Promise<WorkspaceFolder[]>;
   suggestWorkspace(body: SuggestRequest): Promise<WorkspaceSuggestResponse>;
+  // 文件变更：完成后加载待确认清单并提交。
+  listFileChanges(id: string): Promise<FileChangesResponse>;
+  applyFileChanges(id: string, body: { idempotency_key: string; change_ids: string[] }): Promise<ApplyChangesResponse>;
   readEvents: typeof readTaskEvents;
   wait?(ms: number): Promise<void>;
 };
@@ -70,6 +73,12 @@ export type TaskView = {
   checked: string[];
   // 勾选片段的展示形态（复用旧来源字段：source_id/name/text）。
   confirmed: ConfirmedSource[];
+  // Agent 文件变更：完成后加载待确认清单，勾选确认后提交；幂等键每次任务视图一个，重试复用。
+  changes: FileChange[];
+  changesBatch: { pending: number; applied: number };
+  changesError?: string;
+  changeChecked: string[];
+  changeSkipped: { id: string; reason: string }[];
 };
 
 // ponytail: 断开时服务端在自己的 finally 里写 cancelled，读得太早会拿到 running；
@@ -125,6 +134,12 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let suggestSeq = 0;
   // 同一目录范围只自动推荐一次；手动推荐后也不再重复触发。
   let autoKey = "";
+  let changes: FileChange[] = [];
+  let changesBatch = { pending: 0, applied: 0 };
+  let changesError: string | undefined;
+  let changeChecked: string[] = [];
+  let changeSkipped: { id: string; reason: string }[] = [];
+  let idempotencyKey = "";
 
   function view(): TaskView {
     return {
@@ -133,6 +148,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       skills, skillsError, skillId,
       folders, foldersError, folderId, includeDescendants, suggestions, suggestTotal, suggestTruncated,
       suggestLoading, suggestError, checked,
+      changes, changesBatch, changesError, changeChecked, changeSkipped,
       confirmed: suggestions
         .filter((fragment) => checked.includes(fragment.document_id))
         .map(({ source_id, document_name, text }) => ({ source_id, name: document_name, text })),
@@ -145,6 +161,57 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     activeStep = undefined;
     error = undefined;
     stale = false;
+    changes = [];
+    changesBatch = { pending: 0, applied: 0 };
+    changesError = undefined;
+    changeChecked = [];
+    changeSkipped = [];
+    idempotencyKey = "";
+  }
+
+  // 完成的工作目录任务读回文件变更清单；历史任务同样可确认。
+  function syncChanges(current?: TaskDetail): Promise<void> {
+    if (!current?.folder_id || current.status !== "completed") return Promise.resolve();
+    return deps.listFileChanges(current.id).then((result) => {
+      changes = result.items;
+      changesBatch = result.batch;
+      changesError = undefined;
+      changeChecked = changes.filter((change) => change.status === "pending").map((change) => change.id);
+      changeSkipped = [];
+    }, (err) => {
+      changes = [];
+      changesBatch = { pending: 0, applied: 0 };
+      changesError = err instanceof Error ? err.message : "无法读取文件变更。";
+    }).then(() => notify());
+  }
+
+  function toggleChange(id: string) {
+    changeChecked = changeChecked.includes(id)
+      ? changeChecked.filter((item) => item !== id)
+      : [...changeChecked, id];
+    notify();
+  }
+
+  async function applyChanges() {
+    if (abort) return;
+    const ids = changeChecked.filter((id) => changes.some((change) => change.id === id && change.status === "pending"));
+    if (!task || !ids.length) return;
+    // 幂等键每次任务视图生成一次，失败重试复用；服务端按键重放原结果。
+    idempotencyKey ||= crypto.randomUUID();
+    try {
+      const result = await deps.applyFileChanges(task.id, { idempotency_key: idempotencyKey, change_ids: ids });
+      const appliedIds = new Set(result.applied.map((change) => change.id));
+      changes = changes.map((change) => (appliedIds.has(change.id) ? { ...change, status: "applied" } : change));
+      changeSkipped = result.skipped;
+      changesBatch = {
+        pending: changes.filter((change) => change.status === "pending").length,
+        applied: changes.filter((change) => change.status === "applied").length,
+      };
+      changeChecked = changes.filter((change) => change.status === "pending").map((change) => change.id);
+    } catch (err) {
+      changesError = err instanceof Error ? err.message : "提交变更失败，请重试。";
+    }
+    notify();
   }
 
   async function refresh(id?: string) {
@@ -155,6 +222,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       activeStep = undefined;
     }
     tasks = await deps.listTasks();
+    await syncChanges(task);
   }
 
   // 中止后的重读：仍在进行态就等一下再读一次，仍不收敛则标记 stale 提示刷新。
@@ -402,6 +470,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     // 工作目录保留（上次选择仍在），但片段必须重新确认。
     clearSuggestions();
     rearmAuto();
+    await syncChanges(task);
     notify();
   }
 
@@ -553,5 +622,6 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     loadRoles, selectRole, editRole, setRoleForm, closeRoleForm, saveRole, deleteRole,
     loadSkills, selectSkill, adoptSkill,
     loadFolders, selectFolder, setIncludeDescendants, suggest, autoSuggest, toggleFragment,
+    toggleChange, applyChanges,
   };
 }

@@ -168,6 +168,17 @@ def preview_sources(root: Path, names: list[str]) -> list[SourceExcerpt]:
 CHUNK_TEXT_LIMIT = MAX_CHARS * 16
 
 
+def chunks_from_text(text: str, limit: int = CHUNK_TEXT_LIMIT) -> dict:
+    """把全文切成 ≤MAX_CHARS 的片段；空片段跳过，超限以 truncated 标记。"""
+    bounded = text[:limit]
+    chunks = [
+        {"index": offset // MAX_CHARS + 1, "text": piece, "characters": len(piece)}
+        for offset in range(0, len(bounded), MAX_CHARS)
+        if (piece := bounded[offset:offset + MAX_CHARS]).strip()
+    ]
+    return {"items": chunks, "truncated": len(text) > limit}
+
+
 def source_chunks(root: Path, name: str) -> dict:
     format_name = source_format(name)
     try:
@@ -182,10 +193,4 @@ def source_chunks(root: Path, name: str) -> dict:
             text = data.decode("utf-8-sig")
         except UnicodeDecodeError:
             raise SourceError("invalid_utf8", name) from None
-    bounded = text[:CHUNK_TEXT_LIMIT]
-    chunks = [
-        {"index": offset // MAX_CHARS + 1, "text": piece, "characters": len(piece)}
-        for offset in range(0, len(bounded), MAX_CHARS)
-        if (piece := bounded[offset:offset + MAX_CHARS]).strip()
-    ]
-    return {"items": chunks, "truncated": len(text) > CHUNK_TEXT_LIMIT}
+    return chunks_from_text(text)

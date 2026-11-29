@@ -3,7 +3,7 @@ import { recommendedRole } from "@/features/assistant/Workflows";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { TASK_SKILL_KEY, takePendingSkill } from "@/features/skills/api";
 import type { Skill } from "@/features/skills/api";
-import type { PlanRequest, RolePreset, RolePresetInput, SuggestRequest, Task, TaskDetail, TaskStep,
+import type { FileChange, PlanRequest, RolePreset, RolePresetInput, SuggestRequest, Task, TaskDetail, TaskStep,
   WorkspaceFolder, WorkspaceSuggestion, WorkspaceSuggestResponse } from "./api";
 import { bootTaskDraft, writeTaskDraft } from "./draft";
 import { createTaskFlow, type TaskDeps } from "./taskFlow";
@@ -90,6 +90,7 @@ function storeDeps(store: { tasks: TaskDetail[] }, streams: {
   run?: (id: string, body: { sources: ConfirmedSource[]; model_profile_id?: string }, signal: AbortSignal) => Promise<Response>;
 } = {}, roleDeps: Partial<RoleDeps> = {}, skillDeps: Partial<Pick<TaskDeps, "listSkills" | "getSkill">> = {},
   workspaceDeps: Partial<Pick<TaskDeps, "listFolders" | "suggestWorkspace">> = {},
+  changesDeps: Partial<Pick<TaskDeps, "listFileChanges" | "applyFileChanges">> = {},
 ): TaskDeps {
   return {
     listRolePresets: unexpectedRoleCall, createRolePreset: unexpectedRoleCall,
@@ -100,6 +101,9 @@ function storeDeps(store: { tasks: TaskDetail[] }, streams: {
     listFolders: async () => [],
     suggestWorkspace: async () => { throw new Error("unexpected suggestWorkspace"); },
     ...workspaceDeps,
+    listFileChanges: async () => { throw new Error("unexpected listFileChanges"); },
+    applyFileChanges: async () => { throw new Error("unexpected applyFileChanges"); },
+    ...changesDeps,
     listTasks: async () => store.tasks,
     getTask: async (id) => {
       const found = store.tasks.find((item) => item.id === id);
@@ -1062,4 +1066,54 @@ test("a failed folder list load is recoverable and the missing selection resets"
   await flow.loadFolders();
   flow.selectFolder("f1");
   expect(flow.view()).toMatchObject({ folderId: "f1", foldersError: undefined });
+});
+
+// —— 文件变更确认 ——
+
+function change(id: string, overrides: Partial<FileChange> = {}): FileChange {
+  return { id, operation: "modify_md", document_id: "doc-1", file_name: "周报.md", reason: "补充结论", status: "pending", ...overrides };
+}
+
+const APPLIED_TASK = task("t1", { status: "completed", folder_id: "f1", folder_path: "全部文档", result: "结果",
+  steps: [step(1, { status: "completed", output: "输出1" })] });
+
+test("completed workspace task loads changes checked by default and reuses the idempotency key on retry", async () => {
+  const items = [change("c1"), change("c2", { operation: "create_md", document_id: null, file_name: "纪要.md" })];
+  const store = { tasks: [APPLIED_TASK] };
+  const keys: string[] = [];
+  const deps = storeDeps(store, {}, {}, {}, {}, {
+    listFileChanges: vi.fn(async () => ({ items, batch: { pending: 2, applied: 0 } })),
+    applyFileChanges: vi.fn(async (_id, body) => {
+      keys.push(body.idempotency_key);
+      return { applied: [{ ...items[1]!, status: "applied" as const }], skipped: [{ id: "c1", reason: "所选资料已变动，请重新确认。" }] };
+    }),
+  });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.open("t1");
+  expect(flow.view()).toMatchObject({
+    changes: items, changesBatch: { pending: 2, applied: 0 }, changeChecked: ["c1", "c2"],
+  });
+
+  flow.toggleChange("c2");
+  await flow.applyChanges();
+  expect(keys).toHaveLength(1);
+  // 服务端结果镜像到视图：applied 完成，skipped 保留原因且仍可选
+  expect(flow.view()).toMatchObject({
+    changesBatch: { pending: 1, applied: 1 },
+    changeChecked: ["c1"],
+    changeSkipped: [{ id: "c1", reason: "所选资料已变动，请重新确认。" }],
+  });
+  // 重试复用同一幂等键
+  await flow.applyChanges();
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBe(keys[1]);
+});
+
+test("legacy completed tasks never load file changes", async () => {
+  const store = { tasks: [task("t1", { status: "completed", result: "结果", steps: [step(1, { status: "completed" })] })] };
+  const deps = storeDeps(store, {}, {}, {}, {}, { listFileChanges: vi.fn(), applyFileChanges: vi.fn() });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.open("t1");
+  expect(flow.view().changes).toEqual([]);
+  expect(deps.listFileChanges).not.toHaveBeenCalled();
 });

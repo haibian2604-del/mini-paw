@@ -13,6 +13,7 @@ from server.documents.workspace import STALE_MESSAGE, WorkspaceStale, suggest_fr
 from server.settings import resolve_chat_model
 from server.skills.repository import get_skill
 from server.tasks.repository import create_task, finish_task, get_task, get_task_by_request, list_tasks, skill_snapshot, start_run
+from server.tasks.file_changes import ChangeInvalid, apply_changes, list_changes
 from server.tasks.role_presets import PresetExists, create_preset, delete_preset, get_preset, list_presets, update_preset
 from server.tasks.service import plan_stream, start_run_stream
 
@@ -76,7 +77,8 @@ async def plan(selection: PlanRequest, request: Request):
         if get_folder(state.db_path, selection.folder_id) is None:
             return JSONResponse({"error": {"code": "folder_not_found", "message": NOT_FOUND}}, status_code=404)
         try:
-            fragments = validate_confirmed(state.db_path, state.settings.source_dir, selection.folder_id,
+            fragments = validate_confirmed(state.db_path, state.settings.source_dir,
+                                           state.settings.data_dir / "versions", selection.folder_id,
                                            selection.include_descendants,
                                            [source.model_dump() for source in selection.confirmed_sources])
         except WorkspaceStale:
@@ -142,7 +144,8 @@ def workspace_suggest(data: SuggestRequest, request: Request):
     state = request.app.state
     if get_folder(state.db_path, data.folder_id) is None:
         return JSONResponse({"error": {"code": "folder_not_found", "message": NOT_FOUND}}, status_code=404)
-    return suggest_fragments(state.db_path, state.settings.source_dir, data.folder_id, data.include_descendants, data.goal)
+    return suggest_fragments(state.db_path, state.settings.source_dir, state.settings.data_dir / "versions",
+                             data.folder_id, data.include_descendants, data.goal)
 
 
 class StepEdit(BaseModel):
@@ -200,7 +203,8 @@ async def run(task_id: str, selection: RunRequest, request: Request):
     if task["folder_id"] is not None:
         # 工作目录任务：执行前按任务快照复核确认片段；消息与记录的来源以服务端复核结果为准。
         try:
-            sources = validate_confirmed(state.db_path, state.settings.source_dir, task["folder_id"],
+            sources = validate_confirmed(state.db_path, state.settings.source_dir,
+                                         state.settings.data_dir / "versions", task["folder_id"],
                                          task["include_descendants"], task["confirmed_sources"])
         except WorkspaceStale:
             return JSONResponse({"error": {"code": "workspace_stale", "message": STALE_MESSAGE}}, status_code=409)
@@ -313,3 +317,29 @@ def detail(task_id: str, request: Request):
     if task is None:
         raise HTTPException(404, "找不到该任务")
     return _public(task) | {"skill_snapshot": skill_snapshot(task)}
+
+
+@router.get("/{task_id}/file-changes")
+def file_changes(task_id: str, request: Request):
+    state = request.app.state
+    if get_task(state.db_path, task_id) is None:
+        raise HTTPException(404, "找不到该任务")
+    return list_changes(state.db_path, state.settings.source_dir, state.settings.data_dir / "versions", task_id)
+
+
+class ApplyRequest(BaseModel):
+    idempotency_key: str = Field(min_length=1, max_length=100)
+    change_ids: list[str] = Field(min_length=1, max_length=100)
+
+
+@router.post("/{task_id}/file-changes/apply")
+def apply_file_changes(task_id: str, selection: ApplyRequest, request: Request):
+    state = request.app.state
+    task = get_task(state.db_path, task_id)
+    if task is None:
+        raise HTTPException(404, "找不到该任务")
+    try:
+        return apply_changes(state.db_path, state.settings.source_dir, state.settings.data_dir / "versions",
+                             task, selection.idempotency_key, selection.change_ids)
+    except ChangeInvalid:
+        raise HTTPException(422, "请选择该任务的待确认变更") from None

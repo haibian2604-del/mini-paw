@@ -22,7 +22,7 @@ import { bootTaskDraft, clearTaskDraft, readLastFolder, writeLastFolder, writeTa
 import { AssistantHeader } from "@/features/workspace/assistantTabs";
 import { exampleTasks } from "@/features/workspace/examples";
 import * as api from "./api";
-import type { StepEdit, Task, TaskStep } from "./api";
+import type { FileChange, StepEdit, Task, TaskStep } from "./api";
 import { RolePresetDialog, type RoleActions } from "./RolePresetDialog";
 import { RoleIcon } from "./roleIcons";
 import { createTaskFlow, type TaskDeps, type TaskView } from "./taskFlow";
@@ -196,7 +196,61 @@ type StageActions = {
   retryRoles: () => void;
   retrySkills: () => void;
   retryFolders: () => void;
+  toggleChange: (id: string) => void;
+  applyChanges: () => void;
 };
+
+// 文件变更确认面板：操作徽章 + 前后差异 + 勾选确认；移入回收站不影响 Finder 原件。
+export function FileChangesPanel({ changes, checked, skipped, busy, batch, onToggle, onApply }: {
+  changes: FileChange[];
+  checked: string[];
+  skipped: { id: string; reason: string }[];
+  busy: boolean;
+  batch: { pending: number; applied: number };
+  onToggle: (id: string) => void;
+  onApply: () => void;
+}) {
+  if (!changes.length) return null;
+  const badges: Record<FileChange["operation"], string> = { create_md: "新建", modify_md: "修改", trash: "移入回收站" };
+  return (
+    <section className="work-pane space-y-3" aria-label="文件变更">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="pane-title">文件变更</h3>
+        <span className="work-tag">待确认 {batch.pending} · 已提交 {batch.applied}</span>
+      </div>
+      <p className="text-sm text-muted-foreground">Agent 建议的资料改动需勾选确认后才会写入资料库；移入回收站不影响 Finder 原件。</p>
+      <ul className="space-y-2">
+        {changes.map((change) => (
+          <li key={change.id} className="space-y-2 rounded-lg border p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {change.status === "pending" && (
+                <Checkbox checked={checked.includes(change.id)} aria-label={`选择变更：${change.file_name}`}
+                  onCheckedChange={() => onToggle(change.id)} />
+              )}
+              <span className="work-tag">{badges[change.operation]}</span>
+              <span className="min-w-0 flex-1 font-medium wrap-anywhere">{change.file_name}</span>
+              <span className="work-tag">{change.status === "applied" ? "已提交" : change.status === "discarded" ? "已放弃" : "待确认"}</span>
+            </div>
+            {change.reason && <p className="text-sm text-muted-foreground wrap-anywhere">{change.reason}</p>}
+            {skipped.find((item) => item.id === change.id) && (
+              <p role="alert" className="text-sm text-destructive">{skipped.find((item) => item.id === change.id)!.reason}</p>
+            )}
+            {change.diff && (
+              <details>
+                <summary className="cursor-pointer text-xs text-primary">查看差异</summary>
+                <div className="mt-2 grid gap-2">
+                  <pre aria-label="变更前" className="max-h-48 overflow-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap wrap-anywhere">{change.diff.before}</pre>
+                  <pre aria-label="变更后" className="max-h-48 overflow-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap wrap-anywhere">{change.diff.after}</pre>
+                </div>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+      <Button type="button" disabled={busy || !checked.length} onClick={onApply}>确认提交变更</Button>
+    </section>
+  );
+}
 
 const headings: Record<TaskView["phase"], string> = {
   idle: "新建任务", planning: "正在生成计划", ready: "审阅步骤", running: "正在执行", done: "任务结果",
@@ -432,6 +486,9 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
             </>
               : <p className="text-muted-foreground">任务已完成，模型没有返回结果文本。</p>}
           </div>
+          {task.folder_id && <FileChangesPanel changes={view.changes} checked={view.changeChecked}
+            skipped={view.changeSkipped} busy={view.busy} batch={view.changesBatch}
+            onToggle={(id) => actions?.toggleChange(id)} onApply={() => actions?.applyChanges()} />}
           <details className="work-pane space-y-3">
             <summary className="cursor-pointer font-medium">查看执行步骤</summary>
             <p className="text-xs text-muted-foreground">执行模型 · {task.model_id} · {reasoningLabels[task.reasoning_effort ?? "default"]}</p>
@@ -506,6 +563,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
     getSkill,
     listFolders: api.listFolders,
     suggestWorkspace: api.suggestWorkspace,
+    listFileChanges: api.listFileChanges,
+    applyFileChanges: api.applyFileChanges,
     readEvents: readTaskEvents,
   } satisfies TaskDeps, force), [preview]);
   const view = flow?.view();
@@ -709,6 +768,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
     retryRoles: () => void flow.loadRoles(),
     retrySkills: () => void flow.loadSkills(),
     retryFolders: () => void flow.loadFolders(),
+    toggleChange: flow.toggleChange,
+    applyChanges: () => void flow.applyChanges(),
   } : undefined;
 
   // 角色管理只改本机预设；失败时控制器保留表单内容并给出服务端消息。
@@ -738,6 +799,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
     roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
     folders: exampleFolders, folderId: "", includeDescendants: false, suggestions: [], suggestTotal: 0,
     suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [],
+    changes: [], changesBatch: { pending: 0, applied: 0 }, changeChecked: [], changeSkipped: [],
   };
   const title = displayed.task?.goal ?? headings[displayed.phase];
 

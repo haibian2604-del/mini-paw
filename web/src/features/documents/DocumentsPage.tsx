@@ -10,7 +10,7 @@ import { exampleDocuments } from "@/features/workspace/examples";
 import type { ConfirmedSource } from "./SourcePicker";
 
 type LocalFile = { name: string; format: "pdf" | "md"; updated_at?: number; size?: number };
-type DocumentRow = Document & { folder_id?: string | null };
+type DocumentRow = Document & { folder_id?: string | null; display_name?: string | null; trashed_at?: string | null };
 export type Folder = { id: string; parent_id: string | null; name: string; document_count: number };
 type Chunk = { index: number; characters: number; text: string };
 type ChunkList = { items: Chunk[]; truncated: boolean };
@@ -70,6 +70,8 @@ export function movableTargets(folders: Folder[], id: string): Folder[] {
 export const importUrl = (name: string, folderId: string) =>
   `/api/sources/import?name=${encodeURIComponent(name)}&folder_id=${encodeURIComponent(folderId)}`;
 export const archiveUrl = (folderId: string) => `/api/documents?verify_chunks=true&folder_id=${encodeURIComponent(folderId)}`;
+export const trashUrl = (folderId: string) => `/api/documents?trash=1&folder_id=${encodeURIComponent(folderId)}`;
+const docName = (document: DocumentRow) => document.display_name ?? document.relative_path;
 const tabs = [
   { id: "all", label: "全部资料" }, { id: "archived", label: "已归档 · 可引用" }, { id: "new", label: "待归档新文件" },
 ];
@@ -99,6 +101,9 @@ export function DocumentsPage({ preview, onContinue }: {
   const [chunks, setChunks] = useState<Record<string, ChunkList>>({});
   const [selected, setSelected] = useState<Choice[]>([]);
   const [confirmation, setConfirmation] = useState<{ target: "brief" | "chat"; choices: Choice[] }>();
+  const [showTrash, setShowTrash] = useState(false);
+  const [trashItems, setTrashItems] = useState<DocumentRow[]>([]);
+  const [restoreForm, setRestoreForm] = useState<{ document: DocumentRow; folderId: string; name: string }>();
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function scan(signal?: AbortSignal) {
@@ -123,6 +128,31 @@ export function DocumentsPage({ preview, onContinue }: {
     void scan(controller.signal);
     return () => controller.abort();
   }, [preview]);
+
+  // 回收站视图：当前文件夹的已回收资料；切目录或开关时重读。
+  useEffect(() => {
+    if (preview || !showTrash) return;
+    const controller = new AbortController();
+    setBusy(true); setError("");
+    api<{ items: DocumentRow[] }>(trashUrl(current), "GET", undefined, controller.signal)
+      .then((page) => { if (!controller.signal.aborted) setTrashItems(page.items); })
+      .catch((problem) => { if (!controller.signal.aborted) setError(problem instanceof Error ? problem.message : "读取回收站失败"); })
+      .finally(() => { if (!controller.signal.aborted) setBusy(false); });
+    return () => controller.abort();
+  }, [preview, showTrash, current]);
+
+  function submitRestore() {
+    if (!restoreForm || preview) return;
+    const form = restoreForm;
+    void run(async () => {
+      const body: { folder_id?: string; display_name?: string } = { display_name: form.name.trim() };
+      if (form.folderId && form.folderId !== (form.document.folder_id ?? ROOT_FOLDER_ID)) body.folder_id = form.folderId;
+      await api(`/api/documents/${encodeURIComponent(form.document.id)}/restore`, "POST", body);
+      setRestoreForm(undefined);
+      await scan();
+      setNotice("已恢复资料。");
+    });
+  }
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(""); setNotice("");
@@ -261,12 +291,31 @@ export function DocumentsPage({ preview, onContinue }: {
         </nav>
         <h3 className="pane-title">统一资料库</h3>
         <div className="prompt-filter space-y-2">
-          <div className="flex flex-wrap gap-2">{tabs.map(({id, label}) => <Button key={id} size="sm" className="rounded-full" variant={tab === id ? "default" : "outline"} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</Button>)}</div>
-          <div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="bg-white pl-9" aria-label="搜索文件名" placeholder="搜索文件名" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
-          {!!tags.length && <div className="flex flex-wrap gap-1.5">{tags.map((value) => <Button key={value} size="sm" className="max-w-full rounded-full" variant={tag === value ? "default" : "ghost"} aria-pressed={tag === value} onClick={() => setTag(tag === value ? "" : value)}><span className="truncate">#{value}</span></Button>)}</div>}
+          <div className="flex flex-wrap gap-2">
+            {!showTrash && tabs.map(({id, label}) => <Button key={id} size="sm" className="rounded-full" variant={tab === id ? "default" : "outline"} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</Button>)}
+            <Button size="sm" className="rounded-full" variant={showTrash ? "default" : "outline"} aria-pressed={showTrash}
+              disabled={preview || blocked} onClick={() => setShowTrash((value) => !value)}>回收站</Button>
+          </div>
+          {!showTrash && <>
+            <div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="bg-white pl-9" aria-label="搜索文件名" placeholder="搜索文件名" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+            {!!tags.length && <div className="flex flex-wrap gap-1.5">{tags.map((value) => <Button key={value} size="sm" className="max-w-full rounded-full" variant={tag === value ? "default" : "ghost"} aria-pressed={tag === value} onClick={() => setTag(tag === value ? "" : value)}><span className="truncate">#{value}</span></Button>)}</div>}
+          </>}
         </div>
-        {!visible.length && <p role="status" className="dashboard-empty text-sm">{scanBusy ? "正在扫描本机目录…" : names.length ? "没有匹配的资料。" : "暂无资料，可点击「添加文件」或拖入 PDF / Markdown。"}</p>}
-        <ul className="divide-y">{visible.map((name) => {
+        {showTrash
+          ? (!trashItems.length && <p role="status" className="dashboard-empty text-sm">回收站是空的。</p>)
+          : (!visible.length && <p role="status" className="dashboard-empty text-sm">{scanBusy ? "正在扫描本机目录…" : names.length ? "没有匹配的资料。" : "暂无资料，可点击「添加文件」或拖入 PDF / Markdown。"}</p>)}
+        {showTrash ? <ul className="divide-y">{trashItems.map((document) => (
+          <li key={document.id} className="flex flex-wrap items-center gap-2 py-3">
+            <span className="resume-format resume-format-md">{docName(document).toLowerCase().endsWith(".pdf") ? "PDF" : "MD"}</span>
+            <div className="min-w-32 flex-1">
+              <p className="font-medium wrap-anywhere">{docName(document)}</p>
+              {document.trashed_at && <p className="text-xs text-muted-foreground">移入回收站 · {new Date(document.trashed_at).toLocaleDateString("zh-CN")}</p>}
+            </div>
+            <Button size="sm" variant="outline" disabled={preview || blocked} aria-label={`恢复 ${docName(document)}`}
+              onClick={() => setRestoreForm({ document, folderId: document.folder_id ?? ROOT_FOLDER_ID, name: docName(document) })}>
+              恢复</Button>
+          </li>
+        ))}</ul> : <ul className="divide-y">{visible.map((name) => {
           const document = byName.get(name);
           const local = localByName.get(name);
           const available = !!(document?.available && local);
@@ -321,7 +370,7 @@ export function DocumentsPage({ preview, onContinue }: {
               </details>)}
             </div>}
           </li>;
-        })}</ul>
+        })}</ul>}
       </section>
       <aside className="prompt-card prompt-panel space-y-4 lg:col-span-3">
         <div className="pane-heading"><h3 className="pane-title">本轮选材</h3><span className="work-tag">已选 {selected.length} / 4</span></div>
@@ -375,6 +424,24 @@ export function DocumentsPage({ preview, onContinue }: {
         <DialogFooter><Button variant="outline" onClick={() => setDialog(undefined)}>取消</Button>
           <Button disabled={busy || (dialog.kind === "move" ? moveTarget === dialog.folder.id : !folderName.trim())} onClick={submitDialog}>
             {dialog.kind === "create" ? "创建" : dialog.kind === "rename" ? "保存" : "移动"}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>}
+    {restoreForm && <Dialog open onOpenChange={(open) => { if (!open) setRestoreForm(undefined); }}>
+      <DialogContent className="sm:max-w-md" showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>恢复资料</DialogTitle>
+          <DialogDescription>恢复使用原 ID 与已生成的版本；目标文件夹已有同名资料时请改名或换目录。</DialogDescription>
+        </DialogHeader>
+        {error && <p role="alert" className="text-sm text-destructive wrap-anywhere">{error}</p>}
+        <select className="flex h-9 w-full rounded-md border border-input bg-white px-3 text-sm" aria-label="目标文件夹"
+          value={restoreForm.folderId}
+          onChange={(event) => setRestoreForm({ ...restoreForm, folderId: event.currentTarget.value })}>
+          {folderRows(folders).map(({ folder }) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+        </select>
+        <Input aria-label="资料名称" maxLength={120} value={restoreForm.name} autoFocus
+          onChange={(event) => setRestoreForm({ ...restoreForm, name: event.currentTarget.value })} />
+        <DialogFooter><Button variant="outline" onClick={() => { setRestoreForm(undefined); setError(""); }}>取消</Button>
+          <Button disabled={busy || !restoreForm.name.trim()} onClick={submitRestore}>恢复</Button></DialogFooter>
       </DialogContent>
     </Dialog>}
   </div>;

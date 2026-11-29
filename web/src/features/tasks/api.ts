@@ -73,6 +73,27 @@ export type StepEdit = Pick<TaskStep, "id" | "title" | "description">;
 export type RunRequest = { sources: ConfirmedSource[]; step_ids?: string[]; step_edits?: StepEdit[]; model_profile_id?: string; workspace?: boolean };
 export type SuggestRequest = { folder_id: string; include_descendants: boolean; goal: string };
 
+// 文件变更：Agent 建议的新建/修改/回收操作，用户确认后才应用。
+export type FileChange = {
+  id: string;
+  operation: "create_md" | "modify_md" | "trash";
+  document_id: string | null;
+  file_name: string;
+  reason: string;
+  status: "pending" | "applied" | "discarded";
+  diff?: { before: string; after: string };
+};
+export type FileChangesResponse = { items: FileChange[]; batch: { pending: number; applied: number } };
+export type ApplyChangesResponse = { applied: FileChange[]; skipped: { id: string; reason: string }[]; duplicate?: boolean };
+
+export function listFileChanges(id: string): Promise<FileChangesResponse> {
+  return readJson(`/api/tasks/${encodeURIComponent(id)}/file-changes`);
+}
+
+export function applyFileChanges(id: string, body: { idempotency_key: string; change_ids: string[] }): Promise<ApplyChangesResponse> {
+  return readJson(`/api/tasks/${encodeURIComponent(id)}/file-changes/apply`, "POST", body);
+}
+
 async function readJson<T>(url: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(url, {
     method,

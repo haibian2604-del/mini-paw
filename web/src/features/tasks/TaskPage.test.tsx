@@ -6,8 +6,8 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { exampleRolePresets, exampleSkills, exampleTasks } from "@/features/workspace/examples";
 import { exampleFolders } from "@/features/documents/DocumentsPage";
 import { SKILL_SECRET_NOTICE } from "@/features/skills/api";
-import type { TaskDetail, TaskStep } from "./api";
-import { planDisclosure, TaskHistoryList, TaskPage, TaskStage, TaskStepList } from "./TaskPage";
+import type { FileChange, TaskDetail, TaskStep } from "./api";
+import { FileChangesPanel, planDisclosure, TaskHistoryList, TaskPage, TaskStage, TaskStepList } from "./TaskPage";
 import { createTaskFlow, type TaskView } from "./taskFlow";
 
 const exampleReview = exampleTasks.find(({ status }) => status === "awaiting_confirmation")!;
@@ -45,7 +45,8 @@ const idleView = (overrides: Partial<TaskView> = {}): TaskView => ({
   tasks: [], phase: "idle", planText: "", stepOutputs: {}, busy: false, stale: false,
   roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
   folders: [], folderId: "", includeDescendants: false, suggestions: [], suggestTotal: 0,
-  suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [], ...overrides,
+  suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [],
+  changes: [], changesBatch: { pending: 0, applied: 0 }, changeChecked: [], changeSkipped: [], ...overrides,
 });
 
 const BOTH = "本次将发送：目标、角色「求职顾问」的指令、Skill「求职技能」的正文；资料片段在确认执行后发送。";
@@ -329,4 +330,32 @@ test("a failing folder list keeps planning possible and offers a retry", () => {
   const html = renderToStaticMarkup(<TaskStage view={idleView({ foldersError: "连接失败" })} preview={false} />);
   expect(html).toMatch(/role="alert"[^>]*>无法读取文件夹。连接失败/);
   expect(html).toContain("生成计划");
+});
+
+test("file changes panel renders operation badges, diffs, pending checkboxes and submit control", () => {
+  const changes: FileChange[] = [
+    { id: "c1", operation: "modify_md", document_id: "d1", file_name: "周报.md", reason: "补充结论", status: "pending",
+      diff: { before: "旧正文", after: "新正文" } },
+    { id: "c2", operation: "create_md", document_id: null, file_name: "纪要.md", reason: "", status: "pending" },
+    { id: "c3", operation: "trash", document_id: "d2", file_name: "旧档.md", reason: "清理", status: "applied" },
+  ];
+  const html = renderToStaticMarkup(<FileChangesPanel changes={changes} checked={["c1"]} skipped={[]}
+    busy={false} batch={{ pending: 2, applied: 1 }} onToggle={() => {}} onApply={() => {}} />);
+  expect(html).toContain("周报.md");
+  expect(html).toContain("纪要.md");
+  expect(html).toContain("新建");
+  expect(html).toContain("修改");
+  expect(html).toContain("移入回收站");
+  expect(html).toContain("变更前");
+  expect(html).toContain("旧正文");
+  expect(html).toContain("新正文");
+  expect(html).toContain("确认提交变更");
+  expect(html).toContain("已提交");
+  // 只有待确认变更提供勾选框；已提交项标记完成。
+  expect((html.match(/type="checkbox"/g) ?? []).length).toBe(2);
+  expect(html).toContain("aria-label=\"选择变更：纪要.md\"");
+  const skipped = renderToStaticMarkup(<FileChangesPanel changes={changes} checked={[]}
+    skipped={[{ id: "c2", reason: "目标文件夹已有同名资料。" }]} busy={false} batch={{ pending: 2, applied: 0 }}
+    onToggle={() => {}} onApply={() => {}} />);
+  expect(skipped).toContain("目标文件夹已有同名资料。");
 });

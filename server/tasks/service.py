@@ -5,6 +5,7 @@ from pathlib import Path
 
 from server.briefs.service import GenerationError, event, model_deltas
 from server.config import Settings
+from server.tasks.file_changes import record_proposals
 from server.tasks.repository import finish_step, finish_task, get_task, save_plan, skill_snapshot
 
 PLAN_PROMPT = (
@@ -106,11 +107,21 @@ STEP_PROMPT = (
     "只输出当前步骤的结果，不要附加说明。"
 )
 LAST_STEP_PROMPT = "这是最后一步：整合前面各步的输出，产出面向用户的完整交付结果。"
+# 工作目录任务：最后一步末尾可携带结构化文件变更块，由服务端解析、校验并在用户确认后应用。
+WORKSPACE_CHANGES_PROMPT = (
+    "如果本次工作涉及对用户资料文件的新建、修改或移入回收站，请先输出面向用户的完整交付正文，然后另起一行输出一个"
+    "以 mini-paw-file-changes 为语言标记的围栏代码块，内容为 JSON，形如："
+    '{"changes": [{"operation": "create_md", "file_name": "新文件.md", "content": "完整 Markdown 正文", "reason": "一句话"}, '
+    '{"operation": "modify_md", "document_id": "已确认资料ID", "content": "修改后的完整正文", "reason": "一句话"}, '
+    '{"operation": "trash", "document_id": "已确认资料ID", "reason": "一句话"}]}。'
+    "modify_md 与 trash 的 document_id 只能来自用户确认过的资料；PDF 只能 trash；新建仅限 Markdown；"
+    "没有文件改动就不要输出该块。"
+)
 
 
 def build_step_messages(
     goal: str, sources: list[dict], steps: list[dict], step_index: int, role_instructions: str | None = None,
-    skill: dict | None = None,
+    skill: dict | None = None, workspace: bool = False,
 ) -> list[dict[str, str]]:
     current = next(step for step in steps if step["step_index"] == step_index)
     payload = {
@@ -129,7 +140,8 @@ def build_step_messages(
     return [
         {"role": "system", "content": STEP_PROMPT + (ROLE_PROMPT if role_instructions else "")
             + (SKILL_PROMPT if skill else "")
-            + (LAST_STEP_PROMPT if step_index == steps[-1]["step_index"] else "")},
+            + (LAST_STEP_PROMPT + (WORKSPACE_CHANGES_PROMPT if workspace else "")
+               if step_index == steps[-1]["step_index"] else "")},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
     ]
 
@@ -159,7 +171,8 @@ def start_run_stream(
                 result = ""
                 async with aclosing(model_deltas(
                     settings, build_step_messages(task["goal"], sources, task["steps"], step["step_index"],
-                                                  task["role_instructions"], skill_snapshot(task)), model_stream, effort,
+                                                  task["role_instructions"], skill_snapshot(task),
+                                                  task["folder_id"] is not None), model_stream, effort,
                 )) as output:
                     async for delta in output:
                         result += delta
@@ -172,6 +185,9 @@ def start_run_stream(
             finish_task(db_path, task_id, "failed", error_code=failure.code)
             yield event("error", {"id": task_id, "code": failure.code, "message": failure.message})
             return
+        if task["folder_id"] is not None:  # 工作目录任务：解析文件变更块，落待确认行与候选文件
+            result = record_proposals(db_path, settings.source_dir, settings.data_dir / "versions",
+                                      task, sources, result)
         finish_task(db_path, task_id, "completed", result=result)
         yield event("completed", {"id": task_id})
 
