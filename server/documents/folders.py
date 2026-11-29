@@ -128,17 +128,20 @@ def update(id: str, data: FolderPatch, request: Request):
         raise HTTPException(409, "根文件夹不能改名。")
     name = fields.get("name", folder["name"])
     parent_id = fields.get("parent_id", folder["parent_id"])
-    with closing(connect(db_path)) as connection:
-        if connection.execute("SELECT 1 FROM document_folders WHERE id=?", (parent_id,)).fetchone() is None:
-            raise HTTPException(404, NOT_FOUND)
-        if parent_id != folder["parent_id"] and (parent_id == id or parent_id in descendants(connection, id)):
-            return fail(422, "folder_cycle", "不能移动到自身或其子文件夹。")
-        if sibling_conflict(connection, parent_id, name, id):
-            return fail(409, "folder_exists", "同级已存在同名文件夹。")
-        with connection:
-            connection.execute("UPDATE document_folders SET name=?, parent_id=?, updated_at=? WHERE id=?",
-                               (name, parent_id, now(), id))
-        return {"id": id, "parent_id": parent_id, "name": name, "document_count": count_documents(connection, id)}
+    try:
+        with closing(connect(db_path)) as connection:
+            if connection.execute("SELECT 1 FROM document_folders WHERE id=?", (parent_id,)).fetchone() is None:
+                raise HTTPException(404, NOT_FOUND)
+            if parent_id != folder["parent_id"] and (parent_id == id or parent_id in descendants(connection, id)):
+                return fail(422, "folder_cycle", "不能移动到自身或其子文件夹。")
+            if sibling_conflict(connection, parent_id, name, id):
+                return fail(409, "folder_exists", "同级已存在同名文件夹。")
+            with connection:
+                connection.execute("UPDATE document_folders SET name=?, parent_id=?, updated_at=? WHERE id=?",
+                                   (name, parent_id, now(), id))
+            return {"id": id, "parent_id": parent_id, "name": name, "document_count": count_documents(connection, id)}
+    except sqlite3.IntegrityError:  # 唯一索引兜底并发（与 create 同一竞态窗口）
+        return fail(409, "folder_exists", "同级已存在同名文件夹。")
 
 
 @router.delete("/{id}")
