@@ -42,8 +42,31 @@
 
 ### 4. 发布与回滚
 
-- [ ] PR Preview 运行后端常规测试、前端测试与构建，再用合成资料走完整流程。DeepEval 按已确认的独立测评方案运行。 [Agent 测评计划](2026-11-26-agent-deepeval.md)
+- [ ] 按下文完成 GitHub CI、受保护 Preview 和人工生产放行。DeepEval 保留独立入口，按需运行。 [Agent 测评计划](2026-11-26-agent-deepeval.md)
 - [ ] 正式切换前备份数据库并核对 Blob 清单，试迁移并验证数据一致性。在生产配置下验收未登录拒绝、文档上传下载与解析、真实模型流、跨实例历史回查，再切换正式域名。记录实际函数、数据库、存储和模型用量，选定套餐后确认预算。
 - [ ] 保留前一版部署及兼容的数据库 schema。回滚应用版本后，由验收确认数据仍可读写；涉及不兼容的数据变更时按已演练的备份恢复流程处理。区分应用回滚和数据恢复。 [Vercel 部署](https://vercel.com/docs/deployments)
 
 实施取值为单管理员、Neon PostgreSQL、私有 Vercel Blob 和同源部署。域名、所在区域、套餐及需要导入的真实资料在部署前确定。正式上线验收以真实 Preview、生产配置和恢复演练结果为准。
+
+## GitHub CI 与生产放行实施任务
+
+### 1. 添加 GitHub Actions CI 和 PR 模板
+
+**文件**　新增 `.github/workflows/ci.yml`、`.github/pull_request_template.md`。
+
+- [ ] 配置 CI 在面向 main 的 pull_request 和 main 的 push 上执行。设置 contents: read，按 PR 或分支取消过时运行。所有相关 PR 都运行必需检查，包括仅修改文档的 PR。
+- [ ] 在 Ubuntu runner 固定 Python 与 uv 版本，执行 `uv sync --locked` 和 `uv run --locked pytest`，检查名为 Backend tests。固定 Node 与 pnpm 版本，执行 `pnpm --dir web install --frozen-lockfile`、`pnpm --dir web exec vitest run` 和 `pnpm --dir web build`，检查名为 Frontend checks。版本以仓库支持范围并经本地和 Vercel Preview 验证的组合为准。常规 CI 使用现有本地样例与假模型，无需生产凭据。
+- [ ] PR 模板记录改动范围、验证结果、Preview URL、迁移及回滚影响。打开试验 PR，让两项检查实际运行后，在 GitHub 的 main 分支保护或规则集中将它们设为必需。验证任一检查失败时不能合并。若仓库套餐不支持强制规则，保留人工合并检查并如实记录约束。
+
+### 2. 接通受保护的 PR Preview
+
+- [ ] 连接 Vercel GitHub App 与 mini-paw 仓库，按上文配置仓库根构建和同源入口。绑定 Preview 专用数据库、私有 Blob、登录回调及测试模型配置。凭据只放在指定 Vercel 环境。
+- [ ] 用通过检查的试验 PR 验证 Preview 指向同一提交。确认未授权访问受限，用合成资料测试登录、资料上传下载、业务写入及至少一次 AI 流式生成，核对生产资源没有写入。保留 GitHub 检查链接、部署 URL 和验收证据。 [Vercel GitHub 集成](https://vercel.com/docs/git/vercel-for-github)
+
+### 3. 配置并验证生产人工放行
+
+- [ ] 在接入正式域名前关闭生产部署的自动域名分配，确保 main 合并只生成待发布版本。用测试提交核对当前正式部署未被替换。若自动构建配置无法满足此要求，关闭 main 的自动部署，由维护者从已验收的准确提交使用 `vercel deploy --prod --skip-domain` 创建待发布版本。生产域名始终由人工放行。 [Git 部署配置](https://vercel.com/docs/project-configuration/git-configuration) · [部署 CLI](https://vercel.com/docs/cli/deploy)
+- [ ] 维护者核对 main 的提交 SHA、对应 CI 与 Preview 证据。运行并记录备份与迁移结果，在生产配置的待发布 URL 核对身份校验、私有文件访问、SSE 和跨实例回查。完成后在 Vercel 手动 Promote 并验证正式域名。生产检查失败时保留当前版本和失败证据。
+- [ ] 记录发布 SHA、待发布与现行部署 ID、迁移版本、备份位置及回滚验证结果。演练回切旧部署，核实旧代码仍兼容当前 schema。数据恢复按独立备份流程执行。
+
+首版 .github 交付为 CI 工作流与 PR 模板。实施验收时记录已运行的检查、可用的分支保护与预览保护设置，以及确认未经人工放行时正式域名不会切换的证据。
