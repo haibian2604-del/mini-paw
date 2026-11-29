@@ -4,7 +4,7 @@ import { WorkspaceNavigation } from "./WorkspaceNavigation";
 import { getPage, resolveWorkspaceRoute } from "./navigation";
 
 function renderNavigation(path: string, showCareer = true, showActivity = true) {
-  return renderToStaticMarkup(<WorkspaceNavigation path={path} preview health={{ refresh() {} }}
+  return renderToStaticMarkup(<WorkspaceNavigation path={path}
     showCareer={showCareer} showActivity={showActivity} collectionCount={4} />);
 }
 
@@ -41,16 +41,6 @@ test("hides optional links while keeping explicit notifications and bookmark cou
   expect(markup).toContain('href="#/connections/activity" aria-label="通知"');
   expect(renderNavigation("/assets/collections")).toContain('aria-label="已收藏 4 条"');
 });
-
-test.each([
-  { data: { status: "ok" }, error: "offline" },
-  { data: { status: "degraded" } },
-])("shows failure for a failed or unhealthy check (%j)", (response) => {
-  const markup = renderToStaticMarkup(<WorkspaceNavigation path="/" preview={false}
-    health={{ ...response, refresh() {} }} showCareer showActivity collectionCount={0} />);
-  expect(markup).toContain('data-state="failed">本地服务连接失败');
-});
-
 
 test("marks the bell as current when the activity tab is hidden", () => {
   const markup = renderNavigation("/connections/activity", true, false);
