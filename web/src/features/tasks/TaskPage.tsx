@@ -350,13 +350,12 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
               </label>
             )) : <p className="text-sm text-muted-foreground">还没有推荐片段：填写目标后点击「推荐资料」，或从目录中另选资料。</p>}
           </section>}
-          <div className="task-plan-toolbar flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="task-plan-toolbar flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <ChoiceSelect singleLine className="w-44" aria-label="角色预设" value={view.roleId || NO_ROLE}
                 disabled={disabled || view.busy}
                 items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...view.roles.map(({ id, name }) => ({ value: id, label: name }))]}
                 onValueChange={(id) => actions?.selectRole(id === NO_ROLE ? "" : id)} />
-              {roleActions && <RolePresetDialog view={view} actions={roleActions} disabled={view.busy} />}
             </div>
             <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
               {reasoningControl}
@@ -518,7 +517,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
         </section>
       )}
     </div>
-    {showSources && <ConfirmedSourcesPanel
+    {showSources && <div className="min-w-0 space-y-3"><ConfirmedSourcesPanel
       sources={phase === "ready" ? sources : view.runningSources}
       sourceNames={phase === "running" ? task?.source_names : undefined}
       pending={pendingBinding}
@@ -528,7 +527,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
           ? "以下片段已在生成计划时确认；执行将按任务快照整体复核后发送。"
           : "仅以下已确认的本地文本片段会在开始执行后发送给云端模型。"
         : phase === "running" ? pendingBinding ? "正在确认本次执行绑定的资料…" : "本次执行绑定的资料。"
-        : "资料片段将在审阅执行计划后选取，生成计划时仅发送目标及适用的角色指令和 Skills。"}>
+        : view.folderId ? "工作目录中勾选的片段将在生成计划时发送。" : "审阅计划后选择资料，确认执行后发送。"}>
       {phase === "ready" && <div className="space-y-3 border-t pt-3">
         {!task?.folder_id && <SourcePickerModal sources={sources} preview={preview} onConfirm={(confirmed) => selection?.setSources(confirmed)} />}
         <p role="status" className="text-sm text-muted-foreground">
@@ -542,7 +541,28 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
         </div>
         <p className="text-xs text-muted-foreground">{planDisclosure(task?.role_name, task?.skill_name, !!task?.folder_id)}</p>
       </div>}
-    </ConfirmedSourcesPanel>}
+    </ConfirmedSourcesPanel>
+    {phase === "idle" && !task && <section className="work-pane space-y-3 p-4" aria-label="角色预设列表">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold">角色预设 <span className="text-xs font-normal text-muted-foreground">{view.roles.length} 个</span></h3>
+        {roleActions && <RolePresetDialog view={view} actions={roleActions} disabled={view.busy} />}
+      </div>
+      {view.rolesError ? <p className="text-sm text-destructive">无法读取角色预设，请重试。</p> : view.roles.length === 0 ? <p className="text-sm text-muted-foreground">暂无角色预设，请通过管理角色新建。</p> :
+        <ul className="role-preset-list max-h-72 space-y-2 overflow-y-auto pb-2 pr-2" aria-label="可选角色">
+          {view.roles.map((role) => {
+            const active = role.id === view.roleId;
+            const skills = role.skill_ids ?? [];
+            return <li key={role.id}><button type="button" aria-pressed={active} disabled={disabled || view.busy}
+              onClick={() => actions?.selectRole(active ? "" : role.id)}
+              className={`w-full space-y-1 rounded-xl border px-3 py-2 text-left transition-colors disabled:opacity-60 ${active ? "border-primary bg-accent" : "bg-white hover:bg-accent/50"}`}>
+              <span className="flex items-center justify-between gap-2"><span className="truncate font-medium">{role.name}</span>{active && <Check className="size-4 shrink-0 text-primary" aria-label="当前使用" />}</span>
+              <span className="line-clamp-2 text-xs text-muted-foreground">{role.tag || role.instructions}</span>
+              {skills.length > 0 && <span className="flex flex-wrap gap-1">{skills.slice(0, 3).map((id) => <span key={id} className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{view.skills.find((skill) => skill.id === id)?.name ?? "Skill 不可用"}</span>)}{skills.length > 3 && <span className="text-xs text-muted-foreground">+{skills.length - 3}</span>}</span>}
+            </button></li>;
+          })}
+        </ul>}
+    </section>}
+    </div>}
     </div>
   );
 }

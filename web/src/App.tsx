@@ -101,7 +101,7 @@ export default function App() {
 
   return (
     <div className="work-shell">
-      <WorkspaceNavigation path={path} preview={preview} health={health} showCareer={showCareerNav}
+      <WorkspaceNavigation path={path} showCareer={showCareerNav}
         showActivity={showActivityNav} collectionCount={collections.data?.items.length ?? 0} />
       <div className={path === "/" ? "work-surface dashboard-surface" : path === "/connections/activity" ? "work-surface prompt-surface feed-surface" : path === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (route === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">

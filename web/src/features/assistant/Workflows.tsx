@@ -28,8 +28,8 @@ export function WorkflowCards({ onUse }: { onUse: (goal: string, roleTag: string
     <Button key={title} variant="outline" className="h-auto flex-col items-start justify-start gap-2 rounded-2xl bg-white p-4 text-left whitespace-normal"
       onClick={() => onUse(goal, roleTag, skill)}>
       <Icon className="text-primary" />
-      <span className="font-semibold">{title}</span>
-      <span className="text-xs font-normal text-muted-foreground">{summary}</span>
-      <span className="work-tag">{roleTag}</span>
+      <span className="font-medium leading-snug">{title}</span>
+      <span className="text-xs font-normal leading-relaxed text-muted-foreground">{summary}</span>
+      <span className="mt-auto text-xs font-normal text-muted-foreground">{roleTag}</span>
     </Button>)}</div>;
 }
