@@ -56,6 +56,14 @@ def record_proposals(db_path: Path, source_dir: Path, versions_dir: Path, task: 
     if not isinstance(entries, list) or not entries:
         return visible
     confirmed = {source["document_id"]: source for source in sources}
+    for source in sources:  # 真实模型只见 S1 式编号：别名与 UUID 双键索引；歧义别名置 None 永不命中
+        alias = source.get("source_id")
+        if not alias or alias == source["document_id"]:
+            continue
+        if alias not in confirmed:
+            confirmed[alias] = source
+        elif confirmed[alias] is not None and confirmed[alias]["document_id"] != source["document_id"]:
+            confirmed[alias] = None
     accepted, invalid = [], 0
     proposed_names: set[str] = set()
     for entry in entries:
@@ -244,8 +252,8 @@ def _apply_one(db_path: Path, versions_dir: Path, task_folder: str, change: dict
                 "INSERT INTO document_versions (id,document_id,fingerprint,storage_key,created_at) VALUES (?,?,?,?,?)",
                 (version_id, document_id, version_fingerprint(content), storage_key, stamp))
             connection.execute("UPDATE documents SET active_version_id=? WHERE id=?", (version_id, document_id))
+            change["document_id"] = document_id  # 幂等重放依赖行内持久化的 document_id
             _mark_applied(connection, change, idempotency_key, stamp)
-        change["document_id"] = document_id
         return True
     elif change["operation"] == "modify_md":
         content = read_version(versions_dir, change["candidate_key"])
@@ -277,5 +285,5 @@ def _claim(connection, change: dict) -> bool:
 
 def _mark_applied(connection, change: dict, idempotency_key: str, stamp: str) -> None:
     connection.execute(
-        "UPDATE task_file_changes SET status='applied',idempotency_key=?,applied_at=? WHERE id=?",
-        (idempotency_key, stamp, change["id"]))
+        "UPDATE task_file_changes SET status='applied',idempotency_key=?,applied_at=?,document_id=? WHERE id=?",
+        (idempotency_key, stamp, change["document_id"], change["id"]))

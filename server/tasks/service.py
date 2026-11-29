@@ -114,7 +114,7 @@ WORKSPACE_CHANGES_PROMPT = (
     '{"changes": [{"operation": "create_md", "file_name": "新文件.md", "content": "完整 Markdown 正文", "reason": "一句话"}, '
     '{"operation": "modify_md", "document_id": "已确认资料ID", "content": "修改后的完整正文", "reason": "一句话"}, '
     '{"operation": "trash", "document_id": "已确认资料ID", "reason": "一句话"}]}。'
-    "modify_md 与 trash 的 document_id 只能来自用户确认过的资料；PDF 只能 trash；新建仅限 Markdown；"
+    "modify_md 与 trash 的 document_id 填资料编号（即确认资料里的 source_id，如 S1）；PDF 只能 trash；新建仅限 Markdown；"
     "没有文件改动就不要输出该块。"
 )
 

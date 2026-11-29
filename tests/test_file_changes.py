@@ -90,6 +90,39 @@ def test_run_records_pending_proposals_without_any_effects(tmp_path):
     assert not (versions / ids["deep"]).exists()
 
 
+def test_alias_proposals_resolve_and_prompt_names_source_ids(tmp_path):
+    """真实模型只见过 S1 式资料编号：modify_md/trash 按编号提议必须生效，提示词须写明这一约定。"""
+    settings, db, source, ids = setup_library(tmp_path)
+    payload = {"changes": [
+        {"operation": "modify_md", "document_id": "S2", "content": "本周周报完成。新增一段。", "reason": "补充内容"},
+        {"operation": "trash", "document_id": "S1", "reason": "不再需要"},
+    ]}
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload))
+    assert [name for name, _ in stream][-1] == "completed"
+    # 最后一步提示词明确告知模型 document_id 填确认资料里的资料编号（source_id）。
+    assert "资料编号" in seen[-1][0]["content"] and "source_id" in seen[-1][0]["content"]
+    alias = {s["source_id"]: s["document_id"] for s in repo.get_task(db, task_id)["confirmed_sources"]}
+    rows = rows_of(db, task_id)
+    assert [(row["operation"], row["document_id"]) for row in rows] == [
+        ("modify_md", alias["S2"]), ("trash", alias["S1"])]
+    assert repo.get_task(db, task_id)["result"] == "最终交付结果"  # 编号提议不再被判无效
+
+
+def test_ambiguous_alias_proposal_is_dropped_with_note(tmp_path):
+    """别名歧义（同一编号指向多份资料）时提议按无效丢弃并注记。"""
+    settings, db, source, ids = setup_library(tmp_path)
+    sources = [
+        {"source_id": "S1", "document_id": ids["weekly"], "name": "周报.md", "text": "本周周报完成。"},
+        {"source_id": "S1", "document_id": ids["deep"], "name": "深度报告.md", "text": "深度报告：周报数据复核。"},
+    ]
+    final = ('正文\n```mini-paw-file-changes\n'
+             '{"changes": [{"operation": "trash", "document_id": "S1", "reason": "r"}]}\n```')
+    result = file_changes.record_proposals(db, settings.source_dir, settings.data_dir / "versions",
+                                           {"id": "t-amb"}, sources, final)
+    assert rows_of(db, "t-amb") == []
+    assert result.endswith("已忽略 1 条无效的文件变更建议。")
+
+
 def test_invalid_entries_dropped_with_note(tmp_path):
     settings, db, source, ids = setup_library(tmp_path)
     payload = {"changes": [
@@ -317,6 +350,26 @@ def test_duplicate_idempotency_key_returns_original_result(tmp_path):
         bad = client.post(f"/api/tasks/{task_id}/file-changes/apply", headers=HEADERS,
                           json={"idempotency_key": "idem-x", "change_ids": [str(uuid4())]})
         assert bad.status_code == 422
+
+
+def test_duplicate_replay_keeps_created_document_id(tmp_path):
+    """幂等重放返回与首次一致的 document_id：应用时须把新建解析出的 id 持久化到行内。"""
+    settings, db, source, ids = setup_library(tmp_path)
+    payload = {"changes": [
+        {"operation": "create_md", "file_name": "会议纪要.md", "content": "# 会议纪要", "reason": "记录结论"},
+    ]}
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload))
+    change_ids = [row["id"] for row in rows_of(db, task_id)]
+    with client_of(settings) as client:
+        first = client.post(f"/api/tasks/{task_id}/file-changes/apply", headers=HEADERS,
+                            json={"idempotency_key": "idem-replay", "change_ids": change_ids}).json()
+        created = first["applied"][0]["document_id"]
+        assert created
+        assert rows_of(db, task_id)[0]["document_id"] == created
+        replay = client.post(f"/api/tasks/{task_id}/file-changes/apply", headers=HEADERS,
+                             json={"idempotency_key": "idem-replay", "change_ids": change_ids}).json()
+        assert replay["duplicate"] is True
+        assert [item["document_id"] for item in replay["applied"]] == [created]
 
 
 def test_legacy_task_keeps_result_and_writes_no_rows(tmp_path):
