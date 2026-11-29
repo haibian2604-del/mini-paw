@@ -45,17 +45,33 @@ export type Task = {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+  // 工作目录任务：创建时固化的目录 ID、路径快照与子目录开关；历史无目录任务为 null。
+  folder_id?: string | null;
+  folder_path?: string | null;
+  include_descendants?: boolean;
   // 列表接口不带 steps；只有 getTask 返回带步骤的完整任务。
   steps?: TaskStep[];
 };
+
+// 工作目录：/api/document-folders 的目录树节点。
+export type WorkspaceFolder = { id: string; parent_id: string | null; name: string; document_count: number };
+export type WorkspaceSuggestion = { source_id: string; document_id: string; document_name: string; fingerprint: string; text: string };
+export type WorkspaceSuggestResponse = { fragments: WorkspaceSuggestion[]; total_matched: number; truncated: boolean };
+export type ConfirmedWorkspaceSource = { source_id: string; document_id: string; fingerprint: string; text: string };
 
 // 详情额外带 Skill 快照：之后编辑或删除 Skill 只影响新任务。
 export type SkillSnapshot = { name: string; description: string; body: string };
 export type TaskDetail = Task & { steps: TaskStep[]; skill_snapshot: SkillSnapshot | null };
 
-export type PlanRequest = { reasoning_effort?: ReasoningEffort; request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string; skill_id?: string };
+export type PlanRequest = {
+  reasoning_effort?: ReasoningEffort; request_id: string; goal: string;
+  model_profile_id?: string; role_preset_id?: string; skill_id?: string;
+  // 工作目录任务：目录、子目录开关与本次确认的片段一起提交。
+  folder_id?: string; include_descendants?: boolean; confirmed_sources?: ConfirmedWorkspaceSource[];
+};
 export type StepEdit = Pick<TaskStep, "id" | "title" | "description">;
-export type RunRequest = { sources: ConfirmedSource[]; step_ids?: string[]; step_edits?: StepEdit[]; model_profile_id?: string };
+export type RunRequest = { sources: ConfirmedSource[]; step_ids?: string[]; step_edits?: StepEdit[]; model_profile_id?: string; workspace?: boolean };
+export type SuggestRequest = { folder_id: string; include_descendants: boolean; goal: string };
 
 async function readJson<T>(url: string, method = "GET", body?: unknown): Promise<T> {
   const response = await fetch(url, {
@@ -110,4 +126,13 @@ export function updateRolePreset(id: string, body: RolePresetInput): Promise<Rol
 
 export function deleteRolePreset(id: string): Promise<void> {
   return readJson(`/api/tasks/role-presets/${encodeURIComponent(id)}`, "DELETE");
+}
+
+export async function listFolders(): Promise<WorkspaceFolder[]> {
+  const page = await readJson<{ items: WorkspaceFolder[] }>("/api/document-folders");
+  return page.items;
+}
+
+export function suggestWorkspace(body: SuggestRequest): Promise<WorkspaceSuggestResponse> {
+  return readJson("/api/tasks/workspace/suggest", "POST", body);
 }

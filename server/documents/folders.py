@@ -81,6 +81,20 @@ def descendants(connection, folder_id: str) -> set[str]:
     return found
 
 
+def folder_path(db_path, folder_id: str) -> str:
+    """根到目标文件夹的名称路径快照（斜杠连接），供任务固化历史展示。"""
+    with closing(connect(db_path)) as connection:
+        names: list[str] = []
+        current: str | None = folder_id
+        while current:
+            row = connection.execute("SELECT parent_id,name FROM document_folders WHERE id=?", (current,)).fetchone()
+            if row is None:
+                break
+            names.append(row["name"])
+            current = row["parent_id"]
+    return "/".join(reversed(names))
+
+
 def sibling_conflict(connection, parent_id: str, name: str, folder_id: str | None = None) -> bool:
     condition = "AND id != ?" if folder_id else ""
     values = (parent_id, name) + ((folder_id,) if folder_id else ())

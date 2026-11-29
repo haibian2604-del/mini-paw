@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { exampleRolePresets, exampleSkills, exampleTasks } from "@/features/workspace/examples";
+import { exampleFolders } from "@/features/documents/DocumentsPage";
 import { SKILL_SECRET_NOTICE } from "@/features/skills/api";
 import type { TaskDetail, TaskStep } from "./api";
 import { planDisclosure, TaskHistoryList, TaskPage, TaskStage, TaskStepList } from "./TaskPage";
@@ -42,7 +43,9 @@ function detail(overrides: Partial<TaskDetail> = {}): TaskDetail {
 
 const idleView = (overrides: Partial<TaskView> = {}): TaskView => ({
   tasks: [], phase: "idle", planText: "", stepOutputs: {}, busy: false, stale: false,
-  roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "", ...overrides,
+  roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
+  folders: [], folderId: "", includeDescendants: false, suggestions: [], suggestTotal: 0,
+  suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [], ...overrides,
 });
 
 const BOTH = "本次将发送：目标、角色「求职顾问」的指令、Skill「求职技能」的正文；资料片段在确认执行后发送。";
@@ -260,4 +263,70 @@ test.each([
     host.remove();
     vi.unstubAllGlobals();
   }
+});
+
+// —— Agent 工作目录 ——
+
+const WORKSPACE_FRAGMENT = {
+  source_id: "S1", document_id: "d1", document_name: "周报.md", fingerprint: "a".repeat(32), text: "周报片段",
+};
+
+test("workspace tasks show the folder path snapshot and the descendants badge in every phase", () => {
+  const view = idleView({ task: detail({ folder_id: "f1", folder_path: "全部文档/产品设计", include_descendants: true }) });
+  for (const phase of ["ready", "running", "done", "idle"] as const) {
+    const html = renderToStaticMarkup(<TaskStage view={{ ...view, phase }} preview={false} />);
+    expect(html).toContain("全部文档/产品设计");
+  }
+  expect(renderToStaticMarkup(<TaskStage view={view} preview={false} />)).toContain("含子文件夹");
+  // 历史列表同样回查目录快照。
+  const history = renderToStaticMarkup(
+    <TaskHistoryList tasks={[detail({ folder_path: "全部文档/产品设计", include_descendants: true })]} onOpen={() => {}} />,
+  );
+  expect(history).toContain("全部文档/产品设计");
+  // 没有目录快照的历史任务不显示占位。
+  expect(renderToStaticMarkup(<TaskHistoryList tasks={exampleTasks} onOpen={() => {}} />)).not.toContain("全部文档");
+});
+
+test("the idle workspace pane offers the folder tree, suggestions and the workspace confirm button", () => {
+  const workspace = renderToStaticMarkup(<TaskStage
+    view={idleView({
+      folders: exampleFolders, folderId: "folder-1", includeDescendants: true,
+      suggestions: [WORKSPACE_FRAGMENT], suggestTotal: 3, suggestTruncated: true, checked: [WORKSPACE_FRAGMENT.document_id],
+    })} preview={false} />);
+  expect(workspace).toContain('aria-label="工作目录"');
+  expect(workspace).toContain("产品设计");
+  expect(workspace).toContain("包含子文件夹");
+  expect(workspace).toContain("推荐资料");
+  expect(workspace).toContain("周报.md");
+  expect(workspace).toContain("共匹配 3 份");
+  expect(workspace).toContain("确认资料并生成计划");
+  expect(workspace).not.toContain(">生成计划<");
+  // 未选目录时保持历史路径：手选资料的「生成计划」不变，也不出现推荐区域。
+  const legacy = renderToStaticMarkup(<TaskStage view={idleView({ folders: exampleFolders })} preview={false} />);
+  expect(legacy).toContain("生成计划");
+  expect(legacy).not.toContain("推荐资料");
+  expect(legacy).not.toContain("确认资料并生成计划");
+});
+
+test("a workspace task under review lists the confirmed fragments without the manual picker", () => {
+  const view = idleView({ task: detail({ folder_id: "f1", folder_path: "全部文档/产品设计" }), phase: "ready" });
+  const html = renderToStaticMarkup(
+    <TaskStage view={view} preview={false}
+      previewSelection={{ sources: [{ source_id: "S1", name: "周报.md", text: "周报片段" }], setSources: () => {} }} />,
+  );
+  expect(html).toContain("周报.md");
+  expect(html).toContain("确认资料并开始执行");
+  expect(html).not.toContain("选择本轮资料");
+  // 无目录任务保持手选路径。
+  const legacy = renderToStaticMarkup(
+    <TaskStage view={idleView({ task: detail(), phase: "ready" })} preview={false}
+      previewSelection={{ sources: [{ source_id: "S1", name: "手选.md", text: "片段" }], setSources: () => {} }} />,
+  );
+  expect(legacy).toContain("选择本轮资料");
+});
+
+test("a failing folder list keeps planning possible and offers a retry", () => {
+  const html = renderToStaticMarkup(<TaskStage view={idleView({ foldersError: "连接失败" })} preview={false} />);
+  expect(html).toMatch(/role="alert"[^>]*>无法读取文件夹。连接失败/);
+  expect(html).toContain("生成计划");
 });

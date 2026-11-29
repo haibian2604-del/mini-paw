@@ -1,6 +1,6 @@
 import { ReasoningSelect, reasoningOptions, reasoningLabels, type ReasoningEffort } from "@/features/assistant/reasoning";
 import { Input } from "@/components/ui/input";
-import { Check, Download, Play, Plus, Square } from "lucide-react";
+import { ArrowRight, Check, Download, FolderInput, Play, Plus, Square } from "lucide-react";
 import Markdown from "react-markdown";
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -14,10 +14,11 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useLoad } from "@/features/careers/api";
+import { exampleFolders, folderRows } from "@/features/documents/DocumentsPage";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { ModelSettings } from "@/features/settings/SettingsPage";
 import { getSkill, listSkills, SKILL_SECRET_NOTICE, takePendingSkill } from "@/features/skills/api";
-import { bootTaskDraft, clearTaskDraft, writeTaskDraft, type TaskDraft } from "./draft";
+import { bootTaskDraft, clearTaskDraft, readLastFolder, writeLastFolder, writeTaskDraft, type TaskDraft } from "./draft";
 import { AssistantHeader } from "@/features/workspace/assistantTabs";
 import { exampleTasks } from "@/features/workspace/examples";
 import * as api from "./api";
@@ -38,13 +39,16 @@ const errorLabels: Record<string, string> = {
 };
 const DISCLOSURE_ROLE = (name: string) => `角色「${name}」的指令`;
 const DISCLOSURE_SKILL = (name: string) => `Skill「${name}」的正文`;
-// 计划阶段实际外发的内容：目标 + 可选的角色指令与 Skill 正文；资料仍在确认执行后才发。
-export function planDisclosure(roleName?: string | null, skillName?: string | null) {
+// 计划阶段实际外发的内容：目标 + 可选的角色指令与 Skill 正文；工作目录任务的确认片段随计划一起发送。
+export function planDisclosure(roleName?: string | null, skillName?: string | null, workspace = false) {
   const sent = ["目标"];
   if (roleName) sent.push(DISCLOSURE_ROLE(roleName));
   if (skillName) sent.push(DISCLOSURE_SKILL(skillName));
-  return `本次将发送：${sent.join("、")}；资料片段在确认执行后发送。`;
+  const tail = workspace ? "已确认的资料片段随计划一起发送。" : "资料片段在确认执行后发送。";
+  return `本次将发送：${sent.join("、")}；${tail}`;
 }
+// 下拉框里「不使用目录」的值；空字符串会被选择器当成占位符。
+const NO_FOLDER = "none";
 // 下拉框里「不使用角色预设」的值；空字符串会被选择器当成占位符。
 const NO_ROLE = "none";
 
@@ -56,6 +60,17 @@ function TaskRole({ name }: { name: string | null }) {
 // 创建任务时固化的 Skill 名称；快照正文可在审阅阶段展开。
 function TaskSkill({ name }: { name: string | null }) {
   return name ? <p className="text-sm text-muted-foreground">Skill · {name}</p> : null;
+}
+
+// 任务上固化的目录快照：路径与子目录开关；历史无目录任务不显示。
+function TaskFolder({ path, includeDescendants }: { path?: string | null; includeDescendants?: boolean }) {
+  return path ? (
+    <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <FolderInput className="size-4 shrink-0 text-primary" aria-hidden="true" />
+      <span className="wrap-anywhere">工作目录 · {path}</span>
+      {includeDescendants && <span className="work-tag">含子文件夹</span>}
+    </p>
+  ) : null;
 }
 
 // 任务上固化的 Skill 快照；预设之后被编辑或删除也不变。
@@ -144,6 +159,7 @@ export function TaskHistoryList({ tasks, activeId, onOpen }: {
             <span className="block">{task.goal}</span>
             <span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
               <span className="work-tag">{statusLabels[task.status]}</span>
+              {task.folder_path && <span className="wrap-anywhere">{task.folder_path}</span>}
               {task.role_name && <span>角色 · {task.role_name}</span>}
               {task.skill_name && <span>Skill · {task.skill_name}</span>}
               <time dateTime={task.created_at}>{new Date(task.created_at).toLocaleDateString("zh-CN")}</time>
@@ -165,6 +181,10 @@ type StageActions = {
   selectRole: (id: string, explicit?: boolean) => void;
   selectSkill: (id: string) => void;
   adoptSkill: (id: string) => void;
+  selectFolder: (id: string) => void;
+  setIncludeDescendants: (value: boolean) => void;
+  suggest: () => void;
+  toggleFragment: (documentId: string) => void;
   excluded: string[];
   toggleStep: (id: string) => void;
   plan: () => void;
@@ -175,6 +195,7 @@ type StageActions = {
   refresh: () => void;
   retryRoles: () => void;
   retrySkills: () => void;
+  retryFolders: () => void;
 };
 
 const headings: Record<TaskView["phase"], string> = {
@@ -234,6 +255,44 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
                 onChange={(event) => actions?.setGoal(event.target.value)} />
             </label>
           </form>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <ChoiceSelect singleLine className="w-48" aria-label="工作目录" value={view.folderId || NO_FOLDER}
+              disabled={disabled || view.busy}
+              items={[{ value: NO_FOLDER, label: "不使用目录（手选资料）" },
+                ...folderRows(view.folders).map(({ folder, depth }) =>
+                  ({ value: folder.id, label: `${"　".repeat(depth)}${folder.name}` }))]}
+              onValueChange={(id) => actions?.selectFolder(id === NO_FOLDER ? "" : id)} />
+            <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Checkbox checked={view.includeDescendants} disabled={disabled || view.busy || !view.folderId}
+                onCheckedChange={(value) => actions?.setIncludeDescendants(value === true)} />
+              包含子文件夹
+            </label>
+          </div>
+          {view.folderId && <section className="space-y-2 border-t pt-3" aria-label="推荐片段">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="pane-title">推荐片段</h3>
+              <Button type="button" variant="outline" size="sm" disabled={disabled || view.busy}
+                onClick={actions?.suggest}>
+                {view.suggestLoading ? "推荐中…" : "推荐资料"}
+              </Button>
+            </div>
+            {view.suggestError && <p role="alert" className="text-sm text-destructive">{view.suggestError}</p>}
+            {view.suggestTruncated && <p className="text-xs text-muted-foreground">共匹配 {view.suggestTotal} 份，仅显示前 4 份。</p>}
+            {view.suggestions.length ? view.suggestions.map((fragment) => (
+              <label key={fragment.document_id} className="flex items-start gap-2 rounded-lg border p-2 text-sm">
+                <Checkbox className="mt-0.5" checked={view.checked.includes(fragment.document_id)} disabled={disabled}
+                  onCheckedChange={() => actions?.toggleFragment(fragment.document_id)}
+                  aria-label={`确认片段：${fragment.document_name}`} />
+                <span className="min-w-0 flex-1 space-y-1">
+                  <span className="block font-medium wrap-anywhere">{fragment.document_name}</span>
+                  <details>
+                    <summary className="cursor-pointer text-xs text-primary">预览片段</summary>
+                    <p className="mt-1 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">{fragment.text}</p>
+                  </details>
+                </span>
+              </label>
+            )) : <p className="text-sm text-muted-foreground">还没有推荐片段：填写目标后点击「推荐资料」，或从目录中另选资料。</p>}
+          </section>}
           <div className="task-plan-toolbar flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <ChoiceSelect singleLine className="w-44" aria-label="角色预设" value={view.roleId || NO_ROLE}
@@ -244,8 +303,9 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
             </div>
             <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
               {reasoningControl}
-              <Button type="submit" form="task-plan-form" size="sm" disabled={disabled || !actions?.goal.trim()}>
-                <Play aria-hidden="true" />生成计划
+              <Button type="submit" form="task-plan-form" size="sm"
+                disabled={disabled || !actions?.goal.trim() || (!!view.folderId && !view.checked.length)}>
+                <Play aria-hidden="true" />{view.folderId ? "确认资料并生成计划" : "生成计划"}
               </Button>
             </div>
           </div>
@@ -269,7 +329,9 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
               </details>
             )}
           </div>}
-          <p className="text-xs leading-relaxed text-muted-foreground">{planningScope}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">{view.folderId
+            ? "推荐与计划只读取所选目录的本机文件；只有勾选确认的片段会随计划一起发送给云端模型。"
+            : planningScope}</p>
           {/* 列表读取失败不影响不带角色的任务；重试入口就在表单里。 */}
           {view.rolesError && (
             <p role="alert" className="text-sm text-destructive">无法读取角色预设。{view.rolesError}
@@ -280,6 +342,11 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
           {view.skillsError && (
             <p role="alert" className="text-sm text-destructive">无法读取 Skill 列表。{view.skillsError}
               {actions && <Button variant="ghost" size="sm" onClick={actions.retrySkills}>重试</Button>}
+            </p>
+          )}
+          {view.foldersError && (
+            <p role="alert" className="text-sm text-destructive">无法读取文件夹。{view.foldersError}
+              {actions && <Button variant="ghost" size="sm" onClick={actions.retryFolders}>重试</Button>}
             </p>
           )}
         </section>
@@ -310,7 +377,8 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
         <section className="work-pane space-y-3" aria-label="审阅步骤">
           <h3 className="pane-title">执行计划</h3>
           <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
-          {/* 任务上固化的角色与 Skill 快照；预设之后被编辑或删除也不变。 */}
+          {/* 任务上固化的目录快照、角色与 Skill；预设之后被编辑或删除也不变。 */}
+          <TaskFolder path={task.folder_path} includeDescendants={task.include_descendants} />
           <TaskRole name={task.role_name} />
           <TaskSkill name={task.skill_name} />
           <TaskSkillSnapshot snapshot={task.skill_snapshot} />
@@ -328,6 +396,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
             {view.busy ? "正在执行…" : view.stale ? "任务状态尚未更新，请刷新后查看。" : "任务正在执行"}
           </p>
           <p className="wrap-anywhere">{task.goal}</p>
+          <TaskFolder path={task.folder_path} includeDescendants={task.include_descendants} />
           <TaskRole name={task.role_name} />
           <TaskSkill name={task.skill_name} />
           <p className="text-xs text-muted-foreground">执行模型 · {task.model_id} · {reasoningLabels[task.reasoning_effort ?? "default"]}</p>
@@ -344,6 +413,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
           <div className="work-pane space-y-2">
             <h3 className="pane-title">任务交付物</h3>
             <p className="text-sm text-muted-foreground wrap-anywhere">{task.goal}</p>
+            <TaskFolder path={task.folder_path} includeDescendants={task.include_descendants} />
             <TaskRole name={task.role_name} />
             <TaskSkill name={task.skill_name} />
             <TaskSkillSnapshot snapshot={task.skill_snapshot} />
@@ -372,6 +442,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
       {phase === "idle" && task && (
         <section className="work-pane space-y-4" aria-label="未完成的任务">
           <p className="wrap-anywhere">{task.goal}</p>
+          <TaskFolder path={task.folder_path} includeDescendants={task.include_descendants} />
           <TaskRole name={task.role_name} />
           <TaskSkill name={task.skill_name} />
           <TaskSkillSnapshot snapshot={task.skill_snapshot} />
@@ -390,13 +461,15 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
       sources={phase === "ready" ? sources : view.runningSources}
       sourceNames={phase === "running" ? task?.source_names : undefined}
       pending={pendingBinding}
-      onChange={phase === "ready" ? selection?.setSources : undefined}
+      onChange={phase === "ready" && !task?.folder_id ? selection?.setSources : undefined}
       description={phase === "ready"
-        ? preview ? "预览中的示例片段仅供演示。" : "仅以下已确认的本地文本片段会在开始执行后发送给云端模型。"
+        ? preview ? "预览中的示例片段仅供演示。" : task?.folder_id
+          ? "以下片段已在生成计划时确认；执行将按任务快照整体复核后发送。"
+          : "仅以下已确认的本地文本片段会在开始执行后发送给云端模型。"
         : phase === "running" ? pendingBinding ? "正在确认本次执行绑定的资料…" : "本次执行绑定的资料。"
         : "资料片段将在审阅执行计划后选取，生成计划时仅发送目标及适用的角色指令和 Skills。"}>
       {phase === "ready" && <div className="space-y-3 border-t pt-3">
-        <SourcePickerModal sources={sources} preview={preview} onConfirm={(confirmed) => selection?.setSources(confirmed)} />
+        {!task?.folder_id && <SourcePickerModal sources={sources} preview={preview} onConfirm={(confirmed) => selection?.setSources(confirmed)} />}
         <p role="status" className="text-sm text-muted-foreground">
           {actions && !planValid ? "请保留至少一个已填写的执行步骤。" : sources.length ? `已确认 ${sources.length} 份片段，开始执行后发送。` : "请先选择并确认资料片段。"}
         </p>
@@ -406,7 +479,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
             <Play aria-hidden="true" />确认资料并开始执行
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">{planDisclosure(task?.role_name, task?.skill_name)}</p>
+        <p className="text-xs text-muted-foreground">{planDisclosure(task?.role_name, task?.skill_name, !!task?.folder_id)}</p>
       </div>}
     </ConfirmedSourcesPanel>}
     </div>
@@ -431,6 +504,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
     deleteRolePreset: api.deleteRolePreset,
     listSkills,
     getSkill,
+    listFolders: api.listFolders,
+    suggestWorkspace: api.suggestWorkspace,
     readEvents: readTaskEvents,
   } satisfies TaskDeps, force), [preview]);
   const view = flow?.view();
@@ -470,6 +545,10 @@ export function TaskPage({ preview }: { preview: boolean }) {
     } catch { /* storage unavailable */ }
     const draftRole = draft ? { id: draft.roleId, chosen: draft.roleChosen } : undefined;
     void loadTasks()?.finally(() => setLoaded(true));
+    // 上次使用的工作目录先回填，列表到达后校准（目录已删除则回退到不使用目录）。
+    const lastFolder = readLastFolder();
+    if (lastFolder) flow.selectFolder(lastFolder);
+    void flow.loadFolders();
     // 角色列表到了再还原：草稿里的角色已被删除就退回默认，不选中不存在的记录。
     void flow.loadRoles().then(() => {
       const pending = pendingSkill.current;
@@ -486,6 +565,18 @@ export function TaskPage({ preview }: { preview: boolean }) {
     if (!draftWritable.current) { draftWritable.current = true; return; }
     writeTaskDraft({ goal, roleId: view.roleId, roleChosen: view.roleChosen });
   }, [flow, goal, view?.roleId, view?.roleChosen, view?.task]);
+
+  // 上次使用的目录跨会话记忆；打开任务时目录保留，不覆写。
+  const savedFolder = view && !view.task ? view.folderId : undefined;
+  useEffect(() => {
+    if (savedFolder) writeLastFolder(savedFolder);
+  }, [savedFolder]);
+
+  // 目录与目标都就绪时自动推荐一次；换范围或手动推荐后不重复触发。
+  useEffect(() => {
+    if (!flow || view?.task) return;
+    void flow.autoSuggest(goal);
+  }, [flow, goal, view?.folderId, view?.includeDescendants, view?.task]);
 
   useEffect(() => {
     if (!busy) return;
@@ -518,14 +609,18 @@ export function TaskPage({ preview }: { preview: boolean }) {
 
   function beginPlan() {
     if (!flow || !view || view.busy || !goal.trim()) return;
+    const workspace = view.folderId ? { folderId: view.folderId, includeDescendants: view.includeDescendants } : undefined;
     setNotice("");
     setExcluded([]);
     setEdits({});
-    track(flow.plan(goal, modelProfileId === "default" ? undefined : modelProfileId, reasoningOptions(modelSettings, modelProfileId).includes(effort) ? effort : "default").then(() => {
+    track(flow.plan(goal, modelProfileId === "default" ? undefined : modelProfileId, reasoningOptions(modelSettings, modelProfileId).includes(effort) ? effort : "default", workspace).then(() => {
       if (flow.view().phase !== "idle") {
         setGoal("");
         // 计划已提交：清掉草稿，避免历史任务/新建任务时旧内容又冒出来。
         clearTaskDraft();
+        // 工作目录任务：审阅阶段直接展示已确认的片段（只读，整体复核后发送）。
+        const state = flow.view();
+        if (state.task && state.confirmed.length) setSelection({ taskId: state.task.id, sources: state.confirmed });
       }
     }));
   }
@@ -537,7 +632,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
     setNotice("");
     const updates = Object.values(edits).filter(({ id }) => stepIds.includes(id));
     if (updates.some(({ title, description }) => !title.trim() || !description.trim())) return;
-    track(flow.run(sources, stepIds, updates));
+    track(flow.run(sources, stepIds, updates, !!view.task.folder_id));
   }
 
   // ponytail: settle() waits for the aborted stream's task re-read so a follow-up
@@ -583,6 +678,11 @@ export function TaskPage({ preview }: { preview: boolean }) {
   function restart() {
     if (!view?.task) return;
     setGoal(view.task.goal);
+    // 重新发起沿用任务的工作目录，但片段已清空：需要重新推荐并确认。
+    if (view.task.folder_id) {
+      flow?.selectFolder(view.task.folder_id);
+      flow?.setIncludeDescendants(!!view.task.include_descendants);
+    }
     void openTask();
   }
 
@@ -593,6 +693,10 @@ export function TaskPage({ preview }: { preview: boolean }) {
     selectSkill: flow.selectSkill,
     adoptSkill: (id) => void flow.adoptSkill(id),
     toggleStep: (id) => setExcluded((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]),
+    selectFolder: flow.selectFolder,
+    setIncludeDescendants: flow.setIncludeDescendants,
+    suggest: () => { if (goal.trim()) void flow.suggest(goal); },
+    toggleFragment: flow.toggleFragment,
     plan: beginPlan,
     run: beginRun,
     stop: () => flow.stop(),
@@ -604,6 +708,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
     },
     retryRoles: () => void flow.loadRoles(),
     retrySkills: () => void flow.loadSkills(),
+    retryFolders: () => void flow.loadFolders(),
   } : undefined;
 
   // 角色管理只改本机预设；失败时控制器保留表单内容并给出服务端消息。
@@ -631,6 +736,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
   const displayed: TaskView = view ?? {
     tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false,
     roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
+    folders: exampleFolders, folderId: "", includeDescendants: false, suggestions: [], suggestTotal: 0,
+    suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [],
   };
   const title = displayed.task?.goal ?? headings[displayed.phase];
 

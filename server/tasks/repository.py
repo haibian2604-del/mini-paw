@@ -8,13 +8,17 @@ from server.briefs.repository import now
 from server.storage.db import connect
 
 TASK_KEYS = ("id,request_id,goal,status,error_code,model_id,model_profile_id,source_names_json,result,"
-             "created_at,started_at,finished_at,role_name,role_instructions,skill_name,skill_description,skill_body,reasoning_effort")
+             "created_at,started_at,finished_at,role_name,role_instructions,skill_name,skill_description,skill_body,"
+             "reasoning_effort,folder_id,folder_path,include_descendants,confirmed_sources_json")
 STEP_KEYS = "id,task_id,step_index,title,description,status,output,finished_at"
 
 
 def _task(row) -> dict:
     task = dict(row)
     task["source_names"] = json.loads(task.pop("source_names_json"))
+    # 片段只在服务端用于构建消息与复核；HTTP 边界由 _public 剔除。
+    task["confirmed_sources"] = json.loads(task.pop("confirmed_sources_json") or "[]")
+    task["include_descendants"] = bool(task["include_descendants"])
     return task
 
 
@@ -40,14 +44,19 @@ def create_task(
     db_path: Path, task_id: str, request_id: str, goal: str, model_id: str,
     model_profile_id: str | None = None, role_name: str | None = None, role_instructions: str | None = None,
     skill_name: str | None = None, skill_description: str | None = None, skill_body: str | None = None, reasoning_effort: str = "default",
+    folder_id: str | None = None, folder_path: str | None = None, include_descendants: bool = False,
+    confirmed_sources_json: str | None = None,
 ) -> dict:
-    """记录规划模型、所选档案、角色与 Skill 快照；执行时按档案解析并按实际模型覆写 model_id。"""
+    """记录规划模型、所选档案、角色与 Skill 快照；执行时按档案解析并按实际模型覆写 model_id。
+    工作目录任务另固化目录 ID、路径快照、子目录开关与已确认片段。"""
     with closing(connect(db_path)) as connection, connection:
         connection.execute(
             "INSERT INTO tasks (id,request_id,goal,status,model_id,model_profile_id,role_name,role_instructions,"
-            "skill_name,skill_description,skill_body,created_at,reasoning_effort) VALUES (?,?,?,'planning',?,?,?,?,?,?,?,?,?)",
+            "skill_name,skill_description,skill_body,created_at,reasoning_effort,folder_id,folder_path,"
+            "include_descendants,confirmed_sources_json) VALUES (?,?,?,'planning',?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (task_id, request_id, goal, model_id, model_profile_id, role_name, role_instructions,
-             skill_name, skill_description, skill_body, now(), reasoning_effort),
+             skill_name, skill_description, skill_body, now(), reasoning_effort, folder_id, folder_path,
+             int(include_descendants), confirmed_sources_json),
         )
     return get_task(db_path, task_id)
 

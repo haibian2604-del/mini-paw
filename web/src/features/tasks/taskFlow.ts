@@ -1,7 +1,8 @@
 import type { ReasoningEffort } from "@/features/assistant/reasoning";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { Skill } from "@/features/skills/api";
-import type { PlanRequest, RolePreset, RolePresetInput, RunRequest, StepEdit, Task, TaskDetail, TaskStatus } from "./api";
+import type { PlanRequest, RolePreset, RolePresetInput, RunRequest, StepEdit, SuggestRequest, Task, TaskDetail,
+  TaskStatus, WorkspaceFolder, WorkspaceSuggestResponse, WorkspaceSuggestion } from "./api";
 import type { readTaskEvents } from "./taskStream";
 
 export type TaskDeps = {
@@ -15,6 +16,9 @@ export type TaskDeps = {
   deleteRolePreset(id: string): Promise<void>;
   listSkills(): Promise<Skill[]>;
   getSkill(id: string): Promise<Skill>;
+  // 工作目录：目录树与本地推荐。
+  listFolders(): Promise<WorkspaceFolder[]>;
+  suggestWorkspace(body: SuggestRequest): Promise<WorkspaceSuggestResponse>;
   readEvents: typeof readTaskEvents;
   wait?(ms: number): Promise<void>;
 };
@@ -52,6 +56,20 @@ export type TaskView = {
   skillsError?: string;
   // 本次计划选用的 Skill；"" = 不选。
   skillId: string;
+  // Agent 工作目录：目录树、所选目录（"" = 不使用目录，走手选资料）与推荐片段。
+  folders: WorkspaceFolder[];
+  foldersError?: string;
+  folderId: string;
+  includeDescendants: boolean;
+  suggestions: WorkspaceSuggestion[];
+  suggestTotal: number;
+  suggestTruncated: boolean;
+  suggestLoading: boolean;
+  suggestError?: string;
+  // 勾选确认的片段（document_id）；推荐到达时默认全选。
+  checked: string[];
+  // 勾选片段的展示形态（复用旧来源字段：source_id/name/text）。
+  confirmed: ConfirmedSource[];
 };
 
 // ponytail: 断开时服务端在自己的 finally 里写 cancelled，读得太早会拿到 running；
@@ -94,12 +112,30 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let skillId = "";
   // 跨页交接的 Skill 已经过服务端 getSkill 确认；后到的列表失败不能把它清掉。
   let skillAdopted = false;
+  let folders: WorkspaceFolder[] = [];
+  let foldersError: string | undefined;
+  let folderId = "";
+  let includeDescendants = false;
+  let suggestions: WorkspaceSuggestion[] = [];
+  let suggestTotal = 0;
+  let suggestTruncated = false;
+  let suggestLoading = false;
+  let suggestError: string | undefined;
+  let checked: string[] = [];
+  let suggestSeq = 0;
+  // 同一目录范围只自动推荐一次；手动推荐后也不再重复触发。
+  let autoKey = "";
 
   function view(): TaskView {
     return {
       tasks, task, phase, planText, stepOutputs, activeStep, runningSources, error, busy: abort !== undefined, stale,
       roles, rolesError, roleId, roleChosen, roleForm, roleError, roleNotice, roleSaving,
       skills, skillsError, skillId,
+      folders, foldersError, folderId, includeDescendants, suggestions, suggestTotal, suggestTruncated,
+      suggestLoading, suggestError, checked,
+      confirmed: suggestions
+        .filter((fragment) => checked.includes(fragment.document_id))
+        .map(({ source_id, document_name, text }) => ({ source_id, name: document_name, text })),
     };
   }
 
@@ -203,6 +239,86 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     notify();
   }
 
+  // —— Agent 工作目录 ——
+
+  function clearSuggestions() {
+    suggestions = [];
+    suggestTotal = 0;
+    suggestTruncated = false;
+    suggestError = undefined;
+    checked = [];
+  }
+
+  // 重新允许一次自动推荐（换目录、开关子目录或打开任务后）。
+  function rearmAuto() {
+    autoKey = "";
+  }
+
+  async function loadFolders() {
+    try {
+      folders = await deps.listFolders();
+      foldersError = undefined;
+      // 已选目录被删除后回退到不使用目录。
+      if (folderId && !folders.some((folder) => folder.id === folderId)) { folderId = ""; clearSuggestions(); rearmAuto(); }
+    } catch (err) {
+      folders = [];
+      foldersError = err instanceof Error ? err.message : "无法读取文件夹。";
+    }
+    notify();
+  }
+
+  function selectFolder(id: string) {
+    if (abort || folderId === id) return;
+    folderId = id;
+    clearSuggestions();
+    rearmAuto();
+    notify();
+  }
+
+  function setIncludeDescendants(value: boolean) {
+    if (abort || includeDescendants === value) return;
+    includeDescendants = value;
+    clearSuggestions();
+    rearmAuto();
+    notify();
+  }
+
+  function suggest(goal: string): Promise<void> {
+    if (!folderId || !goal.trim()) return Promise.resolve();
+    const seq = ++suggestSeq;
+    const request = { folder_id: folderId, include_descendants: includeDescendants, goal };
+    suggestLoading = true;
+    suggestError = undefined;
+    autoKey = `${folderId}|${includeDescendants}`;
+    notify();
+    return deps.suggestWorkspace(request).then((result) => {
+      if (seq !== suggestSeq) return; // 迟到的旧响应直接丢弃
+      suggestions = result.fragments;
+      suggestTotal = result.total_matched;
+      suggestTruncated = result.truncated;
+      checked = result.fragments.map((fragment) => fragment.document_id);
+    }, (err) => {
+      if (seq !== suggestSeq) return;
+      clearSuggestions();
+      suggestError = err instanceof Error ? err.message : "推荐失败，请重试。";
+    }).finally(() => {
+      if (seq === suggestSeq) suggestLoading = false;
+      notify();
+    });
+  }
+
+  function autoSuggest(goal: string): Promise<void> {
+    if (!folderId || !goal.trim() || autoKey === `${folderId}|${includeDescendants}`) return Promise.resolve();
+    return suggest(goal);
+  }
+
+  function toggleFragment(documentId: string) {
+    checked = checked.includes(documentId)
+      ? checked.filter((id) => id !== documentId)
+      : [...checked, documentId];
+    notify();
+  }
+
   function editRole(role?: RolePreset) {
     roleForm = role
       ? { id: role.id, name: role.name, instructions: role.instructions, boundary: role.boundary ?? "", skill_ids: role.skill_ids ?? [], tag: role.tag ?? "", icon: role.icon ?? "", isDefault: role.isDefault ?? false }
@@ -283,15 +399,27 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     // 新任务默认不选 Skill；待执行任务沿用快照，更换需重新生成计划。
     skillId = "";
     skillAdopted = false;
+    // 工作目录保留（上次选择仍在），但片段必须重新确认。
+    clearSuggestions();
+    rearmAuto();
     notify();
   }
 
-  async function plan(goal: string, modelProfileId?: string, effort: ReasoningEffort = "default") {
+  async function plan(goal: string, modelProfileId?: string, effort: ReasoningEffort = "default",
+                      workspace?: { folderId: string; includeDescendants: boolean }) {
     if (abort || !goal.trim()) return;
     const request: PlanRequest = { request_id: crypto.randomUUID(), goal };
     if (modelProfileId) request.model_profile_id = modelProfileId;
     if (effort !== "default") request.reasoning_effort = effort;
     if (roleId) request.role_preset_id = roleId;
+    if (workspace) {
+      // 工作目录任务：目录、子目录开关与勾选确认的片段一起提交；服务端会重新复核指纹。
+      request.folder_id = workspace.folderId;
+      if (workspace.includeDescendants) request.include_descendants = true;
+      request.confirmed_sources = suggestions
+        .filter((fragment) => checked.includes(fragment.document_id))
+        .map(({ source_id, document_id, fingerprint, text }) => ({ source_id, document_id, fingerprint, text }));
+    }
     // Skill 只在计划阶段提交，执行按任务快照。
 
     task = undefined;
@@ -324,6 +452,13 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
           await loadSkills();
           return;
         }
+        if (response.status === 409 && payload?.error?.code === "workspace_stale") {
+          // 片段已失效：清掉推荐让用户重新确认；重新推荐后可再次生成计划。
+          phase = "idle";
+          error = message;
+          clearSuggestions();
+          return;
+        }
         throw new Error(message);
       }
       for await (const event of deps.readEvents(response.body!)) {
@@ -349,13 +484,15 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     }
   }
 
-  async function run(sources: ConfirmedSource[], stepIds?: string[], edits?: StepEdit[]) {
+  async function run(sources: ConfirmedSource[], stepIds?: string[], edits?: StepEdit[], workspace = false) {
     if (abort || !task || task.status !== "awaiting_confirmation") return;
     const id = task.id;
     // 档案由后端按任务记录回退，历史打开的任务才会沿用规划时的选择。
     const request: RunRequest = { sources };
     if (stepIds) request.step_ids = stepIds;
     if (edits?.length) request.step_edits = edits;
+    // 工作目录任务：执行以服务端复核后的任务快照为准，名称允许与目录内其他资料重复。
+    if (workspace) request.workspace = true;
     reset();
     phase = "running";
     abort = new AbortController();
@@ -415,5 +552,6 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     view, load, open, plan, run, stop, reload,
     loadRoles, selectRole, editRole, setRoleForm, closeRoleForm, saveRole, deleteRole,
     loadSkills, selectSkill, adoptSkill,
+    loadFolders, selectFolder, setIncludeDescendants, suggest, autoSuggest, toggleFragment,
   };
 }

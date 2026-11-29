@@ -6,7 +6,9 @@ import type { TaskView } from "./taskFlow";
 
 const view = (overrides: Partial<TaskView> = {}): TaskView => ({
   tasks: [], phase: "idle", planText: "", stepOutputs: {}, busy: false, stale: false,
-  roles: exampleRolePresets, roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "", ...overrides,
+  roles: exampleRolePresets, roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
+  folders: [], folderId: "", includeDescendants: false, suggestions: [], suggestTotal: 0,
+  suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [], ...overrides,
 });
 const actions = (): RoleActions => ({
   retry: vi.fn(), create: vi.fn(), edit: vi.fn(), change: vi.fn(), cancel: vi.fn(),

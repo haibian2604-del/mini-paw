@@ -32,14 +32,19 @@ SKILL_PROMPT = (
 
 def build_plan_messages(
     goal: str, role_instructions: str | None = None, skill: dict | None = None,
+    sources: list[dict] | None = None,
 ) -> list[dict[str, str]]:
-    if not role_instructions and not skill:
+    if not role_instructions and not skill and not sources:
         return [{"role": "system", "content": PLAN_PROMPT}, {"role": "user", "content": goal}]
     payload = {"goal": goal}
     if role_instructions:
         payload["role_instructions"] = role_instructions
     if skill:
         payload["skill"] = skill
+    # 工作目录任务已确认的片段随计划一起发送；字段与执行阶段的来源保持一致。
+    if sources:
+        payload["sources"] = [{"source_id": source["source_id"], "name": source["name"], "text": source["text"]}
+                              for source in sources]
     return [
         {"role": "system", "content": PLAN_PROMPT + (ROLE_PROMPT if role_instructions else "") + (SKILL_PROMPT if skill else "")},
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
@@ -80,7 +85,8 @@ async def plan_stream(
     try:
         task = get_task(db_path, task_id)
         async with aclosing(model_deltas(
-            settings, build_plan_messages(task["goal"], task["role_instructions"], skill_snapshot(task)), model_stream, effort,
+            settings, build_plan_messages(task["goal"], task["role_instructions"], skill_snapshot(task),
+                                          task["confirmed_sources"] or None), model_stream, effort,
         )) as output:
             async for delta in output:
                 text += delta

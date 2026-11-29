@@ -3,7 +3,8 @@ import { recommendedRole } from "@/features/assistant/Workflows";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { TASK_SKILL_KEY, takePendingSkill } from "@/features/skills/api";
 import type { Skill } from "@/features/skills/api";
-import type { RolePreset, RolePresetInput, Task, TaskDetail, TaskStep } from "./api";
+import type { PlanRequest, RolePreset, RolePresetInput, SuggestRequest, Task, TaskDetail, TaskStep,
+  WorkspaceFolder, WorkspaceSuggestion, WorkspaceSuggestResponse } from "./api";
 import { bootTaskDraft, writeTaskDraft } from "./draft";
 import { createTaskFlow, type TaskDeps } from "./taskFlow";
 import { readTaskEvents } from "./taskStream";
@@ -87,13 +88,18 @@ const unexpectedSkillCall = async (): Promise<never> => { throw new Error("unexp
 function storeDeps(store: { tasks: TaskDetail[] }, streams: {
   plan?: (body: { request_id: string; goal: string; model_profile_id?: string; role_preset_id?: string; skill_id?: string }, signal: AbortSignal) => Promise<Response>;
   run?: (id: string, body: { sources: ConfirmedSource[]; model_profile_id?: string }, signal: AbortSignal) => Promise<Response>;
-} = {}, roleDeps: Partial<RoleDeps> = {}, skillDeps: Partial<Pick<TaskDeps, "listSkills" | "getSkill">> = {}): TaskDeps {
+} = {}, roleDeps: Partial<RoleDeps> = {}, skillDeps: Partial<Pick<TaskDeps, "listSkills" | "getSkill">> = {},
+  workspaceDeps: Partial<Pick<TaskDeps, "listFolders" | "suggestWorkspace">> = {},
+): TaskDeps {
   return {
     listRolePresets: unexpectedRoleCall, createRolePreset: unexpectedRoleCall,
     updateRolePreset: unexpectedRoleCall, deleteRolePreset: unexpectedRoleCall,
     ...roleDeps,
     listSkills: unexpectedSkillCall, getSkill: unexpectedSkillCall,
     ...skillDeps,
+    listFolders: async () => [],
+    suggestWorkspace: async () => { throw new Error("unexpected suggestWorkspace"); },
+    ...workspaceDeps,
     listTasks: async () => store.tasks,
     getTask: async (id) => {
       const found = store.tasks.find((item) => item.id === id);
@@ -891,4 +897,169 @@ test("a restored draft role that no longer exists falls back to no role without 
   flow.selectRole("gone"); // 草稿里还原的角色已被另一个窗口删除
   await flow.loadRoles();
   expect(flow.view()).toMatchObject({ roles: [{ id: "r1" }], roleId: "", rolesError: undefined });
+});
+
+// —— Agent 工作目录：范围推荐、外发确认与目录快照 ——
+
+function workspaceFolder(id: string, name = `目录${id}`, parent_id: string | null = null): WorkspaceFolder {
+  return { id, parent_id, name, document_count: 0 };
+}
+
+const FRAGMENTS: WorkspaceSuggestion[] = [
+  { source_id: "S1", document_id: "d1", document_name: "周报.md", fingerprint: "a".repeat(32), text: "周报片段" },
+  { source_id: "S2", document_id: "d2", document_name: "纪要.md", fingerprint: "b".repeat(32), text: "纪要片段" },
+];
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+test("workspace suggest checks all fragments by default and the plan request carries them", async () => {
+  const store = { tasks: [] as TaskDetail[] };
+  const planBodies: PlanRequest[] = [];
+  const pending = deferred<WorkspaceSuggestResponse>();
+  const suggestWorkspace = vi.fn(() => pending.promise);
+  const deps = storeDeps(store, {
+    plan: async (body) => {
+      planBodies.push(body);
+      store.tasks.push(task("t1", { folder_id: "f1", folder_path: "全部文档/产品设计", include_descendants: true }));
+      return sse('event: started\r\ndata: {"id":"t1"}\r\n\r\nevent: completed\r\ndata: {"id":"t1"}\r\n\r\n');
+    },
+  }, {}, {}, { listFolders: async () => [workspaceFolder("f1")], suggestWorkspace });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadFolders();
+  flow.selectFolder("f1");
+  const loading = flow.suggest("整理周报");
+  expect(flow.view().suggestLoading).toBe(true);
+  pending.resolve({ fragments: FRAGMENTS, total_matched: 2, truncated: false });
+  await loading;
+  const state = flow.view();
+  expect(state.suggestions).toEqual(FRAGMENTS);
+  expect(state.checked).toEqual(["d1", "d2"]); // 默认全部勾选
+  expect(state.confirmed).toEqual([
+    { source_id: "S1", name: "周报.md", text: "周报片段" },
+    { source_id: "S2", name: "纪要.md", text: "纪要片段" },
+  ]);
+  flow.toggleFragment("d2");
+  expect(flow.view().confirmed).toEqual([{ source_id: "S1", name: "周报.md", text: "周报片段" }]);
+  await flow.plan("整理周报", undefined, "default", { folderId: "f1", includeDescendants: true });
+  expect(planBodies[0]).toMatchObject({
+    folder_id: "f1", include_descendants: true,
+    confirmed_sources: [{ source_id: "S1", document_id: "d1", fingerprint: FRAGMENTS[0]!.fingerprint, text: "周报片段" }],
+  });
+  expect(flow.view().phase).toBe("ready");
+});
+
+test("a stale suggest response is discarded by sequence", async () => {
+  const first = deferred<WorkspaceSuggestResponse>();
+  const second = deferred<WorkspaceSuggestResponse>();
+  let call = 0;
+  const deps = storeDeps({ tasks: [] }, {}, {}, {}, {
+    listFolders: async () => [workspaceFolder("f1")],
+    suggestWorkspace: vi.fn(() => (++call === 1 ? first.promise : second.promise)),
+  });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadFolders();
+  flow.selectFolder("f1");
+  void flow.suggest("第一版目标");
+  const latest = flow.suggest("第二版目标");
+  first.resolve({ fragments: [FRAGMENTS[0]!], total_matched: 1, truncated: false });
+  await Promise.resolve();
+  // 先发出的旧响应不能覆盖后发请求的状态。
+  expect(flow.view().suggestions).toEqual([]);
+  expect(flow.view().suggestLoading).toBe(true);
+  second.resolve({ fragments: FRAGMENTS, total_matched: 2, truncated: false });
+  await latest;
+  expect(flow.view()).toMatchObject({ suggestions: FRAGMENTS, suggestLoading: false, checked: ["d1", "d2"] });
+});
+
+test("auto suggest fires once per folder scope and only with folder and goal", async () => {
+  const suggestWorkspace = vi.fn(async (_body: SuggestRequest) => ({ fragments: FRAGMENTS, total_matched: 2, truncated: false }));
+  const deps = storeDeps({ tasks: [] }, {}, {}, {}, {
+    listFolders: async () => [workspaceFolder("f1"), workspaceFolder("f2", "目录f2", "f1")],
+    suggestWorkspace,
+  });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadFolders();
+  await flow.autoSuggest("整理周报");
+  expect(suggestWorkspace).not.toHaveBeenCalled(); // 未选目录
+  flow.selectFolder("f1");
+  await flow.autoSuggest("");
+  expect(suggestWorkspace).not.toHaveBeenCalled(); // 目标为空
+  await flow.autoSuggest("整理周报");
+  expect(suggestWorkspace).toHaveBeenCalledTimes(1);
+  await flow.autoSuggest("换个说法");
+  expect(suggestWorkspace).toHaveBeenCalledTimes(1); // 同一范围只自动推荐一次
+  flow.selectFolder("f2");
+  await flow.autoSuggest("换个说法");
+  expect(suggestWorkspace).toHaveBeenCalledTimes(2); // 换了目录重新推荐
+  expect(suggestWorkspace.mock.calls[1]![0]).toEqual({ folder_id: "f2", include_descendants: false, goal: "换个说法" });
+});
+
+test("plan without a folder keeps the legacy request shape", async () => {
+  const store = { tasks: [] as TaskDetail[] };
+  const planBodies: PlanRequest[] = [];
+  const deps = storeDeps(store, {
+    plan: async (body) => {
+      planBodies.push(body);
+      store.tasks.push(task("t1", { request_id: body.request_id }));
+      return sse('event: started\r\ndata: {"id":"t1"}\r\n\r\nevent: completed\r\ndata: {"id":"t1"}\r\n\r\n');
+    },
+  });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.plan("整理验收记录");
+  const body = planBodies[0]!;
+  expect(body.goal).toBe("整理验收记录");
+  expect("folder_id" in body).toBe(false);
+  expect("include_descendants" in body).toBe(false);
+  expect("confirmed_sources" in body).toBe(false);
+});
+
+test("a workspace_stale plan response clears the fragments and asks to re-confirm", async () => {
+  const deps = storeDeps({ tasks: [] }, {
+    plan: async () => httpError(409, "workspace_stale", "所选资料已变动，请重新确认。"),
+  }, {}, {}, {
+    listFolders: async () => [workspaceFolder("f1")],
+    suggestWorkspace: async () => ({ fragments: FRAGMENTS, total_matched: 2, truncated: false }),
+  });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadFolders();
+  flow.selectFolder("f1");
+  await flow.suggest("整理周报");
+  await flow.plan("整理周报", undefined, "default", { folderId: "f1", includeDescendants: false });
+  expect(flow.view()).toMatchObject({
+    phase: "idle", error: "所选资料已变动，请重新确认。",
+    suggestions: [], checked: [],
+  });
+});
+
+test("opening a task keeps the folder but clears the fragments for re-confirmation", async () => {
+  const store = { tasks: [planned({ id: "t1", folder_id: "f1", folder_path: "全部文档" })] };
+  const deps = storeDeps(store, {}, {}, {}, {
+    listFolders: async () => [workspaceFolder("f1")],
+    suggestWorkspace: async () => ({ fragments: FRAGMENTS, total_matched: 2, truncated: false }),
+  });
+  const flow = createTaskFlow(deps, () => {});
+  await flow.loadFolders();
+  flow.selectFolder("f1");
+  await flow.suggest("整理周报");
+  expect(flow.view().suggestions).toHaveLength(2);
+  await flow.open("t1");
+  expect(flow.view()).toMatchObject({ folderId: "f1", suggestions: [], checked: [] });
+});
+
+test("a failed folder list load is recoverable and the missing selection resets", async () => {
+  const folders = [workspaceFolder("f1")];
+  const listFolders = vi.fn(async () => folders);
+  const deps = storeDeps({ tasks: [] }, {}, {}, {}, { listFolders, suggestWorkspace: async () => ({ fragments: [], total_matched: 0, truncated: false }) });
+  const flow = createTaskFlow(deps, () => {});
+  listFolders.mockRejectedValueOnce(new Error("连接失败"));
+  await flow.loadFolders();
+  expect(flow.view()).toMatchObject({ folders: [], foldersError: "连接失败" });
+  flow.selectFolder("f1"); // 列表为空：选择无效
+  await flow.loadFolders();
+  flow.selectFolder("f1");
+  expect(flow.view()).toMatchObject({ folderId: "f1", foldersError: undefined });
 });

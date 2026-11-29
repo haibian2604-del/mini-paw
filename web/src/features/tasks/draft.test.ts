@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { bootTaskDraft, clearTaskDraft, readTaskDraft, TASK_DRAFT_KEY, writeTaskDraft } from "./draft";
+import { bootTaskDraft, clearTaskDraft, readLastFolder, readTaskDraft, TASK_DRAFT_KEY, TASK_FOLDER_KEY, writeLastFolder, writeTaskDraft } from "./draft";
 
 function memory() {
   const values = new Map<string, string>();
@@ -63,4 +63,14 @@ test("清空草稿后下次进入从空表单开始", () => {
   writeTaskDraft({ goal: "整理验收记录", roleId: "r1", roleChosen: true }, storage);
   clearTaskDraft(storage);
   expect(bootTaskDraft(null, storage)).toBeNull();
+});
+
+test("上次使用的工作目录持久化：新建任务时回填，坏值按未选处理", () => {
+  const { values, storage } = memory();
+  expect(readLastFolder(storage)).toBe("");
+  writeLastFolder("f1", storage);
+  expect(values.get(TASK_FOLDER_KEY)).toBe("f1");
+  expect(readLastFolder(storage)).toBe("f1");
+  storage.setItem(TASK_FOLDER_KEY, "");
+  expect(readLastFolder(storage)).toBe("");
 });

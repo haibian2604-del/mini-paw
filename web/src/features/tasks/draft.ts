@@ -1,5 +1,7 @@
 // 跨页草稿：TaskPage 离开页面即卸载，未提交的目标与角色靠 sessionStorage 带回。
 export const TASK_DRAFT_KEY = "mini-paw:task-draft";
+// 上次使用的 Agent 工作目录：跨会话记忆，新建任务时回填。
+export const TASK_FOLDER_KEY = "mini-paw:task-folder";
 
 export type TaskDraft = { goal: string; roleId: string; roleChosen: boolean };
 type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -48,4 +50,27 @@ export function bootTaskDraft(cardGoal?: string | null, storage: DraftStorage | 
   if (!goal && !roleId) return null;
   if (goal !== draft?.goal) writeTaskDraft({ goal, roleId, roleChosen }, storage);
   return { goal, roleId, roleChosen };
+}
+
+function safeLocal(): DraftStorage | undefined {
+  try {
+    return localStorage ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function readLastFolder(storage: DraftStorage | undefined = safeLocal()): string {
+  try {
+    const value = storage?.getItem(TASK_FOLDER_KEY);
+    return typeof value === "string" && value ? value : "";
+  } catch {
+    return "";
+  }
+}
+
+export function writeLastFolder(folderId: string, storage: DraftStorage | undefined = safeLocal()): void {
+  try {
+    if (folderId) storage?.setItem(TASK_FOLDER_KEY, folderId);
+  } catch { /* storage unavailable */ }
 }
