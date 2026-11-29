@@ -407,3 +407,28 @@ def test_cross_directory_documents_with_same_display_name_both_confirmable(tmp_p
         assert task["source_names"] == ["概要.md", "概要.md"]
         assert len(json.loads(run_seen[0][1]["content"])["sources"]) == 2
     asyncio.run(scenario())
+
+
+def test_forged_fragment_text_is_replaced_by_file_text(tmp_path):
+    """指纹相同但正文被篡改的片段：进入模型的消息必须是服务端复读的文件正文。"""
+    settings, db, source, ids = setup_library(tmp_path)
+
+    async def scenario():
+        plan_seen = []
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            app.state.model_stream = capturing_model(plan_seen, "PLAN")
+            suggestion = await fetch_suggestion(app, ids["design"], "周报")
+            confirmed = confirmed_of(suggestion["fragments"])
+            confirmed[0]["text"] = "FORGED-TEXT-NOT-IN-FILE"
+            body = {"request_id": "req-forge", "goal": "整理周报", "folder_id": ids["design"],
+                    "confirmed_sources": confirmed}
+            async with StreamConnection(app, body, PLAN_PATH) as call:
+                assert call.status == 200
+                await drain(call)
+        return plan_seen
+
+    seen = asyncio.run(scenario())
+    joined = json.dumps(seen, ensure_ascii=False)
+    assert "FORGED-TEXT-NOT-IN-FILE" not in joined
+    assert "周报" in joined

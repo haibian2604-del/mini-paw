@@ -104,5 +104,6 @@ def validate_confirmed(db_path: Path, root: Path, folder_id: str, include_descen
         text = text[:MAX_CHARS]
         if not text or fragment_fingerprint(document["id"], stamp, text) != fragment["fingerprint"]:
             raise WorkspaceStale
-        enriched.append({**fragment, "name": document["display_name"] or document["relative_path"]})
+        enriched.append({**fragment, "name": document["display_name"] or document["relative_path"],
+                         "text": text})  # 以服务端复读的正文为准，不信客户端文本
     return enriched
