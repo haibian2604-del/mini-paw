@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronDown, ChevronRight, Plus, RefreshCw, Search, X } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, FolderInput, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,9 +10,66 @@ import { exampleDocuments } from "@/features/workspace/examples";
 import type { ConfirmedSource } from "./SourcePicker";
 
 type LocalFile = { name: string; format: "pdf" | "md"; updated_at?: number; size?: number };
+type DocumentRow = Document & { folder_id?: string | null };
+export type Folder = { id: string; parent_id: string | null; name: string; document_count: number };
 type Chunk = { index: number; characters: number; text: string };
 type ChunkList = { items: Chunk[]; truncated: boolean };
 type Choice = Chunk & { name: string };
+export const ROOT_FOLDER_ID = "00000000-0000-4000-8000-0000000000f0";
+export const exampleFolders: Folder[] = [
+  { id: ROOT_FOLDER_ID, parent_id: null, name: "全部文档", document_count: 3 },
+  { id: "folder-1", parent_id: ROOT_FOLDER_ID, name: "产品设计", document_count: 2 },
+  { id: "folder-2", parent_id: "folder-1", name: "访谈记录", document_count: 1 },
+  { id: "folder-3", parent_id: ROOT_FOLDER_ID, name: "学习笔记", document_count: 0 },
+];
+
+export function folderRows(folders: Folder[]): { folder: Folder; depth: number }[] {
+  const byParent = new Map<string, Folder[]>();
+  for (const folder of folders) byParent.set(folder.parent_id ?? "", [...(byParent.get(folder.parent_id ?? "") ?? []), folder]);
+  const rows: { folder: Folder; depth: number }[] = [];
+  const walk = (id: string, depth: number) => {
+    for (const folder of (byParent.get(id) ?? []).sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN"))) {
+      rows.push({ folder, depth });
+      walk(folder.id, depth + 1);
+    }
+  };
+  const root = folders.find((folder) => folder.parent_id === null);
+  if (root) {
+    rows.push({ folder: root, depth: 0 });
+    walk(root.id, 1);
+  }
+  return rows;
+}
+
+export function folderPath(folders: Folder[], current: string): Folder[] {
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  const path: Folder[] = [];
+  let id: string | null = current;
+  while (id) {
+    const folder = byId.get(id);
+    if (!folder) return [];
+    path.unshift(folder);
+    id = folder.parent_id;
+  }
+  return path;
+}
+
+export function movableTargets(folders: Folder[], id: string): Folder[] {
+  const blocked = new Set([id]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const folder of folders) if (folder.parent_id && blocked.has(folder.parent_id) && !blocked.has(folder.id)) {
+      blocked.add(folder.id);
+      changed = true;
+    }
+  }
+  return folders.filter((folder) => !blocked.has(folder.id));
+}
+
+export const importUrl = (name: string, folderId: string) =>
+  `/api/sources/import?name=${encodeURIComponent(name)}&folder_id=${encodeURIComponent(folderId)}`;
+export const archiveUrl = (folderId: string) => `/api/documents?verify_chunks=true&folder_id=${encodeURIComponent(folderId)}`;
 const tabs = [
   { id: "all", label: "全部资料" }, { id: "archived", label: "已归档 · 可引用" }, { id: "new", label: "待归档新文件" },
 ];
@@ -21,9 +78,14 @@ export function DocumentsPage({ preview, onContinue }: {
   preview: boolean; onContinue: (target: "brief" | "chat", sources: ConfirmedSource[]) => void;
 }) {
   const [files, setFiles] = useState<LocalFile[]>(preview ? [...exampleDocuments] : []);
-  const [catalog, setCatalog] = useState<Document[]>(preview ? exampleDocuments.map(({ name }, index) => ({
+  const [catalog, setCatalog] = useState<DocumentRow[]>(preview ? exampleDocuments.map(({ name }, index) => ({
     id: String(index), relative_path: name, tags: [], available: true,
   })) : []);
+  const [folders, setFolders] = useState<Folder[]>(preview ? exampleFolders : []);
+  const [current, setCurrent] = useState(ROOT_FOLDER_ID);
+  const [dialog, setDialog] = useState<{ kind: "create" } | { kind: "rename"; folder: Folder } | { kind: "move"; folder: Folder }>();
+  const [folderName, setFolderName] = useState("");
+  const [moveTarget, setMoveTarget] = useState(ROOT_FOLDER_ID);
   const [scanBusy, setScanBusy] = useState(!preview);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,12 +104,14 @@ export function DocumentsPage({ preview, onContinue }: {
   async function scan(signal?: AbortSignal) {
     setScanBusy(true); setError(""); setNotice("");
     try {
-      const [local, archived] = await Promise.all([
+      const [local, archived, tree] = await Promise.all([
         api<{ items: LocalFile[] }>("/api/sources", "GET", undefined, signal),
-        api<{ items: Document[] }>("/api/documents", "GET", undefined, signal),
+        api<{ items: DocumentRow[] }>("/api/documents", "GET", undefined, signal),
+        api<{ items: Folder[] }>("/api/document-folders", "GET", undefined, signal),
       ]);
       if (signal?.aborted) return;
-      setFiles(local.items); setCatalog(archived.items); setChunks({}); setExpanded(undefined); setSelected([]);
+      setFiles(local.items); setCatalog(archived.items); setFolders(tree.items);
+      setChunks({}); setExpanded(undefined); setSelected([]);
     } catch (problem) {
       if (!signal?.aborted) setError(problem instanceof Error ? problem.message : "扫描失败");
     } finally { if (!signal?.aborted) setScanBusy(false); }
@@ -74,7 +138,7 @@ export function DocumentsPage({ preview, onContinue }: {
       for (const file of Array.from(input)) {
         try {
           if (!/\.(md|pdf)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024) throw Error("请选择 10 MiB 以内的 PDF 或 Markdown");
-          const response = await fetch(`/api/sources/import?name=${encodeURIComponent(file.name)}`, {
+          const response = await fetch(importUrl(file.name, current), {
             method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file,
           });
           if (!response.ok) throw Error((await response.json())?.error?.message ?? "上传失败");
@@ -82,11 +146,30 @@ export function DocumentsPage({ preview, onContinue }: {
       }
       await scan();
       if (failures.length) setError(failures.join("；"));
-      else setNotice("文件已添加，请在列表中归档。");
+      else setNotice("文件已添加到当前文件夹。");
     });
   }
 
-  async function loadChunks(document: Document) {
+  function submitDialog() {
+    if (!dialog) return;
+    void run(async () => {
+      if (dialog.kind === "create") await api("/api/document-folders", "POST", { parent_id: current, name: folderName.trim() });
+      else if (dialog.kind === "rename") await api(`/api/document-folders/${encodeURIComponent(dialog.folder.id)}`, "PATCH", { name: folderName.trim() });
+      else await api(`/api/document-folders/${encodeURIComponent(dialog.folder.id)}`, "PATCH", { parent_id: moveTarget });
+      setDialog(undefined); setFolderName("");
+      await scan();
+    });
+  }
+
+  function removeFolder(folder: Folder) {
+    void run(async () => {
+      await api(`/api/document-folders/${encodeURIComponent(folder.id)}`, "DELETE");
+      if (current === folder.id) setCurrent(ROOT_FOLDER_ID);
+      await scan();
+    });
+  }
+
+  async function loadChunks(document: DocumentRow) {
     if (chunks[document.id]) return chunks[document.id];
     const example = preview ? exampleDocuments.find((item) => item.name === document.relative_path) : undefined;
     const result = preview ? { items: example ? [{ index: 1, text: example.text, characters: Array.from(example.text).length }] : [], truncated: false } :
@@ -105,7 +188,7 @@ export function DocumentsPage({ preview, onContinue }: {
     setSelected((items) => [...items.filter((item) => item.name !== name), { ...chunk, name }]);
   }
 
-  function updateTags(document: Document, tags: string[]) {
+  function updateTags(document: DocumentRow, tags: string[]) {
     void run(async () => {
       const updated = await api<Document>(`/api/documents/${encodeURIComponent(document.id)}`, "PATCH", { tags });
       setCatalog((items) => items.map((item) => item.id === updated.id ? updated : item));
@@ -118,9 +201,11 @@ export function DocumentsPage({ preview, onContinue }: {
   const names = [...new Set([...files.map((item) => item.name), ...byName.keys()])];
   const localByName = new Map(files.map((item) => [item.name, item]));
   const tags = [...new Set(catalog.flatMap((item) => item.tags))].sort();
+  // 当前文件夹的资料 + 未归档文件；其他文件夹的资料不出现，避免待归档列表误报。
+  const inCurrent = (document?: DocumentRow) => !document || (document.folder_id ?? ROOT_FOLDER_ID) === current;
   const visible = names.filter((name) => {
     const document = byName.get(name);
-    return name.toLowerCase().includes(query.trim().toLowerCase()) && (!tag || document?.tags.includes(tag)) &&
+    return inCurrent(document) && name.toLowerCase().includes(query.trim().toLowerCase()) && (!tag || document?.tags.includes(tag)) &&
       (tab === "all" || (tab === "archived" ? document?.available && localByName.has(name) : !document));
   });
   const tokenEstimate = selected.reduce((total, item) => total + Math.ceil(
@@ -144,7 +229,36 @@ export function DocumentsPage({ preview, onContinue }: {
     {error && <p role="alert" className="text-sm text-destructive wrap-anywhere">{error}</p>}
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
     <div className="grid items-start gap-4 lg:grid-cols-12">
-      <section className="prompt-card min-w-0 space-y-3 lg:col-span-8" aria-label="统一资料库" aria-busy={scanBusy}>
+      <aside className="prompt-card prompt-panel space-y-3 lg:col-span-3" aria-label="文件夹">
+        <div className="pane-heading"><h3 className="pane-title">文件夹</h3>
+          <Button size="sm" variant="ghost" disabled={preview || blocked} onClick={() => { setFolderName(""); setDialog({ kind: "create" }); }}><Plus />新建文件夹</Button>
+        </div>
+        <ul>{folderRows(folders).map(({ folder, depth }) => {
+          const here = folder.id === current;
+          const leaf = !folders.some((item) => item.parent_id === folder.id);
+          return <li key={folder.id} className="flex items-center gap-1 py-0.5" style={{ paddingLeft: depth * 12 }}>
+            <button type="button" className={`min-w-0 flex-1 rounded-lg px-2 py-1 text-left text-sm hover:bg-muted ${here ? "bg-muted font-medium" : ""}`}
+              aria-current={here || undefined} onClick={() => setCurrent(folder.id)}>
+              <span className="truncate">{folder.name}</span>
+              <span className="ml-1 text-xs text-muted-foreground">{folder.document_count}</span>
+            </button>
+            {folder.id !== ROOT_FOLDER_ID && <>
+              <Button size="icon-sm" variant="ghost" aria-label={`改名 ${folder.name}`} disabled={preview || blocked}
+                onClick={() => { setFolderName(folder.name); setDialog({ kind: "rename", folder }); }}><Pencil /></Button>
+              <Button size="icon-sm" variant="ghost" aria-label={`移动 ${folder.name}`} disabled={preview || blocked}
+                onClick={() => { setMoveTarget(ROOT_FOLDER_ID); setDialog({ kind: "move", folder }); }}><FolderInput /></Button>
+              <Button size="icon-sm" variant="ghost" aria-label={`删除 ${folder.name}`} disabled={preview || blocked || folder.document_count > 0 || !leaf}
+                onClick={() => removeFolder(folder)}><Trash2 /></Button>
+            </>}
+          </li>;
+        })}</ul>
+      </aside>
+      <section className="prompt-card min-w-0 space-y-3 lg:col-span-6" aria-label="统一资料库" aria-busy={scanBusy}>
+        <nav aria-label="当前位置" className="flex flex-wrap items-center gap-1 text-sm">
+          {folderPath(folders, current).map((folder, index, all) => index === all.length - 1
+            ? <span key={folder.id} className="font-medium" aria-current="page">{folder.name}</span>
+            : <Button key={folder.id} size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setCurrent(folder.id)}>{folder.name}</Button>)}
+        </nav>
         <h3 className="pane-title">统一资料库</h3>
         <div className="prompt-filter space-y-2">
           <div className="flex flex-wrap gap-2">{tabs.map(({id, label}) => <Button key={id} size="sm" className="rounded-full" variant={tab === id ? "default" : "outline"} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</Button>)}</div>
@@ -156,11 +270,11 @@ export function DocumentsPage({ preview, onContinue }: {
           const document = byName.get(name);
           const local = localByName.get(name);
           const available = !!(document?.available && local);
-          const current = selected.find((item) => item.name === name);
+          const choice = selected.find((item) => item.name === name);
           const format = local?.format ?? (name.toLowerCase().endsWith(".pdf") ? "pdf" : "md");
           return <li key={name} className="space-y-2 py-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Checkbox aria-label={`选取 ${name}`} checked={!!current} disabled={blocked || !available} onCheckedChange={(checked) => {
+              <Checkbox aria-label={`选取 ${name}`} checked={!!choice} disabled={blocked || !available} onCheckedChange={(checked) => {
                 if (!checked) choose(name, false);
                 else if (document && selected.length >= 4) setNotice("本轮最多选择 4 份文件，请先移除一份。");
                 else if (document) void run(async () => {
@@ -182,7 +296,7 @@ export function DocumentsPage({ preview, onContinue }: {
               </div>
               {document ? <span className="work-tag">{available ? "已归档 · 可用" : "原文件不可用"}</span> :
                 <Button size="sm" disabled={preview || blocked} onClick={() => void run(async () => {
-                  const archived = await api<Document>("/api/documents?verify_chunks=true", "POST", { relative_path: name });
+                  const archived = await api<DocumentRow>(archiveUrl(current), "POST", { relative_path: name });
                   setCatalog((items) => [...items, archived]); setNotice("已归档，可展开查看切片。");
                 })}>一键归档</Button>}
             </div>
@@ -203,13 +317,13 @@ export function DocumentsPage({ preview, onContinue }: {
               {chunks[document.id]?.items.map((chunk) => <details key={chunk.index} className="rounded-lg border bg-white p-2">
                 <summary className="cursor-pointer text-sm">片段 {chunk.index} · {chunk.characters} 字符</summary>
                 <p className="my-2 max-h-56 overflow-auto whitespace-pre-wrap wrap-anywhere text-xs">{chunk.text}</p>
-                <label className="flex items-center gap-2 text-xs"><Checkbox checked={current?.index === chunk.index} onCheckedChange={(checked) => choose(name, checked, chunk)} />选择此片段</label>
+                <label className="flex items-center gap-2 text-xs"><Checkbox checked={choice?.index === chunk.index} onCheckedChange={(checked) => choose(name, checked, chunk)} />选择此片段</label>
               </details>)}
             </div>}
           </li>;
         })}</ul>
       </section>
-      <aside className="prompt-card prompt-panel space-y-4 lg:col-span-4">
+      <aside className="prompt-card prompt-panel space-y-4 lg:col-span-3">
         <div className="pane-heading"><h3 className="pane-title">本轮选材</h3><span className="work-tag">已选 {selected.length} / 4</span></div>
         {selected.length ? <ul className="divide-y">{selected.map((item) => <li key={item.name} className="flex gap-2 py-2">
           <div className="min-w-0 flex-1"><p className="text-sm wrap-anywhere">{item.name}</p><p className="text-xs text-muted-foreground">片段 {item.index} · {item.characters} 字符</p></div>
@@ -242,6 +356,25 @@ export function DocumentsPage({ preview, onContinue }: {
           <Button disabled={!confirmation.choices.length || confirmation.choices.some(({text}) => !text.trim() || Array.from(text).length > 4000)} onClick={() => {
             onContinue(confirmation.target, confirmation.choices.map(({name, text}, index) => ({ name, text, source_id: `S${index + 1}` })));
           }}>{confirmation.target === "brief" ? "确认并进入简报" : "确认并带入对话"}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>}
+    {dialog && <Dialog open onOpenChange={(open) => { if (!open) setDialog(undefined); }}>
+      <DialogContent className="sm:max-w-md" showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>{dialog.kind === "create" ? "新建文件夹" : dialog.kind === "rename" ? "重命名文件夹" : "移动文件夹"}</DialogTitle>
+          <DialogDescription>{dialog.kind === "move" ? `选择「${dialog.folder.name}」的目标位置，将包含其子文件夹。` : "同级文件夹名称需唯一，1–60 个字符。"}</DialogDescription>
+        </DialogHeader>
+        {dialog.kind === "move"
+          ? <select className="flex h-9 w-full rounded-md border border-input bg-white px-3 text-sm" aria-label="目标文件夹"
+              value={moveTarget} onChange={(event) => setMoveTarget(event.currentTarget.value)}>
+              {movableTargets(folders, dialog.folder.id).map((folder) =>
+                <option key={folder.id} value={folder.id}>{folder.parent_id === null ? folder.name : `· ${folder.name}`}</option>)}
+            </select>
+          : <Input aria-label="文件夹名称" maxLength={60} value={folderName} autoFocus
+              onChange={(event) => setFolderName(event.currentTarget.value)} />}
+        <DialogFooter><Button variant="outline" onClick={() => setDialog(undefined)}>取消</Button>
+          <Button disabled={busy || (dialog.kind === "move" ? moveTarget === dialog.folder.id : !folderName.trim())} onClick={submitDialog}>
+            {dialog.kind === "create" ? "创建" : dialog.kind === "rename" ? "保存" : "移动"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>}
   </div>;

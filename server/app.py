@@ -26,6 +26,7 @@ from server.careers.reminders import router as reminders_router
 from server.careers.suggestions import router as suggestions_router
 from server.careers.resumes import router as resumes_router
 from server.documents.catalog import router as catalog_router
+from server.documents.folders import router as folders_router
 from server.config import Settings
 from server.settings import load_model_routing, load_chat_models, load_settings, router as settings_router
 from server.skills.routes import router as skills_router
@@ -156,7 +157,7 @@ def create_app(settings: Settings, keychain=None) -> FastAPI:
     async def private_settings(request: Request, call_next):
         response = await call_next(request)
         # no-store 只由本中间件提供（路由不再各自设置）：正文校验的 422、404 等响应出自全局处理器，路由上设置的响应头到不了它们。
-        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/github", "/api/notes", "/api/briefs")):
+        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/github", "/api/notes", "/api/briefs", "/api/documents", "/api/document-folders")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -171,6 +172,7 @@ def create_app(settings: Settings, keychain=None) -> FastAPI:
     app.include_router(tracking_router)
     app.include_router(prompts_router)
     app.include_router(catalog_router)
+    app.include_router(folders_router)
     app.include_router(jobs_router)
     app.include_router(reminders_router)
     app.include_router(suggestions_router)

@@ -1,10 +1,13 @@
 import os
+from contextlib import closing
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from server.documents.files import list_sources, preview_sources
+from server.documents.folders import resolve_folder
+from server.storage.db import connect
 
 router = APIRouter(prefix="/api/sources")
 
@@ -31,9 +34,11 @@ def preview(selection: PreviewRequest, request: Request):
 
 
 @router.post("/import")
-async def import_source(request: Request, name: str):
+async def import_source(request: Request, name: str, folder_id: str | None = None):
     from server.documents.files import MAX_BYTES, open_directory, source_format
 
+    # folder_id 在写文件前校验，未知目录直接 404；省略时保持旧调用行为（只写文件不归档）。
+    folder_id = resolve_folder(request.app.state.db_path, folder_id)
     source_format(name)
     content = await request.body()
     if not content or len(content) > MAX_BYTES:
@@ -59,4 +64,8 @@ async def import_source(request: Request, name: str):
                 raise HTTPException(409, "同名文件已存在，请重命名后导入") from None
         finally:
             os.unlink(temporary, dir_fd=directory)
+    if folder_id is not None:
+        with closing(connect(request.app.state.db_path)) as connection, connection:
+            connection.execute("INSERT INTO documents (id,relative_path,tags,folder_id) VALUES (?,?,?,?)",
+                               (str(uuid4()), name, "[]", folder_id))
     return {"name": name}

@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from server.documents.files import SourceError, resolve_source, source_chunks
+from server.documents.folders import ROOT_ID, resolve_folder
 from server.documents.repository import decode_document, get_document
 from server.storage.db import connect
 
@@ -52,25 +53,34 @@ def available_document(root: Path, document: dict) -> dict:
 
 
 @router.get("")
-def list_documents(request: Request, q: str = "", tag: str | None = None):
+def list_documents(request: Request, q: str = "", tag: str | None = None, folder_id: str = "all"):
     state = request.app.state
+    clauses = ["trashed_at IS NULL"]
+    values: list[str] = []
+    if folder_id != "all":
+        # folder_id 为 NULL 的资料按根目录归档。
+        clauses.append("folder_id = ?" if folder_id != ROOT_ID else "(folder_id = ? OR folder_id IS NULL)")
+        values.append(folder_id)
     with closing(connect(state.db_path)) as connection:
-        documents = [decode_document(row) for row in connection.execute("SELECT * FROM documents ORDER BY relative_path,id")]
+        documents = [decode_document(row) for row in connection.execute(
+            f"SELECT * FROM documents WHERE {' AND '.join(clauses)} ORDER BY relative_path,id", values)]
     items = [available_document(state.settings.source_dir, item) for item in documents
              if q.casefold() in item["relative_path"].casefold() and (tag is None or tag in item["tags"])]
     return {"items": items}
 
 
 @router.post("")
-def register(data: DocumentInput, request: Request, verify_chunks: bool = False):
+def register(data: DocumentInput, request: Request, verify_chunks: bool = False, folder_id: str | None = None):
     state = request.app.state
     metadata = resolve_source(state.settings.source_dir, data.relative_path)
+    folder_id = resolve_folder(state.db_path, folder_id)
     if verify_chunks and not source_chunks(state.settings.source_dir, metadata["name"])["items"]:
         raise HTTPException(422, "文件中没有可选文字片段")
     id = str(uuid4())
     try:
         with closing(connect(state.db_path)) as connection, connection:
-            connection.execute("INSERT INTO documents VALUES (?,?,?)", (id, metadata["name"], json.dumps(data.tags, ensure_ascii=False)))
+            connection.execute("INSERT INTO documents (id,relative_path,tags,folder_id) VALUES (?,?,?,?)",
+                               (id, metadata["name"], json.dumps(data.tags, ensure_ascii=False), folder_id))
     except sqlite3.IntegrityError:
         raise HTTPException(409, "该资料已归档") from None
     return available_document(state.settings.source_dir, get_document(state.db_path, id))
