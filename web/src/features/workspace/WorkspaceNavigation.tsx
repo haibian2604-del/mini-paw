@@ -18,6 +18,7 @@ const keywords: Record<string, string> = {
   "/daily": "新闻 日报 daily",
   "/documents": "文件 上传 PDF Markdown",
   "/notes": "笔记 notes",
+  "/articles": "文章 专栏 博客 blog articles",
   "/assets/prompts": "提示词 prompt",
   "/assets/skills": "技能 skills",
   "/assets/collections": "书签 bookmark",

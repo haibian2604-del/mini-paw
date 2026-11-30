@@ -34,7 +34,7 @@ def test_migration_preserves_v2_data(tmp_path):
     migrate(path)
     migrate(path)  # 幂等
     with closing(sqlite3.connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 25
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 26
         assert connection.execute("SELECT result_markdown FROM brief_runs").fetchone()[0] == "historic body"
 
 

@@ -1,5 +1,5 @@
 import {
-  Activity, Bookmark, BriefcaseBusiness, FileText, Files, GitBranch, LayoutDashboard,
+  Activity, BookOpen, Bookmark, BriefcaseBusiness, FileText, Files, GitBranch, LayoutDashboard,
   ListChecks, MessageSquare, Newspaper, NotebookPen, Settings, Star, SquareTerminal, UserRound, Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -17,6 +17,7 @@ export const navigation: NavGroup[] = [
     { path: "/daily", icon: Newspaper, name: "AI 日报", ready: true, description: "阅读 AIHOT 每日 AI 日报与近期往期。" },
     { path: "/documents", icon: Files, name: "文档资料", ready: true },
     { path: "/notes", icon: NotebookPen, ready: true, description: "随手记录文字，搜索、阅读与编辑。", name: "随记" },
+    { path: "/articles", icon: BookOpen, name: "知识专栏", ready: true, description: "管理和阅读知识文章。" },
   ] },
   { name: "资产库", icon: SquareTerminal, pages: [
     { path: "/assets/prompts", icon: SquareTerminal, description: "保存常用指令，按名称和标签查找并复用。", name: "Prompt 模板", ready: true },
@@ -41,7 +42,7 @@ export function resolveWorkspaceRoute(path: string) {
 
 export function getPage(path: string) {
   path = resolveWorkspaceRoute(path).split("?")[0];
-  const parent = path.startsWith("/briefs/") ? "/briefs" : path.startsWith("/jobs/") && path !== "/jobs/resumes" ? "/jobs" : path;
+  const parent = path.startsWith("/articles/") ? "/articles" : path.startsWith("/briefs/") ? "/briefs" : path.startsWith("/jobs/") && path !== "/jobs/resumes" ? "/jobs" : path;
   for (const group of navigation) {
     const page = group.pages.find((item) => item.path === parent);
     if (page) return { ...page, group: group.name };

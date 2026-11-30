@@ -11,6 +11,7 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from server.articles.routes import router as articles_router
 from server.briefs.repository import interrupt_running
 from server.briefs.routes import router as briefs_router
 from server.chat.repository import interrupt_running as interrupt_chat_running
@@ -157,10 +158,11 @@ def create_app(settings: Settings, keychain=None) -> FastAPI:
     async def private_settings(request: Request, call_next):
         response = await call_next(request)
         # no-store 只由本中间件提供（路由不再各自设置）：正文校验的 422、404 等响应出自全局处理器，路由上设置的响应头到不了它们。
-        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/github", "/api/notes", "/api/briefs", "/api/documents", "/api/document-folders")):
+        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/github", "/api/notes", "/api/articles", "/api/briefs", "/api/documents", "/api/document-folders")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    app.include_router(articles_router)
     app.include_router(settings_router)
     app.include_router(sources_router)
     app.include_router(briefs_router)

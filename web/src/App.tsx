@@ -1,5 +1,6 @@
 import { acceptHashChange } from "@/lib/useHashLeaveGuard";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArticlesPage } from "@/features/articles/ArticlesPage";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { buttonVariants } from "@/components/ui/button";
 import { BriefWorkspace } from "@/features/briefs/BriefPages";
@@ -136,6 +137,7 @@ export default function App() {
           {path === "/assets/collections" && <CollectionsPage preview={preview} />}
           {path === "/assets/prompts" && <PromptPage preview={preview} />}
           {path === "/notes" && <NotesPage preview={preview} />}
+          {(path === "/articles" || path.startsWith("/articles/")) && <ArticlesPage preview={preview} path={path} />}
           {preview && (path === "/jobs" || path.startsWith("/jobs/")) && (
             <section className="work-pane space-y-3">
               <p>求职与提醒功能使用本机业务记录，请进入工作台操作。</p>
