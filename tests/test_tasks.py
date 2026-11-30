@@ -1179,3 +1179,23 @@ def test_role_owns_multiple_skill_snapshots_and_boundary(tmp_path):
         delete_skill(db, first)
         assert "只核对证据" in repo.get_task(db, task["id"])["skill_body"]
         assert client.post(PLAN_PATH, json=PLAN_BODY | {"request_id": "next", "role_preset_id": preset["id"]}).status_code == 409
+
+
+def test_plan_selected_role_skills_are_scoped_and_snapshotted(tmp_path):
+    settings, db = prepare(tmp_path)
+    first = create_skill(db, "技能一", "分析证据", "只核对证据")["id"]
+    second = create_skill(db, "技能二", "输出清单", "列出行动")["id"]
+    preset = create_preset(db, "角色", "负责验收", skill_ids=[first, second])
+    seen = []
+    async def model(config, messages, effort):
+        seen.append(messages)
+        yield PLAN_JSON
+    with TestClient(create_app(settings), base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
+        client.app.state.model_stream = model
+        assert client.post(PLAN_PATH, json=PLAN_BODY | {"role_preset_id": preset["id"], "skill_ids": [second]}).status_code == 200
+        assert "列出行动" in json.loads(seen[0][1]["content"])["skill"]["body"]
+        assert "只核对证据" not in json.loads(seen[0][1]["content"])["skill"]["body"]
+        assert "列出行动" in repo.get_task_by_request(db, PLAN_BODY["request_id"])["skill_body"]
+        assert client.post(PLAN_PATH, json=PLAN_BODY | {"request_id": "other", "role_preset_id": preset["id"], "skill_ids": ["unbound"]}).status_code == 422
+        assert client.post(PLAN_PATH, json=PLAN_BODY | {"request_id": "empty", "role_preset_id": preset["id"], "skill_ids": []}).status_code == 200
+        assert repo.get_task_by_request(db, "empty")["skill_body"] is None

@@ -34,6 +34,7 @@ class PlanRequest(BaseModel):
     model_profile_id: str | None = Field(default=None, min_length=1, max_length=64)
     role_preset_id: str | None = Field(default=None, min_length=1, max_length=64)
     skill_id: str | None = Field(default=None, min_length=1, max_length=64)
+    skill_ids: list[str] | None = Field(default=None, max_length=10)
     # 工作目录任务：folder_id 为空时保持历史路径，确认片段必须与目录同时出现。
     folder_id: str | None = Field(default=None, min_length=1, max_length=64)
     include_descendants: bool = False
@@ -92,7 +93,10 @@ async def plan(selection: PlanRequest, request: Request):
         )
     if selection.skill_id and get_skill(state.db_path, selection.skill_id) is None:
         return JSONResponse({"error": {"code": "skill_not_found", "message": "所选 Skill 已不存在，请重新选择。"}}, status_code=404)
-    bound = [get_skill(state.db_path, id) for id in preset["skill_ids"]] if preset else []
+    selected_ids = selection.skill_ids if selection.skill_ids is not None else (preset["skill_ids"] if preset else [])
+    if len(set(selected_ids)) != len(selected_ids) or any(not preset or id not in preset["skill_ids"] for id in selected_ids):
+        raise HTTPException(422, "请选择该角色已绑定的 Skills")
+    bound = [get_skill(state.db_path, id) for id in selected_ids]
     if any(skill is None for skill in bound):
         raise HTTPException(409, "角色绑定的 Skill 已不存在，请在管理角色中重新配置")
     if selection.skill_id and (not preset or selection.skill_id not in preset["skill_ids"]):

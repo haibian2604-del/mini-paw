@@ -180,6 +180,8 @@ type StageActions = {
   editStep: (step: StepEdit) => void;
   selectRole: (id: string, explicit?: boolean) => void;
   selectSkill: (id: string) => void;
+  selectedSkills: string[];
+  toggleBoundSkill: (id: string) => void;
   adoptSkill: (id: string) => void;
   selectFolder: (id: string) => void;
   setIncludeDescendants: (value: boolean) => void;
@@ -268,6 +270,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
   previewSelection?: Pick<StageActions, "sources" | "setSources">;
 }) {
   const { task, phase } = view;
+  const [roleQuery, setRoleQuery] = useState("");
   const disabled = !actions;
   const selectedRole = view.roles.find(({ id }) => id === view.roleId);
   const boundSkills = (selectedRole?.skill_ids ?? []).map((id) => view.skills.find((skill) => skill.id === id));
@@ -277,12 +280,34 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
   const sources = selection?.sources ?? [];
   const showSources = phase === "planning" || phase === "ready" || phase === "running" || !task;
   const planningScope = selectedRole
-    ? `生成计划会发送任务目标、角色「${selectedRole.name}」的指令及该角色已绑定的 Skills。资料片段在确认执行后发送。`
+    ? `生成计划会发送任务目标、角色「${selectedRole.name}」的指令及本次勾选的 Skills。资料片段在确认执行后发送。`
     : "生成计划只发送任务目标。资料片段在确认执行后发送。";
   const pendingBinding = phase === "running" && view.busy && !view.runningSources && !task?.source_names.length;
   const current = phase === "ready" && planValid && sources.length ? 1 : phase === "running" || phase === "done" ? 2 : 0;
   return (
-    <div className={showSources ? "assistant-grid" : undefined}><div className="min-w-0 space-y-4">
+    <div className={phase === "idle" && !task ? "task-workbench" : showSources ? "assistant-grid" : undefined}>
+    {phase === "idle" && !task && <section className="work-pane space-y-3 p-4" aria-label="角色预设列表">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold">角色预设 <span className="text-xs font-normal text-muted-foreground">{view.roles.length} 个</span></h3>
+      </div>
+      <Input aria-label="筛选角色" placeholder="搜索角色" value={roleQuery} onChange={(event) => setRoleQuery(event.target.value)} />
+      <button type="button" aria-pressed={!view.roleId} disabled={disabled || view.busy} className={`w-full rounded-xl border px-3 py-2 text-left text-sm ${!view.roleId ? "border-primary bg-accent" : "bg-white"}`} onClick={() => actions?.selectRole("")}>不使用角色（通用模式）</button>
+      {view.rolesError ? <p className="text-sm text-destructive">无法读取角色预设，请重试。</p> : view.roles.length === 0 ? <p className="text-sm text-muted-foreground">暂无角色预设，请通过管理角色新建。</p> :
+        <ul className="role-preset-list max-h-72 space-y-2 overflow-y-auto pb-2 pr-2" aria-label="可选角色">
+          {view.roles.filter((role) => `${role.name} ${role.tag} ${role.instructions}`.toLowerCase().includes(roleQuery.trim().toLowerCase())).map((role) => {
+            const active = role.id === view.roleId;
+            const skills = role.skill_ids ?? [];
+            return <li key={role.id}><button type="button" aria-pressed={active} disabled={disabled || view.busy}
+              onClick={() => actions?.selectRole(active ? "" : role.id)}
+              className={`w-full space-y-1 rounded-xl border px-3 py-2 text-left transition-colors disabled:opacity-60 ${active ? "border-primary bg-accent" : "bg-white hover:bg-accent/50"}`}>
+              <span className="flex items-center justify-between gap-2"><span className="truncate font-medium">{role.name}</span>{active && <Check className="size-4 shrink-0 text-primary" aria-label="当前使用" />}</span>
+              <span className="line-clamp-2 text-xs text-muted-foreground">{role.tag || role.instructions}</span>
+              {skills.length > 0 && <span className="flex flex-wrap gap-1">{skills.slice(0, 3).map((id) => <span key={id} className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{view.skills.find((skill) => skill.id === id)?.name ?? "Skill 不可用"}</span>)}{skills.length > 3 && <span className="text-xs text-muted-foreground">+{skills.length - 3}</span>}</span>}
+            </button></li>;
+          })}
+        </ul>}
+    </section>}
+    <div className="min-w-0 space-y-4">
       {view.error && (
         <Alert variant="destructive"><AlertDescription>{view.error}</AlertDescription></Alert>
       )}
@@ -365,6 +390,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
               </Button>
             </div>
           </div>
+          {!selectedRole && <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">当前为通用 Agent 模式，可从左侧选择专业角色预设。</p>}
           {selectedRole && <div className="space-y-2 border-t pt-3">
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <RoleIcon icon={selectedRole.icon} className="size-4 text-primary" />
@@ -374,7 +400,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
             {selectedRole && <div className="flex flex-wrap items-center gap-2 text-xs">
               <span>已绑定 Skills：</span>
               {boundSkills.length ? boundSkills.map((skill, index) =>
-                <span key={selectedRole.skill_ids?.[index]} className="work-tag">{skill?.name ?? "Skill 不可用，请检查绑定"}</span>)
+                <label key={selectedRole.skill_ids?.[index]} className="work-tag inline-flex items-center gap-1"><Checkbox checked={actions?.selectedSkills.includes(selectedRole.skill_ids![index]) ?? false} disabled={disabled || !skill} onCheckedChange={() => actions?.toggleBoundSkill(selectedRole.skill_ids![index])} />{skill?.name ?? "Skill 不可用，请检查绑定"}</label>)
                 : <span className="text-muted-foreground">暂未绑定</span>}
             </div>}
             {selectedRole && (
@@ -409,10 +435,10 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
       )}
       {phase === "idle" && !task && <section className="space-y-3" aria-label="推荐任务工作流模板">
         <h3 className="pane-title">推荐任务工作流模板</h3>
-        <WorkflowCards onUse={(goal, roleTag) => {
+        <WorkflowCards preferredTag={selectedRole?.tag} onUse={(goal, roleTag) => {
           actions?.setGoal(goal);
-          const recommended = recommendedRole(view.roles, roleTag, false);
-          actions?.selectRole(recommended ?? "", false);
+          const recommended = recommendedRole(view.roles, roleTag, view.roleChosen);
+          if (recommended) actions?.selectRole(recommended, false);
 
           document.getElementById("task-goal")?.focus();
         }} />
@@ -518,16 +544,17 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
       )}
     </div>
     {showSources && <div className="min-w-0 space-y-3"><ConfirmedSourcesPanel
-      sources={phase === "ready" ? sources : view.runningSources}
+      sources={phase === "ready" || phase === "idle" ? sources : view.runningSources}
       sourceNames={phase === "running" ? task?.source_names : undefined}
       pending={pendingBinding}
-      onChange={phase === "ready" && !task?.folder_id ? selection?.setSources : undefined}
+      onChange={(phase === "ready" && !task?.folder_id) || (phase === "idle" && !view.folderId) ? selection?.setSources : undefined}
       description={phase === "ready"
         ? preview ? "预览中的示例片段仅供演示。" : task?.folder_id
           ? "以下片段已在生成计划时确认；执行将按任务快照整体复核后发送。"
           : "仅以下已确认的本地文本片段会在开始执行后发送给云端模型。"
         : phase === "running" ? pendingBinding ? "正在确认本次执行绑定的资料…" : "本次执行绑定的资料。"
         : view.folderId ? "工作目录中勾选的片段将在生成计划时发送。" : "审阅计划后选择资料，确认执行后发送。"}>
+      {phase === "idle" && !view.folderId && <div className="border-t pt-3"><p className="mb-2 text-xs text-muted-foreground">预览并确认本轮资料片段，最多 4 份。</p><SourcePickerModal sources={sources} preview={preview} disabled={disabled || view.busy} onConfirm={(confirmed) => selection?.setSources(confirmed)} /></div>}
       {phase === "ready" && <div className="space-y-3 border-t pt-3">
         {!task?.folder_id && <SourcePickerModal sources={sources} preview={preview} onConfirm={(confirmed) => selection?.setSources(confirmed)} />}
         <p role="status" className="text-sm text-muted-foreground">
@@ -542,26 +569,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
         <p className="text-xs text-muted-foreground">{planDisclosure(task?.role_name, task?.skill_name, !!task?.folder_id)}</p>
       </div>}
     </ConfirmedSourcesPanel>
-    {phase === "idle" && !task && <section className="work-pane space-y-3 p-4" aria-label="角色预设列表">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">角色预设 <span className="text-xs font-normal text-muted-foreground">{view.roles.length} 个</span></h3>
-        {roleActions && <RolePresetDialog view={view} actions={roleActions} disabled={view.busy} />}
-      </div>
-      {view.rolesError ? <p className="text-sm text-destructive">无法读取角色预设，请重试。</p> : view.roles.length === 0 ? <p className="text-sm text-muted-foreground">暂无角色预设，请通过管理角色新建。</p> :
-        <ul className="role-preset-list max-h-72 space-y-2 overflow-y-auto pb-2 pr-2" aria-label="可选角色">
-          {view.roles.map((role) => {
-            const active = role.id === view.roleId;
-            const skills = role.skill_ids ?? [];
-            return <li key={role.id}><button type="button" aria-pressed={active} disabled={disabled || view.busy}
-              onClick={() => actions?.selectRole(active ? "" : role.id)}
-              className={`w-full space-y-1 rounded-xl border px-3 py-2 text-left transition-colors disabled:opacity-60 ${active ? "border-primary bg-accent" : "bg-white hover:bg-accent/50"}`}>
-              <span className="flex items-center justify-between gap-2"><span className="truncate font-medium">{role.name}</span>{active && <Check className="size-4 shrink-0 text-primary" aria-label="当前使用" />}</span>
-              <span className="line-clamp-2 text-xs text-muted-foreground">{role.tag || role.instructions}</span>
-              {skills.length > 0 && <span className="flex flex-wrap gap-1">{skills.slice(0, 3).map((id) => <span key={id} className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{view.skills.find((skill) => skill.id === id)?.name ?? "Skill 不可用"}</span>)}{skills.length > 3 && <span className="text-xs text-muted-foreground">+{skills.length - 3}</span>}</span>}
-            </button></li>;
-          })}
-        </ul>}
-    </section>}
+
     </div>}
     </div>
   );
@@ -593,10 +601,12 @@ export function TaskPage({ preview }: { preview: boolean }) {
   } satisfies TaskDeps, force), [preview]);
   const view = flow?.view();
   const [goal, setGoal] = useState("");
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  useEffect(() => { setSelectedSkills(view?.roles.find((role) => role.id === view.roleId)?.skill_ids ?? []); }, [view?.roleId]);
   const [edits, setEdits] = useState<Record<string, StepEdit>>({});
   const [excluded, setExcluded] = useState<string[]>([]);
   const [selection, setSelection] = useState<{ taskId: string; sources: ConfirmedSource[] }>();
-  const taskId = view?.task?.id ?? (preview ? exampleReview.id : undefined);
+  const taskId = view?.task?.id ?? (preview ? exampleReview.id : "draft");
   const sources = selection && selection.taskId === taskId ? selection.sources : [];
   const setSources = (next: ConfirmedSource[]) => {
     if (taskId) setSelection({ taskId, sources: next });
@@ -696,14 +706,14 @@ export function TaskPage({ preview }: { preview: boolean }) {
     setNotice("");
     setExcluded([]);
     setEdits({});
-    track(flow.plan(goal, modelProfileId === "default" ? undefined : modelProfileId, reasoningOptions(modelSettings, modelProfileId).includes(effort) ? effort : "default", workspace).then(() => {
+    track(flow.plan(goal, modelProfileId === "default" ? undefined : modelProfileId, reasoningOptions(modelSettings, modelProfileId).includes(effort) ? effort : "default", workspace, selectedSkills).then(() => {
       if (flow.view().phase !== "idle") {
         setGoal("");
         // 计划已提交：清掉草稿，避免历史任务/新建任务时旧内容又冒出来。
         clearTaskDraft();
         // 工作目录任务：审阅阶段直接展示已确认的片段（只读，整体复核后发送）。
         const state = flow.view();
-        if (state.task && state.confirmed.length) setSelection({ taskId: state.task.id, sources: state.confirmed });
+        if (state.task) setSelection({ taskId: state.task.id, sources: state.confirmed.length ? state.confirmed : sources });
       }
     }));
   }
@@ -770,7 +780,8 @@ export function TaskPage({ preview }: { preview: boolean }) {
   }
 
   const actions: StageActions | undefined = flow && view ? {
-    goal, setGoal, sources, setSources, excluded, edits,
+    goal, setGoal, sources, setSources, excluded, edits, selectedSkills,
+    toggleBoundSkill: (id) => setSelectedSkills((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]),
     editStep: ({ id, title, description }) => setEdits((previous) => ({ ...previous, [id]: { id, title, description } })),
     selectRole: flow.selectRole,
     selectSkill: flow.selectSkill,
@@ -830,6 +841,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
   return (
     <>
       <AssistantHeader title={title} preview={preview}>
+        {roleActions && <><RolePresetDialog view={displayed} actions={roleActions} disabled={displayed.busy} create /><RolePresetDialog view={displayed} actions={roleActions} disabled={displayed.busy} /></>}
         <Button variant="outline" size="sm" disabled={!actions || displayed.busy} onClick={() => {
           setGoal("");
           void openTask();

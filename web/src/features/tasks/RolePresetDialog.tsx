@@ -214,11 +214,11 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
   );
 }
 
-export function RolePresetDialog({ view, actions, disabled }: { view: TaskView; actions: RoleActions; disabled?: boolean }) {
+export function RolePresetDialog({ view, actions, disabled, create = false }: { view: TaskView; actions: RoleActions; disabled?: boolean; create?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) actions.cancel(); setOpen(next); }}>
-      <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}><Users />管理角色</DialogTrigger>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) actions.cancel(); else if (create) actions.create(); setOpen(next); }}>
+      <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}><Users />{create ? "新建角色" : "管理角色"}</DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>管理角色</DialogTitle>

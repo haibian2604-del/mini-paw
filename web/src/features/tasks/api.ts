@@ -65,7 +65,7 @@ export type TaskDetail = Task & { steps: TaskStep[]; skill_snapshot: SkillSnapsh
 
 export type PlanRequest = {
   reasoning_effort?: ReasoningEffort; request_id: string; goal: string;
-  model_profile_id?: string; role_preset_id?: string; skill_id?: string;
+  model_profile_id?: string; role_preset_id?: string; skill_id?: string; skill_ids?: string[];
   // 工作目录任务：目录、子目录开关与本次确认的片段一起提交。
   folder_id?: string; include_descendants?: boolean; confirmed_sources?: ConfirmedWorkspaceSource[];
 };

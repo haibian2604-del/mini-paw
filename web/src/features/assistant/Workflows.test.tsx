@@ -1,6 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { WorkflowCards, recommendedRole, workflows } from "./Workflows";
+
+test("shows the matching role workflow first", () => {
+  const html = renderToStaticMarkup(<WorkflowCards preferredTag="架构分析" onUse={() => {}} />);
+  expect(html.indexOf("GitHub 仓库架构深度调研")).toBeLessThan(html.indexOf("基于本机资料生成验收简报"));
+});
 import { SEED_SKILL_IDS } from "@/features/skills/api";
 import { exampleRolePresets } from "@/features/workspace/examples";
 

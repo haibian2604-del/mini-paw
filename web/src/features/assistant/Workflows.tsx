@@ -23,8 +23,9 @@ export function recommendedRole(roles: RolePreset[], roleTag: string, roleChosen
 }
 
 // 卡片只在任务页渲染：点击直接把目标、角色标签和初始化 Skill 交给页面表单。
-export function WorkflowCards({ onUse }: { onUse: (goal: string, roleTag: string, skillId: string) => void }) {
-  return <div className="grid gap-3 sm:grid-cols-3">{workflows.map(({ title, summary, icon: Icon, goal, roleTag, skill }) =>
+export function WorkflowCards({ onUse, preferredTag }: { onUse: (goal: string, roleTag: string, skillId: string) => void; preferredTag?: string }) {
+  const ordered = [...workflows].sort((a, b) => Number(b.roleTag === preferredTag) - Number(a.roleTag === preferredTag));
+  return <div className="grid gap-3 sm:grid-cols-3">{ordered.map(({ title, summary, icon: Icon, goal, roleTag, skill }) =>
     <Button key={title} variant="outline" className="h-auto flex-col items-start justify-start gap-2 rounded-2xl bg-white p-4 text-left whitespace-normal"
       onClick={() => onUse(goal, roleTag, skill)}>
       <Icon className="text-primary" />

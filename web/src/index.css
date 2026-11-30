@@ -638,3 +638,9 @@ body {
   .article-columns { grid-template-columns: minmax(0, 1fr) 240px; align-items: start; }
   .article-sidebar { position: sticky; top: 16px; }
 }
+
+.task-workbench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.task-workbench > * { min-width: 0; }
+@media (min-width: 1200px) {
+  .task-workbench { grid-template-columns: minmax(0, 3fr) minmax(0, 6fr) minmax(0, 3fr); }
+}

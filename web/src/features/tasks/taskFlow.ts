@@ -491,12 +491,13 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   }
 
   async function plan(goal: string, modelProfileId?: string, effort: ReasoningEffort = "default",
-                      workspace?: { folderId: string; includeDescendants: boolean }) {
+                      workspace?: { folderId: string; includeDescendants: boolean }, selectedSkillIds?: string[]) {
     if (abort || !goal.trim()) return;
     const request: PlanRequest = { request_id: crypto.randomUUID(), goal };
     if (modelProfileId) request.model_profile_id = modelProfileId;
     if (effort !== "default") request.reasoning_effort = effort;
     if (roleId) request.role_preset_id = roleId;
+    if (selectedSkillIds !== undefined) request.skill_ids = selectedSkillIds;
     if (workspace) {
       // 工作目录任务：目录、子目录开关与勾选确认的片段一起提交；服务端会重新复核指纹。
       request.folder_id = workspace.folderId;
