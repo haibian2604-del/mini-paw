@@ -43,7 +43,7 @@ def test_list_route_is_not_swallowed_by_task_detail(tmp_path):
     with client_for(settings) as client:
         listed = client.get(BASE)
         assert listed.status_code == 200
-        assert {item["tag"] for item in listed.json()["items"]} == {"架构分析", "求职辅导", "文档验收"}
+        assert {item["tag"] for item in listed.json()["items"]} == {"架构分析", "求职辅导", "文档验收", "知识专栏"}
         assert client.get("/api/tasks/task-1").json()["id"] == "task-1"
         assert client.get("/api/tasks/nope").status_code == 404
 
@@ -183,9 +183,9 @@ def test_upgrade_from_v12_keeps_tasks_and_leaves_role_snapshot_empty(tmp_path):
     migrate(db)
     migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(connect(db)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 26
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 27
         assert tuple(connection.execute("SELECT * FROM tasks").fetchone()) == before + (None, None, None, None, None, "default", None, None, 0, None)  # 旧任务沿用模型默认思考；末尾四列为文件夹任务范围
-        assert connection.execute("SELECT COUNT(*) FROM task_role_presets").fetchone()[0] == 3
+        assert connection.execute("SELECT COUNT(*) FROM task_role_presets").fetchone()[0] == 4
     task = repo.get_task(db, "old")
     assert (task["goal"], task["role_name"], task["role_instructions"]) == ("旧目标", None, None)
     assert len(list((tmp_path / "data" / "backups").iterdir())) == 1
@@ -217,3 +217,21 @@ def test_role_skill_binding_validates_and_persists(tmp_path):
             response = client.put(f"{BASE}/{saved.json()['id']}", json=payload | {"skill_ids": invalid})
             assert response.status_code == 422
         assert next(row for row in client.get(BASE).json()["items"] if row["id"] == saved.json()["id"])["skill_ids"] == ids
+
+
+def test_knowledge_column_role_is_seeded_and_manages_articles(tmp_path):
+    """内置「知识专栏编辑」角色负责专栏文章的编写与删除。"""
+    settings, db = prepare(tmp_path)
+    with client_for(settings) as client:
+        roles = client.get(BASE).json()["items"]
+        role = next(row for row in roles if row["tag"] == "知识专栏")
+        assert (role["id"], role["name"], role["icon"]) == (
+            "00000000-0000-4000-8000-000000000004", "知识专栏编辑", "writing")
+        assert "编写" in role["instructions"] and "删除" in role["instructions"]
+        assert not role["isDefault"]
+        # 角色职责对应的能力：专栏文章可编写、可删除
+        created = client.post("/api/articles", json={"title": "专栏首篇", "category": "随记", "body": "正文"})
+        assert created.status_code == 201
+        article_id = created.json()["id"]
+        assert client.delete(f"/api/articles/{article_id}").status_code == 204
+        assert client.get(f"/api/articles/{article_id}").status_code == 404

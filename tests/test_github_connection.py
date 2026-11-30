@@ -500,7 +500,7 @@ def test_upgrade_from_v18_keeps_bookmarks_and_anonymous_tracking(tmp_path):
     migrate(db_path)  # 幂等
 
     with closing(connect(db_path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 26
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 27
         assert [tuple(row) for row in connection.execute("SELECT * FROM bookmarks ORDER BY rowid")] == bookmarks
         assert [tuple(row) for row in connection.execute("SELECT * FROM github_tracking")] == [("owner/name", "2026-11-20")]
         assert connection.execute("SELECT * FROM github_connection").fetchall() == []

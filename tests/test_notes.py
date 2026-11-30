@@ -205,7 +205,7 @@ def test_upgrade_from_v21_preserves_rows_and_backs_up_once(tmp_path):
     migrate(db)
     migrate(db)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(connect(db)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 26
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 27
         assert tuple(connection.execute("SELECT body,tags FROM notes WHERE id='old-note'").fetchone()) == ("historic note", "[]")
         assert connection.execute("SELECT result_markdown FROM brief_runs").fetchone()[0] == "historic body"
     assert len(list((tmp_path / "data" / "backups").iterdir())) == 1
