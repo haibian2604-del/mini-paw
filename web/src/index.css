@@ -553,11 +553,14 @@ body {
 .assistant-surface .assistant-header { gap: 8px; }
 .assistant-surface .assistant-header .assistant-heading { align-items: center; }
 .assistant-surface .assistant-header button[data-slot="button"] { height: 32px; }
-.chat-stage .chat-composer { padding: 8px 12px; }
-.chat-stage #chat-question { min-height: 40px; padding: 8px 2px; line-height: 1.5; }
+.chat-stage .chat-composer { padding: 14px 16px 12px; border-radius: 20px; box-shadow: 0 10px 30px -20px rgb(33 52 80 / .35); transition: border-color 160ms ease, box-shadow 160ms ease; }
+.chat-stage .chat-composer:focus-within { border-color: #aabbd0; box-shadow: 0 0 0 2px rgb(75 103 142 / .12), 0 10px 30px -20px rgb(33 52 80 / .35); }
+.chat-stage #chat-question { min-height: 52px; padding: 6px 2px; line-height: 1.6; }
+.work-shell .chat-stage #chat-question:focus { box-shadow: none; outline: none; }
 .chat-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
 .chat-toolbar-sources, .chat-toolbar-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .chat-toolbar-send { margin-left: auto; justify-content: flex-end; }
+.chat-toolbar .chat-send-button { min-height: 36px; border-radius: 12px; }
 .chat-toolbar button {
   height: 32px;
   border: 1px solid var(--border);

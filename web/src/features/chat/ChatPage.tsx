@@ -441,7 +441,9 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
                 disabled={view.running} label="聊天模型" />
               <ReasoningSelect settings={modelSettings} profile={modelProfileId} value={effort} onChange={setEffort} disabled={view.running} />
               <span className="chat-character-count text-xs text-muted-foreground">{Array.from(view.running ? "" : view.draft).length} / 4,000</span>
-              <Button type="submit" form="chat-send-form" className="chat-send-button" size="sm" disabled={view.running || !view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button>
+              {view.running
+                ? <Button type="button" className="chat-send-button" size="sm" onClick={() => chat.session.stop()} aria-label="停止生成"><Square aria-hidden="true" />停止</Button>
+                : <Button type="submit" form="chat-send-form" className="chat-send-button" size="sm" disabled={!view.draft.trim()}><ArrowUp aria-hidden="true" />发送</Button>}
             </div>
           </div>
           {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
