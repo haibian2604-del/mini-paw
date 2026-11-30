@@ -1,3 +1,4 @@
+import { LatticeLoader } from "@/components/ui/lattice-loader";
 import { ReasoningSelect, reasoningOptions, type ReasoningEffort } from "@/features/assistant/reasoning";
 import { ArrowUp, ArrowRight, Briefcase, CalendarCheck, Copy, FileText, HelpCircle, Plus, Square, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
@@ -399,7 +400,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
           {view.output && <div className="chat-reply"><SafeMarkdown text={view.output} /></div>}
           {view.running && (
             <div className="space-y-2">
-              <p role="status" className="text-sm text-muted-foreground">正在生成…</p>
+              <LatticeLoader label="正在生成…" />
               <Button type="button" variant="outline" onClick={() => chat.session.stop()}>
                 <Square aria-hidden="true" />停止生成
               </Button>

@@ -657,3 +657,11 @@ body {
 @media (min-width: 1200px) {
   .task-workbench { grid-template-columns: minmax(0, 3fr) minmax(0, 6fr) minmax(0, 3fr); }
 }
+
+.lattice-loader { display: inline-flex; align-items: center; gap: 10px; }
+.lattice-loader-grid { display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; }
+.lattice-loader-grid > span { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.lattice-loader-hole { opacity: .08; }
+.lattice-loader-cell { opacity: .2; animation: lattice-orbit 1.2s ease-in-out infinite; animation-delay: var(--lattice-delay); }
+@keyframes lattice-orbit { 0%, 100% { opacity: .2; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lattice-loader-cell { animation: none; opacity: .65; } }

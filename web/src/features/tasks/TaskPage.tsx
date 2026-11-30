@@ -1,3 +1,4 @@
+import { LatticeLoader } from "@/components/ui/lattice-loader";
 import { ReasoningSelect, reasoningOptions, reasoningLabels, type ReasoningEffort } from "@/features/assistant/reasoning";
 import { Input } from "@/components/ui/input";
 import { ArrowRight, Check, Download, FolderInput, Play, Plus, Square } from "lucide-react";
@@ -445,7 +446,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
       </section>}
       {phase === "planning" && (
         <section className="work-pane space-y-3" aria-label="正在生成计划">
-          <p role="status" className="text-sm text-muted-foreground">正在生成计划…</p>
+          <LatticeLoader label="正在生成计划…" />
           <p className="wrap-anywhere">{actions?.goal}</p>
           {view.planText && (
             <pre className="overflow-auto rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap wrap-anywhere">{view.planText}</pre>
@@ -474,9 +475,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
       {phase === "running" && task && (
         <section className="work-pane space-y-4" aria-label="正在执行">
           <h3 className="pane-title">执行进度</h3>
-          <p role="status" className="text-sm text-muted-foreground">
-            {view.busy ? "正在执行…" : view.stale ? "任务状态尚未更新，请刷新后查看。" : "任务正在执行"}
-          </p>
+          {view.busy ? <LatticeLoader label="正在执行…" /> : <p role="status" className="text-sm text-muted-foreground">{view.stale ? "任务状态尚未更新，请刷新后查看。" : "任务正在执行"}</p>}
           <p className="wrap-anywhere">{task.goal}</p>
           <TaskFolder path={task.folder_path} includeDescendants={task.include_descendants} />
           <TaskRole name={task.role_name} />
