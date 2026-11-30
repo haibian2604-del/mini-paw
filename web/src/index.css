@@ -351,7 +351,7 @@ body {
 .dashboard-heading h1 { font-size: 28px; font-weight: 600; letter-spacing: -.04em; }
 .dashboard-layout, .dashboard-main { display: grid; align-items: start; gap: 16px; min-width: 0; }
 .dashboard-layout { grid-template-columns: minmax(0, 1fr); }
-.dashboard-card { min-width: 0; padding: 20px; }
+.dashboard-card { min-width: 0; padding: 22px; border-radius: 18px; background: #fff; box-shadow: 0 8px 24px -18px rgb(32 48 75 / .25); }
 .dashboard-main { align-items: stretch; }
 .dashboard-connections { align-self: stretch; }
 .dashboard-connection-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 20px; font-size: 12px; color: var(--muted-foreground); }
@@ -360,18 +360,18 @@ body {
 .dashboard-reminder-hint { padding: 14px; border-radius: 12px; background: var(--muted); }
 .dashboard-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .dashboard-stats .dashboard-card { padding: 14px; border-radius: 16px; }
-.dashboard-kpi { display: grid; gap: 4px; }
+.dashboard-kpi { display: grid; gap: 8px; align-content: space-between; min-height: 112px; }
 .dashboard-kpi > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--muted-foreground); }
 .dashboard-kpi svg { width: 15px; height: 15px; }
-.dashboard-kpi strong { font-size: 30px; line-height: 1.15; letter-spacing: -.04em; }
+.dashboard-kpi strong { font-size: 38px; line-height: 1; letter-spacing: -.04em; }
 .dashboard-kpi small { color: var(--muted-foreground); font-size: 12px; }
 .dashboard-kpi:hover { background: var(--accent); }
 .dashboard-chart { grid-column: 1 / -1; }
 .dashboard-chart > p { margin-top: 10px; }
 .dashboard-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 10px; }
 .dashboard-bars li { display: grid; gap: 3px; justify-items: center; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.dashboard-bar-track { display: flex; align-items: end; width: 100%; height: 42px; justify-content: center; }
-.dashboard-bar-track > div { width: min(14px, 75%); border-radius: 99px; background: #a0b6d5; }
+.dashboard-bar-track { display: flex; align-items: end; width: 100%; height: 68px; justify-content: center; }
+.dashboard-bar-track > div { width: min(22px, 75%); border-radius: 8px 8px 4px 4px; background: #a0b6d5; }
 .dashboard-bars li:last-child .dashboard-bar-track > div { background: #3b527e; }
 .dashboard-command, .dashboard-github {
   background: var(--hero-gradient);
@@ -389,7 +389,7 @@ body {
 .dashboard-record:hover { color: var(--primary); }
 .dashboard-profile-icon { display: grid; width: 42px; height: 42px; place-items: center; flex-shrink: 0; border: 1px solid var(--border); border-radius: 14px; color: var(--primary); background: var(--accent); }
 .dashboard-quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-.dashboard-shortcut { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 56px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: transparent; text-align: center; font-size: 13px; font-weight: 500; }
+.dashboard-shortcut { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 68px; padding: 8px; border: 1px solid var(--border); border-radius: 14px; background: #f8fafc; text-align: center; font-size: 13px; font-weight: 500; }
 .dashboard-shortcut:hover:not(:disabled) { background: var(--accent); }
 .dashboard-shortcut:disabled, .dashboard-empty:disabled { opacity: .55; }
 .dashboard-timeline { border-inline-start: 2px solid var(--border); padding-inline-start: 10px; }
@@ -400,7 +400,17 @@ body {
   .dashboard-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 }
 @media (min-width: 1200px) {
-  .dashboard-main { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .dashboard-layout {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "command command stats stats" "recent recent connections actions";
+    align-items: stretch;
+  }
+  .dashboard-main { display: contents; }
+  .dashboard-command { grid-area: command; }
+  .dashboard-stats { grid-area: stats; }
+  .dashboard-recent { grid-area: recent; }
+  .dashboard-connections { grid-area: connections; }
+  .dashboard-actions { grid-area: actions; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .dashboard-command[data-enter] { animation: dashboard-enter 280ms ease-out both; }

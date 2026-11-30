@@ -214,7 +214,7 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
                   </li>)}</ol>}
             </section>
           </div>
-          <section className="dashboard-card">
+          <section className="dashboard-card dashboard-recent">
             <div className="pane-heading"><h2 className="pane-title">最近资料与简报</h2><a className="work-link text-xs" href="#/documents">全部资料 →</a></div>
             {recent.length ? <ul className="my-2 divide-y">
               {recent.map(({ name, format, updated_at }: Source) => <li key={name}><a href="#/documents" className="dashboard-record">
