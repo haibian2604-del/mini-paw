@@ -258,6 +258,10 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
               <a className="work-link" href="#/daily">今日 AI 日报</a>
               <a className="work-link" href="#/assets/prompts">Prompt 模板</a>
             </div>
+            {!briefLoading && !briefError && <div className="dashboard-connection-summary">
+              <span>今日简报</span><strong>{counts.get(localDate(now)) ?? 0} 份</strong>
+              <a className="work-link" href="#/briefs/new">新建简报 →</a>
+            </div>}
           </section>
         </div>
         <aside className="dashboard-card dashboard-actions" aria-label="行动栏">
@@ -293,6 +297,11 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
               </li>)}</ul> : remindersLoaded && !reminderError && <p className="py-2 text-xs text-muted-foreground">暂无{title}的提醒</p>}
             </section>)}
             <a href="#/connections/activity" className="work-link text-xs">查看全部提醒 →</a>
+            {remindersLoaded && !reminderError && items.length === 0 && <div className="dashboard-reminder-hint">
+              <p className="text-sm font-medium">安排下一步</p>
+              <p className="mt-1 text-xs text-muted-foreground">为岗位添加跟进或面试提醒，让重要事项有迹可循。</p>
+              <button className="work-link mt-2 text-xs" disabled={preview} onClick={() => setCreating(true)}>新建待办 →</button>
+            </div>}
           </section>
         </aside>
       </div>

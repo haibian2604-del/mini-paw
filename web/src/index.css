@@ -353,7 +353,11 @@ body {
 .dashboard-layout { grid-template-columns: minmax(0, 1fr); }
 .dashboard-card { min-width: 0; padding: 20px; }
 .dashboard-main { align-items: stretch; }
-.dashboard-connections { align-self: start; }
+.dashboard-connections { align-self: stretch; }
+.dashboard-connection-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; padding-top: 20px; font-size: 12px; color: var(--muted-foreground); }
+.dashboard-connection-summary strong { color: var(--foreground); }
+.dashboard-connection-summary a { margin-left: auto; }
+.dashboard-reminder-hint { padding: 14px; border-radius: 12px; background: var(--muted); }
 .dashboard-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .dashboard-stats .dashboard-card { padding: 14px; border-radius: 16px; }
 .dashboard-kpi { display: grid; gap: 4px; }
