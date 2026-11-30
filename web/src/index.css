@@ -625,3 +625,16 @@ body {
   .chat-layout.assistant-grid { grid-template-rows: auto minmax(0, 1fr); row-gap: 0; }
   .chat-stage { min-height: 0; }
 }
+
+.article-toolbar { margin-bottom: 16px; }
+.article-columns { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.article-reading { padding: clamp(20px, 4vw, 40px); }
+.article-markdown .brief-markdown { font-size: 1rem; line-height: 1.75; }
+.article-markdown .brief-markdown :is(h2, h3) { margin-top: 2em; scroll-margin-top: 24px; }
+.article-markdown .brief-markdown :not(pre) > code { padding: 0.1em 0.3em; border: 1px solid var(--border); border-radius: 4px; background: var(--muted); }
+.article-markdown .brief-markdown pre { padding: 18px; border: 1px solid var(--border); line-height: 1.7; }
+.article-sidebar { min-width: 0; }
+@media (min-width: 1024px) {
+  .article-columns { grid-template-columns: minmax(0, 1fr) 240px; align-items: start; }
+  .article-sidebar { position: sticky; top: 16px; }
+}
