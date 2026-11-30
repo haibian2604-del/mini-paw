@@ -23,6 +23,12 @@ const topics = [
   ["数据与基础设施", /\b(?:data|database|cloud|distributed|infra)\b/i],
 ] as const;
 const languageColors: Record<string, string> = { Python: "#3776ab", TypeScript: "#3178c6", Shell: "#679636", Rust: "#b65530", JavaScript: "#ab8000", Go: "#0084a0" };
+const languageIcons: Record<string, string> = { Python: "python", TypeScript: "typescript", Shell: "bash", Rust: "rust", JavaScript: "javascript", Go: "go" };
+function LanguageIcon({ name }: { name: string }) {
+  return Object.hasOwn(languageIcons, name)
+    ? <img aria-hidden="true" className="size-4 shrink-0" src={`/lang-${languageIcons[name]}.svg`} alt="" />
+    : <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: Object.hasOwn(languageColors, name) ? languageColors[name] : "var(--muted-foreground)" }} />;
+}
 const corpus = (repo: TrendingRepo) => `${repo.full_name.replace(/[_-]/g, " ")} ${repo.description}`;
 
 function Updated({ feed }: { feed: TrendingFeed }) {
@@ -48,7 +54,7 @@ export function TrendingList({ feed, visible = feed.items, actions, header = tru
             </p>
             {repo.description && <p className="text-sm leading-relaxed text-muted-foreground wrap-anywhere">{repo.description}</p>}
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              {repo.language && <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: languageColors[repo.language] ?? "var(--muted-foreground)" }} />{repo.language}</span>}
+              {repo.language && <span className="inline-flex items-center gap-1"><LanguageIcon name={repo.language} />{repo.language}</span>}
               {topics.filter(([, pattern]) => pattern.test(corpus(repo))).map(([label]) => <span key={label} className="work-tag">{label}</span>)}
             </div>
             {actions?.(repo)}
@@ -135,7 +141,7 @@ export function TrendingPanel({ view, preview, onSwitch, onRetry }: {
         <Button size="sm" variant={aiOnly ? "default" : "outline"} aria-pressed={aiOnly} onClick={() => setAiOnly(!aiOnly)}><Sparkles />仅看 AI / Agent 相关</Button>
       </div>
       <div className="flex flex-wrap gap-1.5"><Button size="sm" className="rounded-full" variant={!language ? "default" : "outline"} aria-pressed={!language} onClick={() => setLanguage("")}>全部</Button>
-        {filters.map((name) => <Button key={name} size="sm" className="rounded-full" variant={language === name ? "default" : "outline"} aria-pressed={language === name} onClick={() => setLanguage(name)}>{name}</Button>)}</div>
+        {filters.map((name) => <Button key={name} size="sm" className="rounded-full" variant={language === name ? "default" : "outline"} aria-pressed={language === name} onClick={() => setLanguage(name)}><LanguageIcon name={name} />{name}</Button>)}</div>
     </section>
     {view.error && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center justify-between gap-2">
       <span>{view.error}</span><Button size="sm" variant="outline" onClick={onRetry}>重试</Button>
@@ -152,7 +158,7 @@ export function TrendingPanel({ view, preview, onSwitch, onRetry }: {
           {!languages.length && <p className="text-sm text-muted-foreground">等待榜单数据。</p>}
           {languages.map(([name, value]) => <button key={name} type="button" className="block w-full space-y-1 text-left text-xs"
             aria-pressed={language === name} onClick={() => setLanguage(language === name ? "" : name)}>
-            <span className="flex justify-between gap-2"><span>{name}</span><span>{Math.round(value / all.length * 100)}%</span></span>
+            <span className="flex justify-between gap-2"><span className="inline-flex items-center gap-1"><LanguageIcon name={name} />{name}</span><span>{Math.round(value / all.length * 100)}%</span></span>
             <span className="block h-1.5 rounded-full bg-muted"><span className="block h-full rounded-full bg-primary" style={{ width: `${value / all.length * 100}%` }} /></span>
           </button>)}
           {!!trends.length && <div className="space-y-2 border-t pt-3"><h4 className="text-sm font-medium">热门关键词</h4>

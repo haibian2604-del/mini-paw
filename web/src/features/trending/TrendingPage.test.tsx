@@ -15,7 +15,7 @@ const createView = vi.mocked(createTrendingView);
 // 用块体：箭头函数简写会返回 mock 本身，Vitest 5 会把它当成每个用例后的清理函数再调一次。
 beforeEach(() => { createView.mockClear(); });
 
-const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+const hrefs = (html: string) => [...html.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map((match) => match[1]);
 const pressedButtons = (html: string) => [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)]
   .filter((match) => match[1].includes('aria-pressed="true"')).map((match) => match[2]);
 
@@ -80,6 +80,17 @@ test("TrendingList renders an empty feed", () => {
   const html = renderToStaticMarkup(<TrendingList feed={{ ...exampleTrendingFeed, items: [] }} />);
   expect(html).toContain("上游暂无可用榜单");
   expect(hrefs(html)).toEqual([]);
+});
+
+test("language icons use local assets and unknown languages remain readable", () => {
+  const items = [
+    { ...exampleTrendingFeed.items[0], language: "Python" },
+    { ...exampleTrendingFeed.items[1], language: "__proto__" },
+  ];
+  const html = renderToStaticMarkup(<TrendingList feed={{ ...exampleTrendingFeed, items }} />);
+  expect(html).toContain('/lang-python.svg');
+  expect(html).toContain('__proto__');
+  expect(html).not.toContain('/lang-__proto__');
 });
 
 test("TrendingList renders non-GitHub urls as plain text and escapes markup", () => {
