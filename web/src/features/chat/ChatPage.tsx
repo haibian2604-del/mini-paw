@@ -398,14 +398,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
             }} />
           ) : <ChatMessageList turns={view.detail?.turns ?? []} pendingText={view.pendingText} onRetry={retryTurn} />}
           {view.output && <div className="chat-reply"><SafeMarkdown text={view.output} /></div>}
-          {view.running && (
-            <div className="space-y-2">
-              <LatticeLoader label="正在生成…" />
-              <Button type="button" variant="outline" onClick={() => chat.session.stop()}>
-                <Square aria-hidden="true" />停止生成
-              </Button>
-            </div>
-          )}
+          {view.running && <LatticeLoader label="正在生成…" />}
           <div ref={messageEnd} />
         </section>
         <section className="chat-composer space-y-2" aria-label="发送消息">
