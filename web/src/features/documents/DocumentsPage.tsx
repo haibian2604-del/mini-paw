@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronDown, ChevronRight, FolderInput, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DrawerContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type Document } from "@/features/careers/api";
@@ -16,55 +16,23 @@ type Chunk = { index: number; characters: number; text: string };
 type ChunkList = { items: Chunk[]; truncated: boolean };
 type Choice = Chunk & { name: string };
 export const ROOT_FOLDER_ID = "00000000-0000-4000-8000-0000000000f0";
+// 聚合视图的界面筛选值；写接口一律换成根 ID（未分类）或真实文件夹 ID。
+export const ALL_FOLDER_ID = "all";
+export const uploadFolderId = (current: string) => (current === ALL_FOLDER_ID ? ROOT_FOLDER_ID : current);
 export const exampleFolders: Folder[] = [
   { id: ROOT_FOLDER_ID, parent_id: null, name: "全部文档", document_count: 3 },
   { id: "folder-1", parent_id: ROOT_FOLDER_ID, name: "产品设计", document_count: 2 },
-  { id: "folder-2", parent_id: "folder-1", name: "访谈记录", document_count: 1 },
+  { id: "folder-2", parent_id: ROOT_FOLDER_ID, name: "访谈记录", document_count: 1 },
   { id: "folder-3", parent_id: ROOT_FOLDER_ID, name: "学习笔记", document_count: 0 },
 ];
 
+// 文件夹已平铺为一级：根目录在最前，其余按名称排序，depth 仅为兼容旧调用方保留。
 export function folderRows(folders: Folder[]): { folder: Folder; depth: number }[] {
-  const byParent = new Map<string, Folder[]>();
-  for (const folder of folders) byParent.set(folder.parent_id ?? "", [...(byParent.get(folder.parent_id ?? "") ?? []), folder]);
-  const rows: { folder: Folder; depth: number }[] = [];
-  const walk = (id: string, depth: number) => {
-    for (const folder of (byParent.get(id) ?? []).sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN"))) {
-      rows.push({ folder, depth });
-      walk(folder.id, depth + 1);
-    }
-  };
   const root = folders.find((folder) => folder.parent_id === null);
-  if (root) {
-    rows.push({ folder: root, depth: 0 });
-    walk(root.id, 1);
-  }
-  return rows;
-}
-
-export function folderPath(folders: Folder[], current: string): Folder[] {
-  const byId = new Map(folders.map((folder) => [folder.id, folder]));
-  const path: Folder[] = [];
-  let id: string | null = current;
-  while (id) {
-    const folder = byId.get(id);
-    if (!folder) return [];
-    path.unshift(folder);
-    id = folder.parent_id;
-  }
-  return path;
-}
-
-export function movableTargets(folders: Folder[], id: string): Folder[] {
-  const blocked = new Set([id]);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const folder of folders) if (folder.parent_id && blocked.has(folder.parent_id) && !blocked.has(folder.id)) {
-      blocked.add(folder.id);
-      changed = true;
-    }
-  }
-  return folders.filter((folder) => !blocked.has(folder.id));
+  const named = folders
+    .filter((folder) => folder.parent_id !== null && folder.id !== root?.id)
+    .sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN"));
+  return [...(root ? [{ folder: root, depth: 0 }] : []), ...named.map((folder) => ({ folder, depth: 0 }))];
 }
 
 export const importUrl = (name: string, folderId: string) =>
@@ -81,13 +49,13 @@ export function DocumentsPage({ preview, onContinue }: {
 }) {
   const [files, setFiles] = useState<LocalFile[]>(preview ? [...exampleDocuments] : []);
   const [catalog, setCatalog] = useState<DocumentRow[]>(preview ? exampleDocuments.map(({ name }, index) => ({
-    id: String(index), relative_path: name, tags: [], available: true,
+    id: String(index), relative_path: name, tags: [], available: true, folder_id: ROOT_FOLDER_ID,
   })) : []);
   const [folders, setFolders] = useState<Folder[]>(preview ? exampleFolders : []);
-  const [current, setCurrent] = useState(ROOT_FOLDER_ID);
-  const [dialog, setDialog] = useState<{ kind: "create" } | { kind: "rename"; folder: Folder } | { kind: "move"; folder: Folder }>();
+  const [current, setCurrent] = useState(ALL_FOLDER_ID);
+  const [dialog, setDialog] = useState<{ kind: "create" } | { kind: "rename"; folder: Folder }>();
   const [folderName, setFolderName] = useState("");
-  const [moveTarget, setMoveTarget] = useState(ROOT_FOLDER_ID);
+  const [drawer, setDrawer] = useState(false);
   const [scanBusy, setScanBusy] = useState(!preview);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -116,7 +84,7 @@ export function DocumentsPage({ preview, onContinue }: {
       ]);
       if (signal?.aborted) return;
       setFiles(local.items); setCatalog(archived.items); setFolders(tree.items);
-      setChunks({}); setExpanded(undefined); setSelected([]);
+      setChunks({}); setExpanded(undefined);
     } catch (problem) {
       if (!signal?.aborted) setError(problem instanceof Error ? problem.message : "扫描失败");
     } finally { if (!signal?.aborted) setScanBusy(false); }
@@ -129,7 +97,7 @@ export function DocumentsPage({ preview, onContinue }: {
     return () => controller.abort();
   }, [preview]);
 
-  // 回收站视图：当前文件夹的已回收资料；切目录或开关时重读。
+  // 回收站视图跟随当前筛选：聚合视图查全库回收记录，其余目录查本目录的回收记录。
   useEffect(() => {
     if (preview || !showTrash) return;
     const controller = new AbortController();
@@ -164,11 +132,12 @@ export function DocumentsPage({ preview, onContinue }: {
   async function upload(input: FileList) {
     if (preview || busy || scanBusy || !input.length) return;
     await run(async () => {
+      const target = uploadFolderId(current);
       const failures: string[] = [];
       for (const file of Array.from(input)) {
         try {
           if (!/\.(md|pdf)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024) throw Error("请选择 10 MiB 以内的 PDF 或 Markdown");
-          const response = await fetch(importUrl(file.name, current), {
+          const response = await fetch(importUrl(file.name, target), {
             method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file,
           });
           if (!response.ok) throw Error((await response.json())?.error?.message ?? "上传失败");
@@ -176,16 +145,16 @@ export function DocumentsPage({ preview, onContinue }: {
       }
       await scan();
       if (failures.length) setError(failures.join("；"));
-      else setNotice("文件已添加到当前文件夹。");
+      else setNotice(target === ROOT_FOLDER_ID ? "文件已添加到「未分类」。" : "文件已添加到当前文件夹。");
     });
   }
 
   function submitDialog() {
     if (!dialog) return;
     void run(async () => {
-      if (dialog.kind === "create") await api("/api/document-folders", "POST", { parent_id: current, name: folderName.trim() });
-      else if (dialog.kind === "rename") await api(`/api/document-folders/${encodeURIComponent(dialog.folder.id)}`, "PATCH", { name: folderName.trim() });
-      else await api(`/api/document-folders/${encodeURIComponent(dialog.folder.id)}`, "PATCH", { parent_id: moveTarget });
+      // 文件夹一律平铺在根目录下；改名接口只接受 name。
+      if (dialog.kind === "create") await api("/api/document-folders", "POST", { name: folderName.trim() });
+      else await api(`/api/document-folders/${encodeURIComponent(dialog.folder.id)}`, "PATCH", { name: folderName.trim() });
       setDialog(undefined); setFolderName("");
       await scan();
     });
@@ -194,7 +163,16 @@ export function DocumentsPage({ preview, onContinue }: {
   function removeFolder(folder: Folder) {
     void run(async () => {
       await api(`/api/document-folders/${encodeURIComponent(folder.id)}`, "DELETE");
-      if (current === folder.id) setCurrent(ROOT_FOLDER_ID);
+      if (current === folder.id) setCurrent(ALL_FOLDER_ID);
+      await scan();
+    });
+  }
+
+  function moveDocument(document: DocumentRow, folderId: string) {
+    if ((document.folder_id ?? ROOT_FOLDER_ID) === folderId) return;
+    void run(async () => {
+      await api(`/api/documents/${encodeURIComponent(document.id)}`, "PATCH", { folder_id: folderId });
+      setNotice("已移动资料。");
       await scan();
     });
   }
@@ -231,17 +209,34 @@ export function DocumentsPage({ preview, onContinue }: {
   const names = [...new Set([...files.map((item) => item.name), ...byName.keys()])];
   const localByName = new Map(files.map((item) => [item.name, item]));
   const tags = [...new Set(catalog.flatMap((item) => item.tags))].sort();
-  // 当前文件夹的资料 + 未归档文件；其他文件夹的资料不出现，避免待归档列表误报。
-  const inCurrent = (document?: DocumentRow) => !document || (document.folder_id ?? ROOT_FOLDER_ID) === current;
+  const namedFolders = folderRows(folders).filter(({ folder }) => folder.id !== ROOT_FOLDER_ID).map(({ folder }) => folder);
+  const currentName = current === ALL_FOLDER_ID ? "全部资料" :
+    current === ROOT_FOLDER_ID ? "未分类" : namedFolders.find((folder) => folder.id === current)?.name ?? "全部资料";
+  // 未归档文件只出现在全库与未分类；目录视图只显示该目录已归档的资料。
+  const inView = (document?: DocumentRow) => {
+    if (current === ALL_FOLDER_ID) return true;
+    if (!document) return current === ROOT_FOLDER_ID;
+    return (document.folder_id ?? ROOT_FOLDER_ID) === current;
+  };
+  const unarchived = names.filter((name) => !byName.has(name));
+  const viewCount = (view: string) => view === ALL_FOLDER_ID ? byName.size + unarchived.length :
+    catalog.filter((item) => (item.folder_id ?? ROOT_FOLDER_ID) === view).length + (view === ROOT_FOLDER_ID ? unarchived.length : 0);
   const visible = names.filter((name) => {
     const document = byName.get(name);
-    return inCurrent(document) && name.toLowerCase().includes(query.trim().toLowerCase()) && (!tag || document?.tags.includes(tag)) &&
+    return inView(document) && name.toLowerCase().includes(query.trim().toLowerCase()) && (!tag || document?.tags.includes(tag)) &&
       (tab === "all" || (tab === "archived" ? document?.available && localByName.has(name) : !document));
   });
+  const displayName = (name: string) => { const document = byName.get(name); return document ? docName(document) : name; };
   const tokenEstimate = selected.reduce((total, item) => total + Math.ceil(
-    (item.text.match(/[\u3400-\u9fff]/g)?.length ?? 0) * 0.75 + item.characters / 4,
+    (item.text.match(/[㐀-鿿]/g)?.length ?? 0) * 0.75 + item.characters / 4,
   ), 0);
   const blocked = busy || scanBusy;
+
+  const entries = [
+    { id: ALL_FOLDER_ID, name: "全部资料", count: viewCount(ALL_FOLDER_ID) },
+    { id: ROOT_FOLDER_ID, name: "未分类", count: viewCount(ROOT_FOLDER_ID) },
+    ...namedFolders.map((folder) => ({ id: folder.id, name: folder.name, count: viewCount(folder.id) })),
+  ];
 
   return <div className="space-y-4" onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); void upload(event.dataTransfer.files); } }}>
@@ -249,7 +244,7 @@ export function DocumentsPage({ preview, onContinue }: {
       <div><h2 className="text-3xl font-semibold tracking-tight">文档资料</h2><p className="text-sm text-muted-foreground">扫描、归档与选取 PDF / Markdown 片段。</p></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={preview || blocked} onClick={() => void scan()}><RefreshCw className={scanBusy ? "motion-safe:animate-spin" : ""} />{scanBusy ? "扫描中…" : "扫描本机目录"}</Button>
-        <Button disabled={preview || blocked} onClick={() => fileInput.current?.click()}><Plus />添加文件</Button>
+        <Button variant={selected.length ? "default" : "outline"} onClick={() => setDrawer(true)}>本轮选材 {selected.length} / 4</Button>
         <input type="file" hidden ref={fileInput} multiple accept=".md,.pdf" onChange={(event) => {
           const input = event.currentTarget;
           if (input.files) void upload(input.files).finally(() => { input.value = ""; });
@@ -259,37 +254,38 @@ export function DocumentsPage({ preview, onContinue }: {
     {error && <p role="alert" className="text-sm text-destructive wrap-anywhere">{error}</p>}
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
     <div className="grid items-start gap-4 lg:grid-cols-12">
-      <aside className="prompt-card prompt-panel space-y-3 lg:col-span-3" aria-label="文件夹">
+      <aside className="prompt-card prompt-panel hidden space-y-3 lg:col-span-3 lg:block" aria-label="文件夹">
         <div className="pane-heading"><h3 className="pane-title">文件夹</h3>
           <Button size="sm" variant="ghost" disabled={preview || blocked} onClick={() => { setFolderName(""); setDialog({ kind: "create" }); }}><Plus />新建文件夹</Button>
         </div>
-        <ul>{folderRows(folders).map(({ folder, depth }) => {
-          const here = folder.id === current;
-          const leaf = !folders.some((item) => item.parent_id === folder.id);
-          return <li key={folder.id} className="flex items-center gap-1 py-0.5" style={{ paddingLeft: depth * 12 }}>
+        <ul>{entries.map((entry) => {
+          const here = entry.id === current;
+          const folder = folders.find((item) => item.id === entry.id);
+          return <li key={entry.id} className="flex items-center gap-1 py-0.5">
             <button type="button" className={`min-w-0 flex-1 rounded-lg px-2 py-1 text-left text-sm hover:bg-muted ${here ? "bg-muted font-medium" : ""}`}
-              aria-current={here || undefined} onClick={() => setCurrent(folder.id)}>
-              <span className="truncate">{folder.name}</span>
-              <span className="ml-1 text-xs text-muted-foreground">{folder.document_count}</span>
+              aria-current={here || undefined} onClick={() => setCurrent(entry.id)}>
+              <span className="truncate">{entry.name}</span>
+              <span className="ml-1 text-xs text-muted-foreground">{" "}{entry.count}</span>
             </button>
-            {folder.id !== ROOT_FOLDER_ID && <>
+            {folder && folder.id !== ROOT_FOLDER_ID && <>
               <Button size="icon-sm" variant="ghost" aria-label={`改名 ${folder.name}`} disabled={preview || blocked}
                 onClick={() => { setFolderName(folder.name); setDialog({ kind: "rename", folder }); }}><Pencil /></Button>
-              <Button size="icon-sm" variant="ghost" aria-label={`移动 ${folder.name}`} disabled={preview || blocked}
-                onClick={() => { setMoveTarget(ROOT_FOLDER_ID); setDialog({ kind: "move", folder }); }}><FolderInput /></Button>
-              <Button size="icon-sm" variant="ghost" aria-label={`删除 ${folder.name}`} disabled={preview || blocked || folder.document_count > 0 || !leaf}
+              <Button size="icon-sm" variant="ghost" aria-label={`删除 ${folder.name}`} disabled={preview || blocked || folder.document_count > 0}
                 onClick={() => removeFolder(folder)}><Trash2 /></Button>
             </>}
           </li>;
         })}</ul>
       </aside>
-      <section className="prompt-card min-w-0 space-y-3 lg:col-span-6" aria-label="统一资料库" aria-busy={scanBusy}>
-        <nav aria-label="当前位置" className="flex flex-wrap items-center gap-1 text-sm">
-          {folderPath(folders, current).map((folder, index, all) => index === all.length - 1
-            ? <span key={folder.id} className="font-medium" aria-current="page">{folder.name}</span>
-            : <Button key={folder.id} size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setCurrent(folder.id)}>{folder.name}</Button>)}
-        </nav>
-        <h3 className="pane-title">统一资料库</h3>
+      <section className="prompt-card min-w-0 space-y-3 lg:col-span-9" aria-label="统一资料库" aria-busy={scanBusy}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="pane-title">{currentName}</h3>
+          <Button size="sm" disabled={preview || blocked} onClick={() => fileInput.current?.click()}><Plus />添加文件</Button>
+        </div>
+        {/* 窄屏用目录选择器替代左栏。 */}
+        <select className="flex h-9 w-full rounded-md border border-input bg-white px-3 text-sm lg:hidden" aria-label="选择文件夹"
+          value={current} onChange={(event) => setCurrent(event.currentTarget.value)}>
+          {entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} {entry.count}</option>)}
+        </select>
         <div className="prompt-filter space-y-2">
           <div className="flex flex-wrap gap-2">
             {!showTrash && tabs.map(({id, label}) => <Button key={id} size="sm" className="rounded-full" variant={tab === id ? "default" : "outline"} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</Button>)}
@@ -338,14 +334,22 @@ export function DocumentsPage({ preview, onContinue }: {
               }}>{expanded === name ? <ChevronDown /> : <ChevronRight />}</Button>}
               <span className={`resume-format resume-format-${format}`}>{format.toUpperCase()}</span>
               <div className="min-w-32 flex-1">
-                <p className="font-medium wrap-anywhere">{name}</p>
+                <p className="font-medium wrap-anywhere">{displayName(name)}</p>
                 {(local?.size !== undefined || local?.updated_at !== undefined) && <p className="text-xs text-muted-foreground">
                   {local.size === undefined ? "" : `${(local.size / 1024).toLocaleString("zh-CN", { maximumFractionDigits: 1 })} KiB`}
                   {local.updated_at === undefined ? "" : ` · ${new Date(local.updated_at * 1000).toLocaleDateString("zh-CN")}`}</p>}
               </div>
+              {document && !preview && (() => {
+                const here = document.folder_id ?? ROOT_FOLDER_ID;
+                return <label className="flex items-center gap-1.5 text-xs text-muted-foreground">移动到
+                  <select className="flex h-8 rounded-md border border-input bg-white px-2 text-xs" aria-label={`移动 ${name}`}
+                    value={here} disabled={blocked} onChange={(event) => moveDocument(document, event.currentTarget.value)}>
+                    {entries.filter((entry) => entry.id !== here).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                  </select></label>;
+              })()}
               {document ? <span className="work-tag">{available ? "已归档 · 可用" : "原文件不可用"}</span> :
                 <Button size="sm" disabled={preview || blocked} onClick={() => void run(async () => {
-                  const archived = await api<DocumentRow>(archiveUrl(current), "POST", { relative_path: name });
+                  const archived = await api<DocumentRow>(archiveUrl(uploadFolderId(current)), "POST", { relative_path: name });
                   setCatalog((items) => [...items, archived]); setNotice("已归档，可展开查看切片。");
                 })}>一键归档</Button>}
             </div>
@@ -372,28 +376,31 @@ export function DocumentsPage({ preview, onContinue }: {
           </li>;
         })}</ul>}
       </section>
-      <aside className="prompt-card prompt-panel space-y-4 lg:col-span-3">
-        <div className="pane-heading"><h3 className="pane-title">本轮选材</h3><span className="work-tag">已选 {selected.length} / 4</span></div>
+    </div>
+    {drawer && <Dialog open onOpenChange={(open) => { if (!open) setDrawer(false); }}>
+      <DrawerContent>
+        <DialogHeader><DialogTitle>本轮选材</DialogTitle>
+          <DialogDescription>已选 {selected.length} / 4 份资料。关闭抽屉或切换文件夹都不会丢失已选内容。</DialogDescription></DialogHeader>
         {selected.length ? <ul className="divide-y">{selected.map((item) => <li key={item.name} className="flex gap-2 py-2">
-          <div className="min-w-0 flex-1"><p className="text-sm wrap-anywhere">{item.name}</p><p className="text-xs text-muted-foreground">片段 {item.index} · {item.characters} 字符</p></div>
+          <div className="min-w-0 flex-1"><p className="text-sm wrap-anywhere">{displayName(item.name)}</p><p className="text-xs text-muted-foreground">片段 {item.index} · {item.characters} 字符</p></div>
           <Button size="icon-sm" variant="ghost" aria-label={`移除 ${item.name}`} onClick={() => choose(item.name, false)}><X /></Button>
-        </li>)}</ul> : <div className="dashboard-empty text-center text-sm">从左侧勾选最多 4 份已归档资料。每份可替换为指定切片。</div>}
+        </li>)}</ul> : <div className="dashboard-empty text-center text-sm">尚未选择资料，可回到列表勾选最多 4 份已归档文件。</div>}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
           <span>总片段数 {selected.length} · 预估 Token ≈ {tokenEstimate.toLocaleString("zh-CN")}</span>
           {!!selected.length && <Button size="sm" variant="ghost" onClick={() => setSelected([])}>清空</Button>}
         </div>
-        <div className="grid gap-2">
+        <div className="mt-auto grid gap-2">
           <Button className="h-auto min-h-9 whitespace-normal" disabled={blocked || !selected.length} onClick={() => setConfirmation({ target: "brief", choices: selected })}>查看待发送片段并生成简报 <ArrowRight /></Button>
           <Button variant="outline" disabled={preview || blocked || !selected.length} onClick={() => setConfirmation({ target: "chat", choices: selected })}>带入 AI 助手对话</Button>
         </div>
-      </aside>
-    </div>
+      </DrawerContent>
+    </Dialog>}
     {confirmation && <Dialog open onOpenChange={(open) => { if (!open) setConfirmation(undefined); }}>
       <DialogContent className="sm:max-w-2xl" showCloseButton={false}>
         <DialogHeader><DialogTitle>确认待发送片段</DialogTitle><DialogDescription>请核对每份资料的文字，可编辑或移除片段。确认后进入下一步，发送由你发起。</DialogDescription></DialogHeader>
         <div className="max-h-[55dvh] space-y-3 overflow-y-auto">
           {confirmation.choices.map((item) => <div key={item.name} className="space-y-1 rounded-xl border p-3">
-            <label className="block text-sm wrap-anywhere">{item.name} · 片段 {item.index}
+            <label className="block text-sm wrap-anywhere">{displayName(item.name)} · 片段 {item.index}
               <Textarea rows={4} value={item.text} onChange={(event) => setConfirmation({
                 ...confirmation, choices: confirmation.choices.map((choice) => choice.name === item.name ? { ...choice, text: event.target.value } : choice),
               })} /></label>
@@ -410,20 +417,13 @@ export function DocumentsPage({ preview, onContinue }: {
     {dialog && <Dialog open onOpenChange={(open) => { if (!open) setDialog(undefined); }}>
       <DialogContent className="sm:max-w-md" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>{dialog.kind === "create" ? "新建文件夹" : dialog.kind === "rename" ? "重命名文件夹" : "移动文件夹"}</DialogTitle>
-          <DialogDescription>{dialog.kind === "move" ? `选择「${dialog.folder.name}」的目标位置，将包含其子文件夹。` : "同级文件夹名称需唯一，1–60 个字符。"}</DialogDescription>
+          <DialogTitle>{dialog.kind === "create" ? "新建文件夹" : "重命名文件夹"}</DialogTitle>
+          <DialogDescription>文件夹为一级平铺目录，名称需唯一，1–60 个字符。</DialogDescription>
         </DialogHeader>
-        {dialog.kind === "move"
-          ? <select className="flex h-9 w-full rounded-md border border-input bg-white px-3 text-sm" aria-label="目标文件夹"
-              value={moveTarget} onChange={(event) => setMoveTarget(event.currentTarget.value)}>
-              {movableTargets(folders, dialog.folder.id).map((folder) =>
-                <option key={folder.id} value={folder.id}>{folder.parent_id === null ? folder.name : `· ${folder.name}`}</option>)}
-            </select>
-          : <Input aria-label="文件夹名称" maxLength={60} value={folderName} autoFocus
-              onChange={(event) => setFolderName(event.currentTarget.value)} />}
+        <Input aria-label="文件夹名称" maxLength={60} value={folderName} autoFocus
+          onChange={(event) => setFolderName(event.currentTarget.value)} />
         <DialogFooter><Button variant="outline" onClick={() => setDialog(undefined)}>取消</Button>
-          <Button disabled={busy || (dialog.kind === "move" ? moveTarget === dialog.folder.id : !folderName.trim())} onClick={submitDialog}>
-            {dialog.kind === "create" ? "创建" : dialog.kind === "rename" ? "保存" : "移动"}</Button></DialogFooter>
+          <Button disabled={busy || !folderName.trim()} onClick={submitDialog}>{dialog.kind === "create" ? "创建" : "保存"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>}
     {restoreForm && <Dialog open onOpenChange={(open) => { if (!open) setRestoreForm(undefined); }}>
@@ -436,7 +436,7 @@ export function DocumentsPage({ preview, onContinue }: {
         <select className="flex h-9 w-full rounded-md border border-input bg-white px-3 text-sm" aria-label="目标文件夹"
           value={restoreForm.folderId}
           onChange={(event) => setRestoreForm({ ...restoreForm, folderId: event.currentTarget.value })}>
-          {folderRows(folders).map(({ folder }) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+          {folderRows(folders).map(({ folder }) => <option key={folder.id} value={folder.id}>{folder.id === ROOT_FOLDER_ID ? "未分类" : folder.name}</option>)}
         </select>
         <Input aria-label="资料名称" maxLength={120} value={restoreForm.name} autoFocus
           onChange={(event) => setRestoreForm({ ...restoreForm, name: event.currentTarget.value })} />

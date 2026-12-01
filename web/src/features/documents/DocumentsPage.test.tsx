@@ -3,106 +3,207 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
-import { archiveUrl, DocumentsPage, exampleFolders, folderPath, folderRows, importUrl, movableTargets, ROOT_FOLDER_ID, trashUrl, type Folder } from "./DocumentsPage";
+import { ALL_FOLDER_ID, archiveUrl, DocumentsPage, exampleFolders, folderRows, importUrl, ROOT_FOLDER_ID, trashUrl, uploadFolderId, type Folder } from "./DocumentsPage";
 
 const folders: Folder[] = [
   { id: ROOT_FOLDER_ID, parent_id: null, name: "全部文档", document_count: 3 },
   { id: "f1", parent_id: ROOT_FOLDER_ID, name: "产品设计", document_count: 2 },
-  { id: "f2", parent_id: "f1", name: "访谈记录", document_count: 1 },
-  { id: "f3", parent_id: ROOT_FOLDER_ID, name: "学习笔记", document_count: 0 },
+  { id: "f2", parent_id: ROOT_FOLDER_ID, name: "学习笔记", document_count: 1 },
 ];
 
-test("folderRows orders depth-first with indent depths, root first", () => {
+test("folderRows lists the root first, then named folders flat at depth 0", () => {
   expect(folderRows([...folders]).map(({ folder, depth }) => [folder.name, depth]))
-    .toEqual([["全部文档", 0], ["产品设计", 1], ["访谈记录", 2], ["学习笔记", 1]]);
+    .toEqual([["全部文档", 0], ["产品设计", 0], ["学习笔记", 0]]);
 });
 
-test("folderPath walks root to current", () => {
-  expect(folderPath([...folders], "f2").map((folder) => folder.name)).toEqual(["全部文档", "产品设计", "访谈记录"]);
-  expect(folderPath([...folders], "missing")).toEqual([]);
+test("example folders are flat: every named folder sits directly under the root", () => {
+  for (const folder of exampleFolders) {
+    expect(folder.parent_id === null || folder.parent_id === ROOT_FOLDER_ID, folder.id).toBe(true);
+  }
 });
 
-test("movableTargets excludes self and descendants, keeps root and siblings", () => {
-  expect(movableTargets([...folders], "f1").map((folder) => folder.id)).toEqual([ROOT_FOLDER_ID, "f3"]);
-  expect(movableTargets([...folders], "f2").map((folder) => folder.id)).toEqual([ROOT_FOLDER_ID, "f1", "f3"]);
-});
-
-test("import and archive requests carry the current folder", () => {
+test("aggregate view maps to the root folder for writes, other views keep their id", () => {
+  expect(uploadFolderId(ALL_FOLDER_ID)).toBe(ROOT_FOLDER_ID);
+  expect(uploadFolderId(ROOT_FOLDER_ID)).toBe(ROOT_FOLDER_ID);
+  expect(uploadFolderId("f1")).toBe("f1");
   expect(importUrl("资料 1.md", "f1")).toBe(`/api/sources/import?name=${encodeURIComponent("资料 1.md")}&folder_id=f1`);
   expect(archiveUrl("f1")).toBe("/api/documents?verify_chunks=true&folder_id=f1");
 });
 
-test("preview renders example folders, breadcrumb and actions with zero requests", () => {
+test("trashUrl targets the trashed listing of the current folder, aggregate uses all", () => {
+  expect(trashUrl("f1")).toBe(`/api/documents?trash=1&folder_id=${encodeURIComponent("f1")}`);
+  expect(trashUrl(ALL_FOLDER_ID)).toBe(`/api/documents?trash=1&folder_id=${encodeURIComponent("all")}`);
+});
+
+test("preview renders flat example folders, fixed entries and the selection drawer trigger with zero requests", () => {
   // SSR 不跑 useEffect；预览分支只返回示例数据，fetch 只出现在事件回调里，静态渲染即证明零请求。
   const markup = renderToStaticMarkup(<DocumentsPage preview onContinue={() => undefined} />);
-  expect(markup).toContain("全部文档");
+  expect(markup).toContain("全部资料");
+  expect(markup).toContain("未分类");
   expect(markup).toContain("产品设计");
   expect(markup).toContain("访谈记录");
   expect(markup).toContain("新建文件夹");
+  expect(markup).toContain("本轮选材");
   expect(markup).toMatch(/aria-current="true"/);
-  expect(exampleFolders.length).toBeGreaterThan(1);
 });
 
-test("trashUrl targets the trashed listing of the current folder", () => {
-  expect(trashUrl("f1")).toBe(`/api/documents?trash=1&folder_id=${encodeURIComponent("f1")}`);
-});
+const rootId = ROOT_FOLDER_ID;
+const tree: Folder[] = [
+  { id: rootId, parent_id: null, name: "全部文档", document_count: 2 },
+  { id: "f1", parent_id: rootId, name: "产品设计", document_count: 2 },
+  { id: "f2", parent_id: rootId, name: "学习笔记", document_count: 1 },
+];
+const docs = [
+  { id: "d1", relative_path: "notes/root-a.md", tags: [], available: true, folder_id: null, display_name: "根资料.md" },
+  { id: "d2", relative_path: "notes/product-b.md", tags: [], available: true, folder_id: "f1", display_name: "产品笔记.md" },
+  { id: "d3", relative_path: "notes/weekly.md", tags: [], available: true, folder_id: "f2", display_name: "周报.md" },
+  { id: "d4", relative_path: "notes/weekly-copy.md", tags: [], available: true, folder_id: "f1", display_name: "周报.md" },
+];
+const chunk = { index: 1, characters: 4, text: "片段内容" };
 
-test("preview exposes the recycle-bin toggle with zero requests", () => {
-  const html = renderToStaticMarkup(<DocumentsPage preview onContinue={() => undefined} />);
-  expect(html).toContain("回收站");
-});
-
-test("trash list renders a restore entry and the restore round-trip posts folder and name", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const root = ROOT_FOLDER_ID;
-  const trashed = { id: "doc-1", relative_path: ".agent/x.md", tags: [], available: true, folder_id: root,
-    display_name: "周报.md", trashed_at: "2026-01-02T00:00:00+00:00" };
-  const calls: Array<{ path: string; init?: RequestInit }> = [];
-  const fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
+function mockFetch(calls: Array<{ path: string; init?: RequestInit }>, overrides: Record<string, () => Response> = {}) {
+  return vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
-    if (path.startsWith("/api/documents?trash=1")) return Response.json({ items: [trashed] });
-    if (path === "/api/documents") return Response.json({ items: [] });
-    if (path === "/api/sources") return Response.json({ items: [] });
-    if (path === "/api/document-folders") return Response.json({ items: [
-      { id: root, parent_id: null, name: "全部文档", document_count: 0 }] });
-    if (path === `/api/documents/${trashed.id}/restore`) {
-      return Response.json({ ...trashed, trashed_at: null, display_name: "周报恢复.md" });
+    const override = overrides[path];
+    if (override) return override();
+    if (path.startsWith("/api/documents?trash=1")) return Response.json({ items: [] });
+    if (path === "/api/documents") return Response.json({ items: docs });
+    if (path === "/api/sources") return Response.json({
+      items: [...docs.map(({ relative_path }) => ({ name: relative_path, format: "md" as const, size: 128 })), { name: "新上传.md", format: "md" as const, size: 128 }],
+    });
+    if (path === "/api/document-folders") return Response.json({ items: tree });
+    if (/^\/api\/documents\/[^/]+\/chunks$/.test(path)) return Response.json({ items: [chunk], truncated: false });
+    if (/^\/api\/documents\/[^/]+$/.test(path) && init?.method === "PATCH") {
+      return Response.json({ error: { code: "display_name_conflict", message: "目标文件夹已有同名资料。" } }, { status: 409 });
     }
     throw new Error(`unexpected fetch ${path}`);
   });
-  vi.stubGlobal("fetch", fetchMock);
+}
+
+async function setup(overrides: Record<string, () => Response> = {}) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const calls: Array<{ path: string; init?: RequestInit }> = [];
+  vi.stubGlobal("fetch", mockFetch(calls, overrides));
   const host = document.body.appendChild(document.createElement("div"));
   const created = createRoot(host);
+  const rendered = <DocumentsPage preview={false} onContinue={() => undefined} />;
+  await act(async () => created.render(rendered));
+  // 等首轮扫描完成。
+  await act(async () => {});
   const click = async (label: string, scope: ParentNode = document) => {
-    const button = [...scope.querySelectorAll("button")].find((item) =>
-      item.textContent?.trim() === label || item.getAttribute("aria-label") === label);
+    // 目录按钮的可读名称带计数（如「未分类 2」），按精确文本或「标签 + 计数」前缀匹配。
+    const button = [...scope.querySelectorAll<HTMLElement>("button, [role=\"checkbox\"]")].find((item) => {
+      const text = item.textContent?.trim();
+      return text === label || item.getAttribute("aria-label") === label || (!!text && text.startsWith(`${label} `));
+    });
     expect(button, label).toBeDefined();
     await act(async () => button!.click());
+    await act(async () => {});
   };
-  try {
-    await act(async () => created.render(<DocumentsPage preview={false} onContinue={() => undefined} />));
-    await click("回收站");
-    expect(host.textContent).toContain("周报.md");
-    await click("恢复 周报.md");
-    // 恢复弹窗（portal 渲染在 body）：目标目录 + 名称
-    const dialog = document.querySelector("[role=\"dialog\"]")!;
-    expect(dialog.textContent).toContain("恢复资料");
-    const nameInput = dialog.querySelector("input")!;
-    expect(nameInput).toBeDefined();
+  const changeSelect = async (label: string, value: string, scope: ParentNode = document) => {
+    const select = [...scope.querySelectorAll("select")].find((item) => item.getAttribute("aria-label") === label);
+    expect(select, label).toBeDefined();
     await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      setter.call(nameInput, "周报恢复.md");
-      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+      setter.call(select!, value);
+      select!.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    // 弹窗内的「恢复」提交；先点列表里的「恢复 周报.md」不会歧义（作用域限定 dialog）。
-    await click("恢复", dialog);
-    const restore = calls.find(({ path }) => path.endsWith("/restore"))!;
-    expect(restore.init?.method).toBe("POST");
-    expect(JSON.parse(restore.init!.body as string)).toEqual({ display_name: "周报恢复.md" });
-    expect(host.textContent).toContain("已恢复");
-  } finally {
-    await act(async () => created.unmount());
-    host.remove();
-    vi.unstubAllGlobals();
-  }
+    await act(async () => {});
+  };
+  const upload = async (name: string) => {
+    const input = host.querySelector<HTMLInputElement>("input[type=\"file\"]")!;
+    expect(input).toBeDefined();
+    await act(async () => {
+      Object.defineProperty(input, "files", { value: [new File(["# hi"], name, { type: "text/markdown" })], configurable: true });
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {});
+  };
+  return {
+    calls, host, click, changeSelect, upload,
+    cleanup: async () => {
+      await act(async () => created.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+test("aggregate, uncategorized and named folders show their own entries and counts", async () => {
+  const { host, click, cleanup } = await setup();
+  try {
+    // 聚合视图：全部资料（4 份已归档 + 1 份未归档），未分类只显示根目录资料和未归档文件。
+    expect(host.textContent).toContain("全部资料 5");
+    expect(host.textContent).toContain("未分类 2");
+    expect(host.textContent).toContain("根资料.md");
+    expect(host.textContent).toContain("产品笔记.md");
+    expect(host.textContent).toContain("新上传.md");
+    await click("未分类");
+    expect(host.textContent).toContain("根资料.md");
+    expect(host.textContent).toContain("新上传.md");
+    expect(host.textContent).not.toContain("产品笔记.md");
+    await click("产品设计");
+    expect(host.textContent).toContain("产品笔记.md");
+    expect(host.textContent).toContain("周报.md");
+    expect(host.textContent).not.toContain("根资料.md");
+    expect(host.textContent).not.toContain("新上传.md");
+  } finally { await cleanup(); }
+});
+
+test("uploads land in the current folder, aggregate uploads fall into uncategorized", async () => {
+  const { calls, host, click, upload, cleanup } = await setup({
+    "/api/sources/import?name=新笔记.md&folder_id=f1": () => Response.json({ id: "n1", relative_path: "notes/new.md", tags: [], available: true, folder_id: "f1" }),
+    [`/api/sources/import?name=${encodeURIComponent("新笔记.md")}&folder_id=${rootId}`]: () => Response.json({ id: "n2", relative_path: "notes/new2.md", tags: [], available: true, folder_id: null }),
+  });
+  try {
+    await upload("新笔记.md");
+    expect(calls.some(({ path }) => path === `/api/sources/import?name=${encodeURIComponent("新笔记.md")}&folder_id=${rootId}`)).toBe(true);
+    await click("产品设计");
+    await upload("新笔记.md");
+    expect(calls.some(({ path }) => path === `/api/sources/import?name=${encodeURIComponent("新笔记.md")}&folder_id=f1`)).toBe(true);
+  } finally { await cleanup(); }
+});
+
+test("a 409 move conflict keeps the row, the selection and shows the error", async () => {
+  const { calls, host, click, changeSelect, cleanup } = await setup();
+  try {
+    await click("选取 notes/product-b.md");
+    expect(host.textContent).toContain("本轮选材 1 / 4");
+    await changeSelect("移动 notes/product-b.md", "f2");
+    const patch = calls.find(({ init }) => init?.method === "PATCH")!;
+    expect(patch.init?.method).toBe("PATCH");
+    expect(JSON.parse(patch.init!.body as string)).toEqual({ folder_id: "f2" });
+    // 409 后：错误提示、行仍在、勾选仍保留。
+    const alert = host.querySelector("[role=\"alert\"]")!;
+    expect(alert.textContent).toContain("目标文件夹已有同名资料");
+    expect(host.textContent).toContain("产品笔记.md");
+    expect(host.textContent).toContain("本轮选材 1 / 4");
+    const checkbox = [...host.querySelectorAll("[role=\"checkbox\"]")]
+      .find((item) => item.getAttribute("aria-label") === "选取 notes/product-b.md")!;
+    expect(checkbox.getAttribute("aria-checked")).toBe("true");
+  } finally { await cleanup(); }
+});
+
+test("same-name documents across folders stay distinct in the drawer and survive folder switches", async () => {
+  const { host, click, cleanup } = await setup();
+  try {
+    await click("选取 notes/weekly.md");
+    await click("选取 notes/weekly-copy.md");
+    await click("本轮选材 2 / 4");
+    const drawer = document.querySelector("[role=\"dialog\"]")!;
+    expect(drawer.textContent).toContain("本轮选材");
+    // 两份同名资料各自占一行（按 relative_path 区分）。
+    const rows = [...drawer.querySelectorAll("li")].filter((item) => item.textContent?.includes("周报.md"));
+    expect(rows.length).toBe(2);
+    // 关闭抽屉再切换文件夹，选材保留。
+    await click("关闭", drawer);
+    expect(document.querySelector("[role=\"dialog\"]")).toBeNull();
+    await click("学习笔记");
+    expect(host.textContent).toContain("本轮选材 2 / 4");
+    await click("本轮选材 2 / 4");
+    const reopened = document.querySelector("[role=\"dialog\"]")!;
+    expect([...reopened.querySelectorAll("li")].filter((item) => item.textContent?.includes("周报.md")).length).toBe(2);
+    await click("移除 notes/weekly.md", reopened);
+    expect(host.textContent).toContain("本轮选材 1 / 4");
+  } finally { await cleanup(); }
 });
