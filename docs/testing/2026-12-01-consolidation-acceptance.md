@@ -65,7 +65,9 @@
 | `articles` | 4 | 4 | ✓ |
 | `resume_versions` | 1 | 1 | ✓（且 `resumes/` 快照 PDF 完整解包） |
 | `github_connection` | 1 | 1 | ✓ |
+| `github_credential_refs` | 1 | 1 | ✓ |
 | `github_cache_pages` | 5 | 5 | ✓ |
+| `github_repo_preferences` | 0 | 0 | ✓ |
 | `chat_sessions` | 18 | 18 | ✓ |
 | `brief_runs` | 2 | 2 | ✓ |
 | `documents` | 2 | 2 | ✓ |
