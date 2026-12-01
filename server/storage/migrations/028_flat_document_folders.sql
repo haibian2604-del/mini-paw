@@ -24,20 +24,29 @@ CREATE TEMP TABLE folder_taken AS
 SELECT name FROM document_folders
 WHERE parent_id IS NULL OR parent_id = '00000000-0000-4000-8000-0000000000f0';
 
--- 按旧路径与 ID 顺序分配：目标名未被占用取原名，否则追加编号（同目标名不可能在原库重复，
--- 编号只来自与一级名称或其他分支的冲突；同一 desired 组内按顺序递增）。
+-- 先把目标名截断到 60 字符（并去掉截断残留的「 ·」半个分隔符），分组、占用判断与编号都以
+-- 截断后的名字为准：不同 desired 截断后相同也判为重名，否则重建唯一索引时会失败。
+CREATE TEMP TABLE folder_base AS
+SELECT id, desired, old_path, old_id,
+       CASE WHEN SUBSTR(SUBSTR(desired, 1, 60), -2) = ' ·'
+            THEN SUBSTR(desired, 1, 58) ELSE SUBSTR(desired, 1, 60) END AS base
+FROM folder_promote;
+
 CREATE TEMP TABLE folder_new_names AS
 SELECT p.id,
        CASE
-           WHEN p.slot = 1 THEN SUBSTR(p.desired, 1, 60)
-           ELSE SUBSTR(p.desired, 1, 60 - LENGTH(' ' || p.slot)) || ' ' || p.slot
+           WHEN p.slot = 1 THEN p.base
+           ELSE CASE WHEN SUBSTR(SUBSTR(p.desired, 1, 60 - LENGTH(' ' || p.slot)), -2) = ' ·'
+                     THEN SUBSTR(p.desired, 1, 58 - LENGTH(' ' || p.slot))
+                     ELSE SUBSTR(p.desired, 1, 60 - LENGTH(' ' || p.slot))
+                END || ' ' || p.slot
        END AS new_name
 FROM (
-    SELECT q.id, q.desired,
-           (SELECT COUNT(*) FROM folder_promote o
-            WHERE o.desired = q.desired AND (o.old_path, o.old_id) < (q.old_path, q.old_id))
-           + CASE WHEN q.desired IN (SELECT name FROM folder_taken) THEN 1 ELSE 0 END + 1 AS slot
-    FROM folder_promote q
+    SELECT b.id, b.desired, b.base,
+           (SELECT COUNT(*) FROM folder_base o
+            WHERE o.base = b.base AND (o.old_path, o.old_id) < (b.old_path, b.old_id))
+           + CASE WHEN b.base IN (SELECT name FROM folder_taken) THEN 1 ELSE 0 END + 1 AS slot
+    FROM folder_base b
 ) p;
 
 UPDATE document_folders
@@ -49,5 +58,6 @@ WHERE id IN (SELECT id FROM folder_new_names);
 CREATE UNIQUE INDEX document_folders_sibling ON document_folders(parent_id, name);
 
 DROP TABLE folder_new_names;
+DROP TABLE folder_base;
 DROP TABLE folder_taken;
 DROP TABLE folder_promote;

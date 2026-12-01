@@ -229,6 +229,8 @@ def test_upgrade_from_v27_flattens_nested_folders(tmp_path):
             ("existing", None, "项目 · 会议"),  # 已有一级目录与「会议」的提升名冲突
             ("long_parent", None, "长" * 55), ("long_child", "long_parent", "尾" * 7),
             ("clash", None, "长" * 55 + " · " + "尾" * 7),  # 已有一级目录与提升后的长名冲突
+            ("wide", None, "宽" * 58), ("wide_a", "wide", "甲" * 20), ("wide_b", "wide", "甲" * 20 + "乙"),
+            # 两个不同的目标名（81/82 字符）截断后相同：必须判为重名并分别编号
         ]:
             ids[key] = f"folder-{key}"
             parent = ids[parent_key] if parent_key else ROOT
@@ -254,8 +256,11 @@ def test_upgrade_from_v27_flattens_nested_folders(tmp_path):
             ids["report_b"]: (ROOT, "部门 · 报告"),
             ids["existing"]: (ROOT, "项目 · 会议"),
             ids["long_parent"]: (ROOT, "长" * 55),
-            ids["long_child"]: (ROOT, long_desired[:58] + " 2"),  # 60 字符上限且为后缀预留长度
+            ids["long_child"]: (ROOT, "长" * 55 + " · " + "尾" * 2),  # 截断到 60 字符，与 65 字符的既有名不冲突
             ids["clash"]: (ROOT, long_desired),
+            ids["wide"]: (ROOT, "宽" * 58),
+            ids["wide_a"]: (ROOT, "宽" * 58 + " 2"),  # 与 wide_b 截断后同名：按旧路径顺序分别编号
+            ids["wide_b"]: (ROOT, "宽" * 58 + " 3"),
         }
         assert len(rows[ids["long_child"]][1]) == 60
         # 提升不改文件夹 ID：活跃与回收站资料都仍指向原 ID。
