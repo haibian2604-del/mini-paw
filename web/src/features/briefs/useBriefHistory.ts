@@ -10,8 +10,8 @@ export function useBriefHistory(path: string, preview: boolean) {
   const listRequest = useRef<AbortController | null>(null);
   const [detail, setDetail] = useState<{ path: string; brief?: Brief; error?: string } | null>(null);
 
-  // 简报历史已并入文档资料页，/documents 也需要读取列表。
-  const showList = path === "/" || path === "/documents" || path === "/briefs" || path.startsWith("/briefs/");
+  // 简报历史已并入文档资料页，/documents 也需要读取列表；/briefs 列表旧链接会在 App 重定向，不再发请求。
+  const showList = path === "/" || path === "/documents" || path.startsWith("/briefs/");
   useEffect(() => {
     if (preview || !showList) return;
     const controller = new AbortController();

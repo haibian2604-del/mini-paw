@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "./App";
 
@@ -44,7 +44,6 @@ async function renderAt(hash: string, preview = false) {
   } };
 }
 
-const roots: Root[] = [];
 let cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups) await cleanup();
@@ -100,6 +99,58 @@ test("preview mode renders documents brief history without crashing", async () =
   cleanups.push(cleanup);
   expect(host.querySelector("[aria-label='简报历史']")).toBeTruthy();
   expect(host.textContent).toContain("个人工作站需求整理");
+});
+
+test("a failed detail fetch on documents shows the error with a retry button", async () => {
+  window.location.hash = "#/documents";
+  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+    const url = String(input);
+    if (url === "/api/briefs") return Response.json({ items: [run] });
+    if (url === "/api/briefs/brief-1") return Response.json({ error: { message: "无法读取简报。" } }, { status: 500 });
+    if (url.startsWith("/api/documents") || url.startsWith("/api/sources") || url.startsWith("/api/document-folders")) return Response.json(documentsPayload);
+    return Response.json({});
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => { await Promise.resolve(); });
+    const row = [...host.querySelectorAll("table a")].find((node) => node.textContent?.includes("工作站需求整理")) as HTMLElement;
+    await act(async () => row.click());
+    await act(async () => { await Promise.resolve(); });
+    expect(host.querySelector("[role='alert']")?.textContent).toContain("无法读取简报");
+    expect([...host.querySelectorAll("button")].some((button) => button.textContent?.includes("重试"))).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("download triggers a Markdown blob with the brief id as filename", async () => {
+  const { host, cleanup } = await renderAt("#/briefs/brief-1");
+  cleanups.push(cleanup);
+  await act(async () => { await Promise.resolve(); });
+  const created: string[] = [];
+    const objectURL = vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      created.push(blob instanceof Blob && blob.type.includes("markdown") ? "markdown" : "other");
+      return "blob:mock";
+    });
+  const clicks: string[] = [];
+  const originalClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function click() { clicks.push(this.download); };
+  try {
+    const download = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("下载 Markdown")) as HTMLElement;
+    await act(async () => download.click());
+    expect(clicks).toEqual(["brief-1.md"]);
+    expect(created).toEqual(["markdown"]);
+    expect(objectURL).toHaveBeenCalledTimes(1);
+  } finally {
+    HTMLAnchorElement.prototype.click = originalClick;
+    objectURL.mockRestore();
+  }
 });
 
 test("selecting sources on documents keeps the confirmation boundary and reaches the composer", async () => {

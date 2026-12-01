@@ -154,7 +154,7 @@ function HistorySection({ history, path, onOpen, emptyHint }: {
   const needle = query.trim().toLowerCase();
   const items = history.briefs.filter((brief) => (filter === "all" || status(brief) === filter)
     && [brief.title, ...brief.sources.map(({ name }) => name)].some((value) => value.toLowerCase().includes(needle)));
-  return <section className="min-w-0 space-y-3" aria-label="生成历史">
+  return <section className="min-w-0 space-y-3 lg:col-span-7" aria-label="生成历史">
     <div className="prompt-filter space-y-3">
       <div className="relative">
         <Search className="pointer-events-none absolute top-2 left-3 size-4 text-muted-foreground" aria-hidden="true" />
@@ -185,11 +185,15 @@ export function BriefHistory({ history, preview }: {
 }) {
   const [selected, setSelected] = useState<{ id: string; brief?: Brief; error?: string }>();
   const request = useRef(0);
+  const detailRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => detailRequest.current?.abort(), []);
   function open(brief: Brief) {
     const id = ++request.current;
+    detailRequest.current?.abort();
     setSelected({ id: brief.id });
     if (preview || !brief.id || brief.id === "sample") { setSelected({ id: brief.id, brief }); return; }
     const controller = new AbortController();
+    detailRequest.current = controller;
     void getBrief(brief.id, controller.signal).then(
       (brief) => { if (!controller.signal.aborted && request.current === id) setSelected({ id: brief.id, brief }); },
       (error: unknown) => {
@@ -203,8 +207,7 @@ export function BriefHistory({ history, preview }: {
         <p className="mt-1 text-sm text-muted-foreground">查看已生成的简报正文、核对来源并下载 Markdown；选择本轮资料后即可生成新简报。</p></div>
     </header>
     <div className="grid items-start gap-4 lg:grid-cols-12">
-      <HistorySection history={history} path="/documents" onOpen={open}
-        emptyHint="还没有简报。在左侧选择资料并核对片段后生成。" />
+      <HistorySection history={history} path="/documents" onOpen={open} emptyHint="还没有简报。在左侧选择资料并核对片段后生成。" />
       <aside className="prompt-card prompt-panel min-w-0 scroll-mt-3 lg:col-span-5" aria-label="简报阅读">
         {selected?.error ? <p role="alert" className="text-sm">{selected.error} <Button size="sm" variant="ghost" onClick={history.retry}>重试</Button></p>
           : selected && !selected.brief ? <p role="status" className="text-sm">正在读取简报…</p>
@@ -231,9 +234,7 @@ export function BriefWorkspace({ path, history, sources, preview }: {
       <a className={buttonVariants()} href={newHref}><Plus />新建简报</a>
     </header>
     <div className="grid items-start gap-4 lg:grid-cols-12">
-      <div className="min-w-0 space-y-3 lg:col-span-7">
-        <HistorySection history={history} path={path} />
-      </div>
+      <HistorySection history={history} path={path} />
       <aside ref={panel} className="prompt-card prompt-panel min-w-0 scroll-mt-3 lg:col-span-5" aria-label="简报阅读与新建">
         {path === "/briefs/new" ? <BriefComposer sources={sources} preview={preview} onRefresh={history.retry} onComplete={(brief) => {
           history.completed(brief);

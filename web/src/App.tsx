@@ -36,6 +36,13 @@ function currentRoute() {
   return resolveWorkspaceRoute(window.location.hash.slice(1) || "/");
 }
 
+// 简报入口并入资料页：旧列表链接与未带选材的新建链接都回到 /documents。
+// Task 5 的旧链接下线提示可在此旁扩展同形状的纯函数。
+export function briefsRedirectTarget(route: string, confirmedCount: number) {
+  if (route === "/briefs" || (route === "/briefs/new" && !confirmedCount)) return "/documents";
+  return undefined;
+}
+
 export default function App() {
   const preview = new URLSearchParams(location.search).get("preview") === "1";
   const path = useSyncExternalStore(subscribeRoute, currentRoute);
@@ -55,10 +62,10 @@ export default function App() {
   const previousPath = useRef(path);
 
   // 简报入口并入资料页：旧列表链接与未带选材的新建链接都回到 /documents。
+  const briefsRedirect = preview ? undefined : briefsRedirectTarget(route, confirmed.length);
   useEffect(() => {
-    if (preview) return;
-    if (route === "/briefs" || (route === "/briefs/new" && !confirmed.length)) window.location.hash = "/documents";
-  }, [route, preview, confirmed.length]);
+    if (briefsRedirect) window.location.hash = briefsRedirect;
+  }, [briefsRedirect]);
 
   useEffect(() => {
     if (previousPath.current !== path) {
@@ -123,7 +130,7 @@ export default function App() {
           {!preview && path === "/jobs/resumes" && <Resumes />}
           {!preview && (path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
             <Jobs key={path} id={path === "/jobs" ? undefined : path.slice("/jobs/".length)} />}
-          {briefWorkspace && <BriefWorkspace path={path} history={history} sources={confirmed} preview={preview} />}
+          {briefWorkspace && !briefsRedirect && <BriefWorkspace path={path} history={history} sources={confirmed} preview={preview} />}
           {route === "/settings" && <SettingsPage focusIntegrations={routeQuery.get("section") === "integrations"} preview={preview} />}
           {path === "/assets/skills" && <SkillsPage preview={preview} />}
           {current && !current.ready && <div className="work-pane">
