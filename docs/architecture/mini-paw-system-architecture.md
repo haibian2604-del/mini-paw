@@ -4,6 +4,8 @@
 
 范围：v0.1 文档资料与 AI 简报，v0.2 求职管理与站内提醒
 
+> 2026-12-01 功能收敛更新：当前范围为文档资料与 AI 简报、AI 助手（Chat / Agent）、随记、设置五个主入口。本文中求职（`/api/jobs`、`/api/resume-versions`、`/api/reminders` 等）、GitHub、日报、专栏、收藏相关路由与 `server/careers/`、`server/github/`、`server/daily/`、`server/trending/`、`server/articles/` 模块已下线（API 返回 404），对应数据库表与迁移保留、数据不删除；保留模块的数据表与迁移说明不受影响。
+
 产品依据：[mini-paw PRD](../product/mini-paw-prd.md)
 
 ## 1. 运行方式与版本边界

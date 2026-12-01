@@ -178,6 +178,7 @@
 - 路径：`~/Library/Application Support/mini-paw-backups-preconsolidation/mini-paw-preconsolidation-20261201.zip`（2,631,707 B；位于实例数据目录 `~/Library/Application Support/mini-paw/` 之外，不会被备份工具管理或误改）
 - sha256：`c880ced83914d24d2dcae2af58286e7c69fd59072834eef1e08b6cc4d5fb0d16`（与 `/private/tmp/mp-consolidation-backup/` 副本逐字节一致）
 - **警告：`/private/tmp/mp-consolidation-backup/` 下的副本随时可能随重启丢失，重启/清理前不构成备份；在下次「下线执行日刷新」之前，以上持久化副本是唯一正本。**
+- **2026-12-01 收敛验收补记**：持久化副本已在功能收敛验收中被解包到 `/private/tmp/mp-consol-old/` 的隔离副本上做恢复演练（sha256 解包前复核一致，原 zip 只读未改动）；副本 DB 直接以 user_version 28 加载，行数与 §六 基线完全一致，详见 [收敛验收记录](2026-12-01-consolidation-acceptance.md)。临时副本与其上的验证写入已随验收清理删除。
 
 ## 待人工 / 后续任务输入
 
