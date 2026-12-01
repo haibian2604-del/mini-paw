@@ -61,7 +61,7 @@ const docs = [
 ];
 const chunk = { index: 1, characters: 4, text: "片段内容" };
 
-function mockFetch(calls: Array<{ path: string; init?: RequestInit }>, overrides: Record<string, () => Response> = {}) {
+function mockFetch(calls: Array<{ path: string; init?: RequestInit }>, overrides: Record<string, () => Response | Promise<Response>> = {}) {
   return vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
     const override = overrides[path];
@@ -80,7 +80,7 @@ function mockFetch(calls: Array<{ path: string; init?: RequestInit }>, overrides
   });
 }
 
-async function setup(overrides: Record<string, () => Response> = {}) {
+async function setup(overrides: Record<string, () => Response | Promise<Response>> = {}) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const calls: Array<{ path: string; init?: RequestInit }> = [];
   vi.stubGlobal("fetch", mockFetch(calls, overrides));
@@ -294,5 +294,22 @@ test("document preview opens its real chunks and can select a chunk", async () =
     expect(preview.classList.contains("is-open")).toBe(false);
     await click("切片与预览");
     expect(preview.classList.contains("is-open")).toBe(true);
+  } finally { await cleanup(); }
+});
+
+
+test("preview loading keeps the list interactive and a late response cannot replace the latest preview", async () => {
+  let finish!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => { finish = resolve; });
+  const { host, click, cleanup } = await setup({ "/api/documents/d1/chunks": () => pending });
+  try {
+    await click("切片 notes/root-a.md");
+    expect(host.textContent).toContain("正在加载切片");
+    expect((host.querySelector('[aria-label="切片 notes/product-b.md"]') as HTMLButtonElement).disabled).toBe(false);
+    await click("切片 notes/product-b.md");
+    await act(async () => { finish(Response.json({ items: [chunk], truncated: false })); await pending; });
+    const preview = host.querySelector('[aria-label="切片与预览"]')!;
+    expect(preview.textContent).toContain("产品笔记.md");
+    expect(preview.textContent).not.toContain("根资料.md");
   } finally { await cleanup(); }
 });

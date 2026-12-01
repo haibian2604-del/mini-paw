@@ -65,6 +65,9 @@ export function DocumentsPage({ preview, onContinue }: {
   const [tag, setTag] = useState("");
   const [expanded, setExpanded] = useState<string>();
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const previewRequest = useRef(0);
   const [tagEditor, setTagEditor] = useState<string>();
   const [newTag, setNewTag] = useState("");
   const [chunks, setChunks] = useState<Record<string, ChunkList>>({});
@@ -87,6 +90,7 @@ export function DocumentsPage({ preview, onContinue }: {
       setFiles(local.items); setCatalog(archived.items); setFolders(tree.items);
       // 当前目录被外部删除时回到聚合视图，避免停留在不存在的目录上。
       setCurrent((value) => value === ALL_FOLDER_ID || value === ROOT_FOLDER_ID || tree.items.some((folder) => folder.id === value) ? value : ALL_FOLDER_ID);
+      previewRequest.current++; setPreviewLoading(false); setPreviewError("");
       setChunks({}); setExpanded(undefined);
     } catch (problem) {
       if (!signal?.aborted) setError(problem instanceof Error ? problem.message : "扫描失败");
@@ -187,6 +191,18 @@ export function DocumentsPage({ preview, onContinue }: {
       await api<ChunkList>(`/api/documents/${encodeURIComponent(document.id)}/chunks`);
     setChunks((previous) => ({ ...previous, [document.id]: result }));
     return result;
+  }
+
+  async function openPreview(document: DocumentRow) {
+    const request = ++previewRequest.current;
+    setExpanded(document.relative_path); setPreviewOpen(true); setPreviewError("");
+    setPreviewLoading(!chunks[document.id]);
+    try { await loadChunks(document); }
+    catch (problem) {
+      if (previewRequest.current === request) setPreviewError(problem instanceof Error ? problem.message : "读取切片失败");
+    } finally {
+      if (previewRequest.current === request) setPreviewLoading(false);
+    }
   }
 
   function choose(name: string, checked: boolean, chunk?: Chunk) {
@@ -363,7 +379,7 @@ export function DocumentsPage({ preview, onContinue }: {
               <span className={`resume-format resume-format-${format}`}>{format.toUpperCase()}</span>
               <div className="min-w-32 flex-1">
                 <button type="button" className="document-name" disabled={!available || blocked} aria-label={`切片 ${name}`} aria-expanded={expanded === name} onClick={() => {
-                  if (document) void run(async () => { await loadChunks(document); setExpanded(name); setPreviewOpen(true); });
+                  if (document) void openPreview(document);
                 }}>{displayName(name)}</button>
                 {(local?.size !== undefined || local?.updated_at !== undefined || (document && chunks[document.id])) && <p className="text-xs text-muted-foreground">
                   {local?.size === undefined ? "" : `${(local.size / 1024).toLocaleString("zh-CN", { maximumFractionDigits: 1 })} KiB`}
@@ -400,7 +416,7 @@ export function DocumentsPage({ preview, onContinue }: {
       </section>
       <aside id="document-preview" className={`documents-preview ${previewOpen ? "is-open" : ""}`} aria-label="切片与预览" onKeyDown={(event) => { if (event.key === "Escape") setPreviewOpen(false); }}>
         <div className="documents-preview-header"><h3>切片与预览</h3><div className="flex items-center gap-1"><Button variant="ghost" size="sm" onClick={() => setDrawer(true)}>本轮选材 {selected.length} / 4</Button><Button variant="ghost" size="icon-sm" className="documents-preview-close" aria-label="关闭切片预览" onClick={() => setPreviewOpen(false)}><X /></Button></div></div>
-        {expanded && byName.get(expanded) && chunks[byName.get(expanded)!.id] ? (() => {
+        {previewLoading ? <p role="status" className="documents-preview-empty">正在加载切片…</p> : previewError ? <p role="alert" className="documents-preview-empty">{previewError}</p> : expanded && byName.get(expanded) && chunks[byName.get(expanded)!.id] ? (() => {
           const document = byName.get(expanded)!;
           const result = chunks[document.id];
           const choice = selected.find((item) => item.name === expanded);
