@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { bringToChat } from "@/features/prompts/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { Brief } from "@/features/workspace/examples";
-import { deleteBrief } from "./api";
+import { deleteBrief, getBrief } from "./api";
 import { BriefComposer } from "./BriefComposer";
 import { sourceReferences } from "./references";
 import type { useBriefHistory } from "./useBriefHistory";
@@ -18,7 +18,7 @@ const status = (brief: Brief) => brief.status ?? "completed";
 const format = (source: Brief["sources"][number]) => (source.format ?? source.name.match(/\.(pdf|md)$/i)?.[1])?.toUpperCase();
 const newHref = "#/briefs/new";
 
-function BriefList({ briefs, path }: { briefs: Brief[]; path: string }) {
+function BriefList({ briefs, path, onOpen }: { briefs: Brief[]; path: string; onOpen?: (brief: Brief) => void }) {
   return <Table>
     <TableHeader>
       <TableRow><TableHead>名称</TableHead><TableHead>状态</TableHead><TableHead>时间</TableHead><TableHead>来源</TableHead></TableRow>
@@ -31,9 +31,14 @@ function BriefList({ briefs, path }: { briefs: Brief[]; path: string }) {
         const excerpt = (brief.summary ?? brief.markdown).replace(/^[#>*\s]+/gm, "").trim();
         return <TableRow key={brief.id}
           className={`cursor-pointer ${selected ? "bg-muted outline -outline-offset-1 outline-primary/45" : ""}`}
-          onClick={(event) => { if (!(event.target as Element).closest("a")) window.location.hash = href; }}>
+          onClick={(event) => {
+            const onLink = (event.target as Element).closest("a");
+            if (onOpen) { if (!onLink) { event.preventDefault(); onOpen(brief); } return; }
+            if (!onLink) window.location.hash = href;
+          }}>
           <TableCell className="min-w-28 whitespace-normal wrap-anywhere">
-            <a className="block font-semibold hover:underline" href={href} aria-current={selected ? "page" : undefined}>{brief.title}</a>
+            <a className="block font-semibold hover:underline" href={href} aria-current={selected ? "page" : undefined}
+              onClick={(event) => { if (onOpen) { event.preventDefault(); onOpen(brief); } }}>{brief.title}</a>
             {excerpt && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{excerpt}</p>}
           </TableCell>
           <TableCell><span className="work-tag">{statusLabels[status(brief)]}</span></TableCell>
@@ -141,48 +146,94 @@ function BriefReader({ brief, preview, onRemoved }: { brief: Brief; preview: boo
   </article>;
 }
 
-export function BriefWorkspace({ path, history, sources, preview }: {
-  path: string; history: ReturnType<typeof useBriefHistory>; sources: ConfirmedSource[]; preview: boolean;
+function HistorySection({ history, path, onOpen, emptyHint }: {
+  history: ReturnType<typeof useBriefHistory>; path: string; onOpen?: (brief: Brief) => void; emptyHint?: string;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "completed" | "running">("all");
+  const needle = query.trim().toLowerCase();
+  const items = history.briefs.filter((brief) => (filter === "all" || status(brief) === filter)
+    && [brief.title, ...brief.sources.map(({ name }) => name)].some((value) => value.toLowerCase().includes(needle)));
+  return <section className="min-w-0 space-y-3" aria-label="生成历史">
+    <div className="prompt-filter space-y-3">
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-2 left-3 size-4 text-muted-foreground" aria-hidden="true" />
+        <Input className="bg-white pr-10 pl-9" aria-label="搜索简报" placeholder="搜索简报名称或来源" value={query} onChange={(event) => setQuery(event.target.value)} />
+        {query && <Button size="icon-sm" variant="ghost" aria-label="清空搜索" className="absolute top-0.5 right-1" onClick={() => setQuery("")}><X /></Button>}
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="简报状态">
+        {(["all", "completed", "running"] as const).map((key) => <Button key={key} size="sm" className="rounded-full"
+          aria-pressed={filter === key} variant={filter === key ? "secondary" : "outline"} onClick={() => setFilter(key)}>{key === "all" ? "全部" : statusLabels[key]}</Button>)}
+      </div>
+    </div>
+    <div className="prompt-card">
+      {history.listError ? <p role="alert" className="text-sm text-destructive">{history.listError} <Button size="sm" variant="outline" onClick={history.retry}>重试</Button></p>
+        : history.loading && !history.briefs.length ? <p role="status" className="text-sm text-muted-foreground">正在读取简报历史…</p>
+          : items.length ? <BriefList briefs={items} path={path} onOpen={onOpen} />
+            : <div className="flex flex-col items-center gap-3 py-6 text-center">
+              <FileText className="size-6 text-primary" aria-hidden="true" />
+              <p className="text-sm text-muted-foreground">{needle || filter !== "all" ? "没有符合条件的简报。" : emptyHint ?? "还没有简报。选择本轮资料，开始一份新简报。"}</p>
+              <a className={buttonVariants({ size: "sm" })} href="#/documents"><Plus />选择资料生成</a>
+            </div>}
+    </div>
+  </section>;
+}
+
+// 资料页内的简报历史：列表与阅读器都在当前页打开，不再跳转独立简报路由。
+export function BriefHistory({ history, preview }: {
+  history: ReturnType<typeof useBriefHistory>; preview: boolean;
+}) {
+  const [selected, setSelected] = useState<{ id: string; brief?: Brief; error?: string }>();
+  const request = useRef(0);
+  function open(brief: Brief) {
+    const id = ++request.current;
+    setSelected({ id: brief.id });
+    if (preview || !brief.id || brief.id === "sample") { setSelected({ id: brief.id, brief }); return; }
+    const controller = new AbortController();
+    void getBrief(brief.id, controller.signal).then(
+      (brief) => { if (!controller.signal.aborted && request.current === id) setSelected({ id: brief.id, brief }); },
+      (error: unknown) => {
+        if (!controller.signal.aborted && request.current === id) setSelected({ id: brief.id, error: error instanceof Error ? error.message : "无法读取简报。" });
+      },
+    );
+  }
+  return <section className="space-y-4" aria-label="简报历史">
+    <header className="prompt-header">
+      <div><h2 className="text-[28px] font-semibold leading-tight">简报历史</h2>
+        <p className="mt-1 text-sm text-muted-foreground">查看已生成的简报正文、核对来源并下载 Markdown；选择本轮资料后即可生成新简报。</p></div>
+    </header>
+    <div className="grid items-start gap-4 lg:grid-cols-12">
+      <HistorySection history={history} path="/documents" onOpen={open}
+        emptyHint="还没有简报。在左侧选择资料并核对片段后生成。" />
+      <aside className="prompt-card prompt-panel min-w-0 scroll-mt-3 lg:col-span-5" aria-label="简报阅读">
+        {selected?.error ? <p role="alert" className="text-sm">{selected.error} <Button size="sm" variant="ghost" onClick={history.retry}>重试</Button></p>
+          : selected && !selected.brief ? <p role="status" className="text-sm">正在读取简报…</p>
+            : selected?.brief ? <BriefReader key={selected.brief.id} brief={selected.brief} preview={preview} onRemoved={(id) => {
+              history.remove(id);
+              setSelected(undefined);
+            }} /> : <p className="py-6 text-center text-sm text-muted-foreground">选择左侧简报，查看正文与引用来源。</p>}
+      </aside>
+    </div>
+  </section>;
+}
+
+export function BriefWorkspace({ path, history, sources, preview }: {
+  path: string; history: ReturnType<typeof useBriefHistory>; sources: ConfirmedSource[]; preview: boolean;
+}) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     if (path === "/briefs" || !window.matchMedia("(max-width: 1023px)").matches) return;
     panel.current?.scrollIntoView({ block: "start" });
   }, [path]);
-  const needle = query.trim().toLowerCase();
-  const items = history.briefs.filter((brief) => (filter === "all" || status(brief) === filter)
-    && [brief.title, ...brief.sources.map(({ name }) => name)].some((value) => value.toLowerCase().includes(needle)));
   return <div className="space-y-4">
     <header className="prompt-header">
       <div><h2 className="text-[28px] font-semibold leading-tight">简报与总结</h2><p className="mt-1 text-sm text-muted-foreground">查看已生成的简报和来源</p></div>
       <a className={buttonVariants()} href={newHref}><Plus />新建简报</a>
     </header>
     <div className="grid items-start gap-4 lg:grid-cols-12">
-      <section className="min-w-0 space-y-3 lg:col-span-7" aria-label="生成历史">
-        <div className="prompt-filter space-y-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-2 left-3 size-4 text-muted-foreground" aria-hidden="true" />
-            <Input className="bg-white pr-10 pl-9" aria-label="搜索简报" placeholder="搜索简报名称或来源" value={query} onChange={(event) => setQuery(event.target.value)} />
-            {query && <Button size="icon-sm" variant="ghost" aria-label="清空搜索" className="absolute top-0.5 right-1" onClick={() => setQuery("")}><X /></Button>}
-          </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="简报状态">
-            {(["all", "completed", "running"] as const).map((key) => <Button key={key} size="sm" className="rounded-full"
-              aria-pressed={filter === key} variant={filter === key ? "secondary" : "outline"} onClick={() => setFilter(key)}>{key === "all" ? "全部" : statusLabels[key]}</Button>)}
-          </div>
-        </div>
-        <div className="prompt-card">
-          {history.listError ? <p role="alert" className="text-sm text-destructive">{history.listError} <Button size="sm" variant="outline" onClick={history.retry}>重试</Button></p>
-            : history.loading && !history.briefs.length ? <p role="status" className="text-sm text-muted-foreground">正在读取简报历史…</p>
-              : items.length ? <BriefList briefs={items} path={path} />
-                : <div className="flex flex-col items-center gap-3 py-6 text-center">
-                  <FileText className="size-6 text-primary" aria-hidden="true" />
-                  <p className="text-sm text-muted-foreground">{needle || filter !== "all" ? "没有符合条件的简报。" : "还没有简报。选择本轮资料，开始一份新简报。"}</p>
-                  <a className={buttonVariants({ size: "sm" })} href={newHref}><Plus />新建简报</a>
-                </div>}
-        </div>
-      </section>
+      <div className="min-w-0 space-y-3 lg:col-span-7">
+        <HistorySection history={history} path={path} />
+      </div>
       <aside ref={panel} className="prompt-card prompt-panel min-w-0 scroll-mt-3 lg:col-span-5" aria-label="简报阅读与新建">
         {path === "/briefs/new" ? <BriefComposer sources={sources} preview={preview} onRefresh={history.retry} onComplete={(brief) => {
           history.completed(brief);

@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } fro
 import { ArticlesPage } from "@/features/articles/ArticlesPage";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { buttonVariants } from "@/components/ui/button";
-import { BriefWorkspace } from "@/features/briefs/BriefPages";
+import { BriefHistory, BriefWorkspace } from "@/features/briefs/BriefPages";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { CollectionsPage } from "@/features/collections/CollectionsPage";
 import { useLoad } from "@/features/careers/api";
@@ -54,6 +54,12 @@ export default function App() {
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
 
+  // 简报入口并入资料页：旧列表链接与未带选材的新建链接都回到 /documents。
+  useEffect(() => {
+    if (preview) return;
+    if (route === "/briefs" || (route === "/briefs/new" && !confirmed.length)) window.location.hash = "/documents";
+  }, [route, preview, confirmed.length]);
+
   useEffect(() => {
     if (previousPath.current !== path) {
       if (path === "/" && !preview) refreshHealth();
@@ -90,11 +96,14 @@ export default function App() {
           </div>
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
           {path === "/" && <Dashboard briefs={briefs} preview={preview} health={health} briefHistory={history} />}
-          {path === "/documents" && <DocumentsPage preview={preview} onContinue={(target, sources) => {
-            if (target === "brief") setConfirmed(sources);
-            else setChatSources(sources);
-            location.hash = target === "brief" ? "/briefs/new" : "/chat";
-          }} />}
+          {path === "/documents" && <>
+            <DocumentsPage preview={preview} onContinue={(target, sources) => {
+              if (target === "brief") setConfirmed(sources);
+              else setChatSources(sources);
+              location.hash = target === "brief" ? "/briefs/new" : "/chat";
+            }} />
+            <BriefHistory history={history} preview={preview} />
+          </>}
           {path === "/chat" && <ChatPage preview={preview} initialSources={chatSources} />}
           {path === "/task" && <TaskPage preview={preview} />}
           {path === "/daily" && <DailyPage preview={preview} />}
