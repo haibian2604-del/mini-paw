@@ -8,7 +8,7 @@
 
 | # | 项目 | 结果 |
 | --- | --- | --- |
-| ① | 导航与直达链接盘点 | 完成（下表，含处置建议） |
+| ① | 导航与直达链接盘点 | 完成（下表，处置按固定词表「保留 / 重定向 / 下线提示」） |
 | ② | 首页与页内交叉链接盘点 | 完成（含保留页指向待下线模块的出链清单） |
 | ③ | 专用 API 与后台请求盘点 | 完成（端点、lifespan、中间件、前端自动请求） |
 | ④ | 三类提醒（求职/工作区/日报待办）区分 | 完成（端点与表逐一核对） |
@@ -29,18 +29,20 @@
 
 导航模型：`web/src/features/workspace/navigation.ts`（5 组，rail 只展示组图标 `pages[0].path`，topbar 展示当前组页签）。规划：主导航收敛为 **工作台、AI 助手、文档资料、随记、设置**。
 
-| 组 | 路径 | 名称 | 建议处置 |
+处置词表（固定三类，供后续任务机械提取）：**保留**（页面与入口原样保留）、**重定向**（旧直达链接引导到收敛后的新入口）、**下线提示**（入口改为提示功能已下线，数据保留不删）。
+
+| 组 | 路径 | 名称 | 处置 |
 | --- | --- | --- | --- |
 | 工作区 | `/` | 工作台 | 保留（卡片收敛，见下） |
 | 工作区 | `/chat` | AI 助手 | 保留 |
 | 工作区 | `/task` | Agent | 保留（挂在助手入口下） |
-| 工作区 | `/briefs` | 简报与总结 | 合并：历史迁入文档页；`/briefs/new`、`/briefs/{id}` 直达链接引导到新入口 |
+| 工作区 | `/briefs` | 简报与总结 | 重定向（简报历史合并进文档页；`/briefs/new`、`/briefs/{id}` 引导到新入口） |
 | 工作区 | `/daily` | AI 日报 | 下线提示 |
 | 工作区 | `/documents` | 文档资料 | 保留（承接简报历史） |
 | 工作区 | `/notes` | 随记 | 保留 |
 | 工作区 | `/articles` | 知识专栏 | 下线提示（`/articles/{id}` 由 `getPage` 归并到 `/articles`） |
-| 资产库 | `/assets/prompts` | Prompt 模板 | 合并到助手入口；旧链接引导 |
-| 资产库 | `/assets/skills` | Skills / 工作流 | 合并到助手入口；旧链接引导 |
+| 资产库 | `/assets/prompts` | Prompt 模板 | 重定向（引导到助手入口） |
+| 资产库 | `/assets/skills` | Skills / 工作流 | 重定向（引导到助手入口） |
 | 资产库 | `/assets/collections` | 收藏 | 下线提示（数据保留在 `bookmarks`/`snippets`） |
 | 连接与动态 | `/connections/activity` | 变更与消息流 | 下线提示 |
 | 连接与动态 | `/connections/trending` | GitHub 热榜 | 下线提示 |
@@ -53,9 +55,18 @@
 
 - `resolveWorkspaceRoute`（navigation.ts:39）：`/connections/platforms` → `/settings?section=integrations`，需保留该重定向或等价引导。
 - `getPage`（navigation.ts:43-51）把 `/articles/{id}`、`/briefs/{id}`（含 `/briefs/new`）、`/jobs/{id}` 归并到父级；删除条目后这些 hash 直达会落到「返回工作台」兜底（App.tsx:161）。
-- 设置页两个导航开关：`mini-paw:show-career-navigation`（App.tsx:39/58-64、SettingsPage 传 `showCareerNav`）与 `mini-paw:show-activity-navigation`（App.tsx:66-74）。收敛后应移除开关与读取逻辑。
-- 顶栏工具：`PageSearch`（搜索关键词表在 WorkspaceNavigation.tsx，如 `"/articles": "文章 专栏 博客 blog articles"`）与 `Bell`（固定链接 `#/connections/activity`，WorkspaceNavigation.tsx:128-132）都指向待下线页面；Bell 无轮询请求，仅导航。
-- App.tsx 布局类名串（107/109 行）硬编码了全部 sunset 路径，属连带清理点。
+
+### 按文件分类的清理清单（后续实现任务的主要操作表）
+
+| 文件 | 待清理项 | 归属 |
+| --- | --- | --- |
+| `web/src/App.tsx:107/109` | 布局类名串硬编码全部 sunset 路径 | 导航收敛 |
+| `web/src/App.tsx:39/58-74` | `mini-paw:show-career-navigation` / `mini-paw:show-activity-navigation` 读取与开关传递（对应 SettingsPage props） | 导航收敛 |
+| `web/src/App.tsx:51-56/106` | `/api/collections` 徽标 fetch + `mini-paw:collections-changed` 刷新 | 收藏下线 |
+| `web/src/features/workspace/WorkspaceNavigation.tsx` | `PageSearch` 关键词表含 `/articles` 等 sunset 条目；`Bell` 固定链接 `#/connections/activity`（128-132，无轮询请求） | 导航收敛 |
+| `server/app.py:84-87` | `/api/resume-versions/upload` 的 body-limit 例外（10 MiB + 16 KiB + 1） | 简历下线 |
+| `server/app.py:161` | no-store 前缀清单中 `/api/github`、`/api/articles` 随路由移除 | 后端下线 |
+| `web/src/features/workspace/examples.ts` | import daily 类型（`DailyArchiveEntry/DailyReport`）作预览示例，属 sunset 侧文件 | 日报下线 |
 
 ## 二、首页与页内交叉链接盘点
 
@@ -79,7 +90,7 @@
 - `JobBoard.tsx:193`：`POST /api/daily-todos`（求职页把跟进任务写进日报待办）——两模块同下线，无保留侧影响。
 - `skills/api.ts:96` 与 `prompts/api.ts:42`：`#/task`、`#/chat`（均指向保留入口，无需处理）。
 - 未发现 documents/notes/chat 向 `/daily`、`/articles`、`/connections/*` 的出链（grep 全量核对）。
-- `web/src/features/workspace/examples.ts` 引用 daily 的类型（`DailyArchiveEntry/DailyReport`）作预览示例，属 sunset 侧文件。
+- `web/src/features/workspace/examples.ts` 引用 daily 的类型作预览示例（清理项见清理清单表）。
 - 提醒组件 `features/reminders/Reminders.tsx` 被 sunset 页面使用，本身无出链。
 
 ## 三、专用 API 与后台请求盘点
@@ -104,11 +115,11 @@
 
 - `DailyClient()`、`TrendingClient()`：无轮询，仅实例化挂 `app.state`；`github_startup_cleanup(db_path, keychain)` 启动时清理未激活钥匙串残留，失败仅 warning。
 - `interrupt_running` ×3（briefs/chat/tasks）：保留侧行为。
-- 无 cron/interval 后台任务。✅（与依赖图一致）
+- 无 cron/interval 后台任务（与依赖图一致）。
 
-### 中间件相关（app.py）
+### 中间件相关（app.py，清理项见上文清理清单表）
 
-- body-limit 例外（84-87 行）：`/api/sources/import` 10 MiB；`/api/resume-versions/upload` 10 MiB + 16 KiB + 1——后者随 resumes 下线后可删。
+- body-limit 例外（84-87 行）：`/api/sources/import` 10 MiB；`/api/resume-versions/upload` 10 MiB + 16 KiB + 1。
 - no-store 前缀（161 行）：`/api/settings /api/tasks /api/skills /api/github /api/notes /api/articles /api/briefs /api/documents /api/document-folders`——sunset 侧仅 `/api/github`、`/api/articles`；`/api/reminders`、`/api/daily-todos`、`/api/collections`、`/api/jobs`、`/api/resume-versions` 不在清单内。
 
 ### 前端自动请求（命中 sunset API 的挂载期请求）
@@ -162,7 +173,13 @@
   - sunset 模块行数（=保留基线）：`brief_runs` 2、`jobs` 0、`resume_versions` 1、`applications` 0、`reminders` 0、`workspace_reminders` 0、`daily_todos` 0、`bookmarks` 0、`snippets` 0、`articles` 4、`github_connection` 1、`github_credential_refs` 1、`github_tracking` 0、`github_cache_pages` 5、`github_repo_preferences` 0、`github_local_read` 0、`chat_sessions` 18、`notes` 0、`prompt_templates` 3、`skills` 3、`documents` 2、`document_versions` 0、`user_version` 28。
 - 后续正式备份操作路径（下线执行日）：设置页「导出备份」（`POST /api/settings/workspace/backup`，生成中被 409 拦截），zip 保存到用户指定位置；`sources/` 建议另行整目录复制。
 
+**持久化副本（正本）**：`/private/tmp` 在 macOS 重启后会被系统清理，上面的 zip 只是验证副本。已将同一产物复制到持久位置并核对一致（sha256 相同）：
+
+- 路径：`~/Library/Application Support/mini-paw-backups-preconsolidation/mini-paw-preconsolidation-20261201.zip`（2,631,707 B；位于实例数据目录 `~/Library/Application Support/mini-paw/` 之外，不会被备份工具管理或误改）
+- sha256：`c880ced83914d24d2dcae2af58286e7c69fd59072834eef1e08b6cc4d5fb0d16`（与 `/private/tmp/mp-consolidation-backup/` 副本逐字节一致）
+- **警告：`/private/tmp/mp-consolidation-backup/` 下的副本随时可能随重启丢失，重启/清理前不构成备份；在下次「下线执行日刷新」之前，以上持久化副本是唯一正本。**
+
 ## 待人工 / 后续任务输入
 
-- 下线执行日需重新制作当天备份（本产物是 2026-12-01 基线，验证方法与脚本路径如上）。
+- 下线执行日需重新制作当天备份并再次落到持久位置（本产物是 2026-12-01 基线，验证方法与脚本路径如上）。
 - `articles` 4 行、`brief_runs` 2 条、`chat_sessions` 18 个是本机唯一有内容的 sunset 相关数据；GitHub 连接含 1 条钥匙串引用，下线时决定是否清除凭据。
