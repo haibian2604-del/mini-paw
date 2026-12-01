@@ -33,6 +33,8 @@ export type RoleForm = RolePresetInput & { id?: string };
 
 const ROLE_GONE = "所选角色已删除，请重新选择。";
 const SKILL_GONE = "所选 Skill 已不存在，请重新选择。";
+// 一级资料库：根目录（未分类）不能作为 Agent 工作目录。
+const ROOT_FOLDER_ID = "00000000-0000-4000-8000-0000000000f0";
 
 export type TaskView = {
   tasks: Task[];
@@ -59,11 +61,10 @@ export type TaskView = {
   skillsError?: string;
   // 本次计划选用的 Skill；"" = 不选。
   skillId: string;
-  // Agent 工作目录：目录树、所选目录（"" = 不使用目录，走手选资料）与推荐片段。
+  // Agent 工作目录：一级目录列表、所选目录（"" = 不使用目录，走手选资料）与推荐片段。
   folders: WorkspaceFolder[];
   foldersError?: string;
   folderId: string;
-  includeDescendants: boolean;
   suggestions: WorkspaceSuggestion[];
   suggestTotal: number;
   suggestTruncated: boolean;
@@ -126,7 +127,6 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let folders: WorkspaceFolder[] = [];
   let foldersError: string | undefined;
   let folderId = "";
-  let includeDescendants = false;
   let suggestions: WorkspaceSuggestion[] = [];
   let suggestTotal = 0;
   let suggestTruncated = false;
@@ -150,7 +150,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
       tasks, task, phase, planText, stepOutputs, activeStep, runningSources, error, busy: abort !== undefined, stale,
       roles, rolesError, roleId, roleChosen, roleForm, roleError, roleNotice, roleSaving,
       skills, skillsError, skillId,
-      folders, foldersError, folderId, includeDescendants, suggestions, suggestTotal, suggestTruncated,
+      folders, foldersError, folderId, suggestions, suggestTotal, suggestTruncated,
       suggestLoading, suggestError, checked,
       changes, changesBatch, changesError, changeChecked, changeSkipped, changeApplying,
       confirmed: suggestions
@@ -333,7 +333,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     checked = [];
   }
 
-  // 重新允许一次自动推荐（换目录、开关子目录或打开任务后）。
+  // 重新允许一次自动推荐（换目录或打开任务后）。
   function rearmAuto() {
     autoKey = "";
   }
@@ -342,8 +342,10 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     try {
       folders = await deps.listFolders();
       foldersError = undefined;
-      // 已选目录被删除后回退到不使用目录。
-      if (folderId && !folders.some((folder) => folder.id === folderId)) { folderId = ""; clearSuggestions(); rearmAuto(); }
+      // 已选目录被删除（或旧版本记忆的根目录）后回退到不使用目录：工作目录只能是一级文件夹。
+      if (folderId && !folders.some(({ id }) => id === folderId && id !== ROOT_FOLDER_ID)) {
+        folderId = ""; clearSuggestions(); rearmAuto();
+      }
     } catch (err) {
       folders = [];
       foldersError = err instanceof Error ? err.message : "无法读取文件夹。";
@@ -359,21 +361,13 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     notify();
   }
 
-  function setIncludeDescendants(value: boolean) {
-    if (abort || includeDescendants === value) return;
-    includeDescendants = value;
-    clearSuggestions();
-    rearmAuto();
-    notify();
-  }
-
   function suggest(goal: string): Promise<void> {
     if (!folderId || !goal.trim()) return Promise.resolve();
     const seq = ++suggestSeq;
-    const request = { folder_id: folderId, include_descendants: includeDescendants, goal };
+    const request = { folder_id: folderId, goal };
     suggestLoading = true;
     suggestError = undefined;
-    autoKey = `${folderId}|${includeDescendants}`;
+    autoKey = folderId;
     notify();
     return deps.suggestWorkspace(request).then((result) => {
       if (seq !== suggestSeq) return; // 迟到的旧响应直接丢弃
@@ -392,7 +386,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   }
 
   function autoSuggest(goal: string): Promise<void> {
-    if (!folderId || !goal.trim() || autoKey === `${folderId}|${includeDescendants}`) return Promise.resolve();
+    if (!folderId || !goal.trim() || autoKey === folderId) return Promise.resolve();
     return suggest(goal);
   }
 
@@ -491,7 +485,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   }
 
   async function plan(goal: string, modelProfileId?: string, effort: ReasoningEffort = "default",
-                      workspace?: { folderId: string; includeDescendants: boolean }, selectedSkillIds?: string[]) {
+                      workspace?: { folderId: string }, selectedSkillIds?: string[]) {
     if (abort || !goal.trim()) return;
     const request: PlanRequest = { request_id: crypto.randomUUID(), goal };
     if (modelProfileId) request.model_profile_id = modelProfileId;
@@ -499,9 +493,8 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     if (roleId) request.role_preset_id = roleId;
     if (selectedSkillIds !== undefined) request.skill_ids = selectedSkillIds;
     if (workspace) {
-      // 工作目录任务：目录、子目录开关与勾选确认的片段一起提交；服务端会重新复核指纹。
+      // 工作目录任务：一级目录与勾选确认的片段一起提交；服务端会重新复核指纹。
       request.folder_id = workspace.folderId;
-      if (workspace.includeDescendants) request.include_descendants = true;
       request.confirmed_sources = suggestions
         .filter((fragment) => checked.includes(fragment.document_id))
         .map(({ source_id, document_id, fingerprint, text }) => ({ source_id, document_id, fingerprint, text }));
@@ -638,7 +631,7 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
     view, load, open, plan, run, stop, reload,
     loadRoles, selectRole, editRole, setRoleForm, closeRoleForm, saveRole, deleteRole,
     loadSkills, selectSkill, adoptSkill,
-    loadFolders, selectFolder, setIncludeDescendants, suggest, autoSuggest, toggleFragment,
+    loadFolders, selectFolder, suggest, autoSuggest, toggleFragment,
     toggleChange, applyChanges,
   };
 }

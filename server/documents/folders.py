@@ -79,17 +79,6 @@ def count_documents(connection, folder_id: str) -> int:
         f"SELECT COUNT(*) FROM documents WHERE trashed_at IS NULL AND ({condition})", (folder_id,)).fetchone()[0]
 
 
-def descendants(connection, folder_id: str) -> set[str]:
-    found: set[str] = set()
-    frontier = [folder_id]
-    while frontier:
-        marks = ",".join("?" * len(frontier))
-        rows = connection.execute(f"SELECT id FROM document_folders WHERE parent_id IN ({marks})", frontier).fetchall()
-        frontier = [row["id"] for row in rows if row["id"] not in found]
-        found.update(frontier)
-    return found
-
-
 def folder_path(db_path, folder_id: str) -> str:
     """根到目标文件夹的名称路径快照（斜杠连接），供任务固化历史展示。"""
     with closing(connect(db_path)) as connection:

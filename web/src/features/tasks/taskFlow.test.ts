@@ -948,11 +948,13 @@ test("workspace suggest checks all fragments by default and the plan request car
   ]);
   flow.toggleFragment("d2");
   expect(flow.view().confirmed).toEqual([{ source_id: "S1", name: "周报.md", text: "周报片段" }]);
-  await flow.plan("整理周报", undefined, "default", { folderId: "f1", includeDescendants: true });
+  await flow.plan("整理周报", undefined, "default", { folderId: "f1" });
   expect(planBodies[0]).toMatchObject({
-    folder_id: "f1", include_descendants: true,
+    folder_id: "f1",
     confirmed_sources: [{ source_id: "S1", document_id: "d1", fingerprint: FRAGMENTS[0]!.fingerprint, text: "周报片段" }],
   });
+  // 一级目录：请求不再携带 include_descendants。
+  expect("include_descendants" in planBodies[0]!).toBe(false);
   expect(flow.view().phase).toBe("ready");
 });
 
@@ -982,7 +984,7 @@ test("a stale suggest response is discarded by sequence", async () => {
 test("auto suggest fires once per folder scope and only with folder and goal", async () => {
   const suggestWorkspace = vi.fn(async (_body: SuggestRequest) => ({ fragments: FRAGMENTS, total_matched: 2, truncated: false }));
   const deps = storeDeps({ tasks: [] }, {}, {}, {}, {
-    listFolders: async () => [workspaceFolder("f1"), workspaceFolder("f2", "目录f2", "f1")],
+    listFolders: async () => [workspaceFolder("f1"), workspaceFolder("f2", "目录f2")],
     suggestWorkspace,
   });
   const flow = createTaskFlow(deps, () => {});
@@ -999,7 +1001,8 @@ test("auto suggest fires once per folder scope and only with folder and goal", a
   flow.selectFolder("f2");
   await flow.autoSuggest("换个说法");
   expect(suggestWorkspace).toHaveBeenCalledTimes(2); // 换了目录重新推荐
-  expect(suggestWorkspace.mock.calls[1]![0]).toEqual({ folder_id: "f2", include_descendants: false, goal: "换个说法" });
+  expect(suggestWorkspace.mock.calls[0]![0]).toEqual({ folder_id: "f1", goal: "整理周报" });
+  expect(suggestWorkspace.mock.calls[1]![0]).toEqual({ folder_id: "f2", goal: "换个说法" });
 });
 
 test("plan without a folder keeps the legacy request shape", async () => {
@@ -1032,11 +1035,33 @@ test("a workspace_stale plan response clears the fragments and asks to re-confir
   await flow.loadFolders();
   flow.selectFolder("f1");
   await flow.suggest("整理周报");
-  await flow.plan("整理周报", undefined, "default", { folderId: "f1", includeDescendants: false });
+  await flow.plan("整理周报", undefined, "default", { folderId: "f1" });
   expect(flow.view()).toMatchObject({
     phase: "idle", error: "所选资料已变动，请重新确认。",
     suggestions: [], checked: [],
   });
+});
+
+test("a stale prefilled folder (root or deleted) clears on folder load with its suggestions", async () => {
+  const ROOT = "00000000-0000-4000-8000-0000000000f0";
+  const deps = storeDeps({ tasks: [] }, {}, {}, {}, {
+    listFolders: async () => [workspaceFolder("f1", "产品设计", ROOT)],
+    suggestWorkspace: async () => ({ fragments: FRAGMENTS, total_matched: 2, truncated: false }),
+  });
+  const flow = createTaskFlow(deps, () => {});
+  // 旧版本的记忆 / 旧任务可能预填根目录或已删除目录。
+  flow.selectFolder(ROOT);
+  await flow.suggest("整理周报");
+  expect(flow.view().suggestions).toHaveLength(2);
+  await flow.loadFolders();
+  expect(flow.view()).toMatchObject({ folderId: "", suggestions: [], checked: [] });
+  flow.selectFolder("removed");
+  await flow.loadFolders();
+  expect(flow.view().folderId).toBe("");
+  // 一级目录照常保留。
+  flow.selectFolder("f1");
+  await flow.loadFolders();
+  expect(flow.view().folderId).toBe("f1");
 });
 
 test("opening a task keeps the folder but clears the fragments for re-confirmation", async () => {

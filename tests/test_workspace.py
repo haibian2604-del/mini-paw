@@ -21,6 +21,8 @@ ROOT = "00000000-0000-4000-8000-0000000000f0"
 SUGGEST_PATH = "/api/tasks/workspace/suggest"
 PLAN_PATH = "/api/tasks/plan/stream"
 STALE_MESSAGE = "所选资料已变动，请重新确认。"
+ROOT_MESSAGE = "工作目录只能选择一级文件夹，不能选择根目录。"
+REPLAN_MESSAGE = "目录范围规则已更新，请重新选择工作目录并规划。"
 
 
 def setup_library(tmp_path):
@@ -52,10 +54,12 @@ def setup_library(tmp_path):
     return settings, db, source, ids
 
 
-def suggest(client, folder_id, goal, include_descendants=False):
-    return client.post(SUGGEST_PATH, headers=HEADERS, json={
-        "folder_id": folder_id, "include_descendants": include_descendants, "goal": goal,
-    })
+def suggest(client, folder_id, goal, include_descendants=None):
+    """include_descendants 仅在显式传入时发送：旧客户端兼容字段，省略与 false 等价。"""
+    body = {"folder_id": folder_id, "goal": goal}
+    if include_descendants is not None:
+        body["include_descendants"] = include_descendants
+    return client.post(SUGGEST_PATH, headers=HEADERS, json=body)
 
 
 def fingerprint_for(document_id: str, file: Path, text: str) -> str:
@@ -77,9 +81,8 @@ def run_path(task_id):
     return f"/api/tasks/{task_id}/run/stream"
 
 
-async def fetch_suggestion(app, folder_id, goal, include_descendants=False):
-    async with StreamConnection(app, {"folder_id": folder_id, "include_descendants": include_descendants, "goal": goal},
-                                SUGGEST_PATH) as call:
+async def fetch_suggestion(app, folder_id, goal):
+    async with StreamConnection(app, {"folder_id": folder_id, "goal": goal}, SUGGEST_PATH) as call:
         assert call.status == 200
         return await call.json()
 
@@ -106,26 +109,29 @@ def test_suggest_respects_scope_and_returns_fingerprints(tmp_path):
     with TestClient(create_app(settings), base_url=ORIGIN) as client:
         direct = suggest(client, ids["design"], "周报 深度")
         assert direct.status_code == 200
-        # 不含子文件夹：只推荐产品设计直属资料；兄弟文件夹、回收站与根目录资料都不出现。
+        # 一级范围：只推荐产品设计直属资料；兄弟文件夹、根目录（未分类）资料都不出现。
         assert direct.json() == {"fragments": [{
             "source_id": "S1", "document_id": ids["weekly"], "document_name": "周报.md",
             "fingerprint": fingerprint_for(ids["weekly"], source / "周报.md", "本周周报完成。"),
             "text": "本周周报完成。",
         }], "total_matched": 1, "truncated": False}
 
-        wider = suggest(client, ROOT, "周报 深度", True).json()  # 根目录 + 全部后代 = 所有文件夹
-        # 关键词命中更多者排前：深度报告同时命中「深度」「周报」。
-        assert [item["document_name"] for item in wider["fragments"]] == ["深度报告.md", "周报.md"]
-        assert wider["total_matched"] == 2 and wider["truncated"] is False
-
-        # 根目录只看直属资料（含 NULL folder_id 的历史资料）。
+        # 根目录与递归范围都不能再作为工作目录：建议只接受真实一级文件夹 ID。
         root_only = suggest(client, ROOT, "周报")
-        assert root_only.json() == {"fragments": [], "total_matched": 0, "truncated": False}
-        assert suggest(client, ROOT, "随笔").json()["fragments"][0]["document_id"] == ids["root"]
+        assert root_only.status_code == 422
+        assert root_only.json() == {"error": {"code": "folder_root_only", "message": ROOT_MESSAGE}}
+        wider = suggest(client, ROOT, "周报 深度", True)
+        assert wider.status_code == 422
+        recursive = suggest(client, ids["design"], "周报", True)
+        assert recursive.status_code == 422
+        assert recursive.json()["error"]["code"] == "include_descendants_unsupported"
+
+        # 未分类（根）资料永远不会进入推荐范围。
+        assert suggest(client, ids["review"], "随笔").json() == {"fragments": [], "total_matched": 0, "truncated": False}
 
         with closing(connect(db)) as connection, connection:
             connection.execute("UPDATE documents SET trashed_at='2026-01-02T00:00:00+00:00' WHERE id=?", (ids["deep"],))
-        assert [item["document_name"] for item in suggest(client, ROOT, "周报 深度", True).json()["fragments"]] == ["周报.md"]
+        assert suggest(client, ids["review"], "深度").json() == {"fragments": [], "total_matched": 0, "truncated": False}
 
 
 def test_suggest_orders_by_score_caps_at_four_and_truncates_text(tmp_path):
@@ -156,12 +162,12 @@ def test_suggest_empty_scope_unknown_folder_and_invalid_goal(tmp_path):
         assert suggest(client, ids["design"], "   ").status_code == 422
 
 
-async def plan_workspace(app, db, suggestion, folder_id, request_id="req-w1", include_descendants=True, mutate=None):
+async def plan_workspace(app, db, suggestion, folder_id, request_id="req-w1", mutate=None):
     confirmed = confirmed_of(suggestion["fragments"])
     if mutate:
         mutate(confirmed)
     body = {"request_id": request_id, "goal": "整理周报与深度报告", "folder_id": folder_id,
-            "include_descendants": include_descendants, "confirmed_sources": confirmed}
+            "confirmed_sources": confirmed}
     async with StreamConnection(app, body, PLAN_PATH) as call:
         assert call.status == 200
         return (await drain(call))["id"]
@@ -175,8 +181,8 @@ def test_confirmed_fragments_reach_plan_and_run_messages_with_snapshot(tmp_path)
         app = create_app(settings)
         async with app.router.lifespan_context(app):
             app.state.model_stream = capturing_model(plan_seen, "PLAN")
-            suggestion = await fetch_suggestion(app, ROOT, "周报 深度", True)
-            task_id = await plan_workspace(app, db, suggestion, ROOT)
+            suggestion = await fetch_suggestion(app, ids["design"], "周报 深度")
+            task_id = await plan_workspace(app, db, suggestion, ids["design"], request_id="req-w1")
             assert repo.get_task(db, task_id)["status"] == "awaiting_confirmation"
             app.state.model_stream = capturing_model(run_seen)
             async with StreamConnection(app, {"sources": sources_of(suggestion["fragments"]), "workspace": True},
@@ -190,13 +196,13 @@ def test_confirmed_fragments_reach_plan_and_run_messages_with_snapshot(tmp_path)
                                                 "step_started", "delta", "step_completed", "completed"]
         assert stream[0][1] == {"id": task_id} and stream[-1][1] == {"id": task_id}
         assert (task["status"], task["folder_id"], task["folder_path"], task["include_descendants"]) == \
-            ("completed", ROOT, "全部文档", True)
+            ("completed", ids["design"], "全部文档/产品设计", False)
         # 确认片段按服务端复核结果入库，并补上资料名称。
         assert task["confirmed_sources"] == [
             {"source_id": fragment["source_id"], "document_id": fragment["document_id"],
              "fingerprint": fragment["fingerprint"], "name": fragment["document_name"], "text": fragment["text"]}
             for fragment in suggestion["fragments"]]
-        assert task["source_names"] == ["深度报告.md", "周报.md"]
+        assert task["source_names"] == ["周报.md"]
         # 计划消息带上确认片段（字段与旧来源一致：source_id/name/text），系统提示词不变。
         plan_payload = json.loads(plan_seen[0][1]["content"])
         assert plan_payload == {"goal": "整理周报与深度报告", "sources": sources_of(suggestion["fragments"])}
@@ -204,7 +210,7 @@ def test_confirmed_fragments_reach_plan_and_run_messages_with_snapshot(tmp_path)
         # 每一步的执行消息都带全部确认片段。
         for call in run_seen:
             assert json.loads(call[1]["content"])["sources"] == sources_of(suggestion["fragments"])
-        assert task["result"] == "输出2"
+        assert task["result"] == "输出2"  # 两个步骤逐步执行，结果取最后一步输出
 
         # HTTP 边界：片段不外泄，目录快照可见。
         with TestClient(create_app(settings), base_url=ORIGIN) as client:
@@ -212,8 +218,8 @@ def test_confirmed_fragments_reach_plan_and_run_messages_with_snapshot(tmp_path)
             listing = client.get("/api/tasks").json()["items"]
         for payload in [detail, *listing]:
             assert "confirmed_sources" not in payload and "confirmed_sources_json" not in payload
-            assert payload["folder_id"] == ROOT and payload["folder_path"] == "全部文档"
-            assert payload["include_descendants"] is True
+            assert payload["folder_id"] == ids["design"] and payload["folder_path"] == "全部文档/产品设计"
+            assert payload["include_descendants"] is False
         assert "skill_snapshot" in detail
     asyncio.run(scenario())
 
@@ -314,6 +320,148 @@ def test_workspace_plan_requires_folder_and_confirmed_sources_together(tmp_path,
     asyncio.run(scenario())
 
 
+def test_plan_rejects_root_folder_and_recursion(tmp_path):
+    """根 ID 与 include_descendants=true 都在占用名额、创建任务前拒绝。"""
+    settings, db, source, ids = setup_library(tmp_path)
+
+    async def scenario():
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            app.state.model_stream = forbidden_model
+            root_body = {"request_id": "req-root", "goal": "整理周报", "folder_id": ROOT,
+                         "confirmed_sources": [{"source_id": "S1", "document_id": ids["weekly"],
+                                                "fingerprint": "0" * 32, "text": "片段"}]}
+            status, payload = await fetch_json(app, root_body, PLAN_PATH)
+            assert status == 422
+            assert payload == {"error": {"code": "folder_root_only", "message": ROOT_MESSAGE}}
+            recursive_body = {"request_id": "req-recursive", "goal": "整理周报", "folder_id": ids["design"],
+                              "include_descendants": True,
+                              "confirmed_sources": [{"source_id": "S1", "document_id": ids["weekly"],
+                                                     "fingerprint": "0" * 32, "text": "片段"}]}
+            status, payload = await fetch_json(app, recursive_body, PLAN_PATH)
+            assert status == 422
+            assert payload["error"]["code"] == "include_descendants_unsupported"
+            assert app.state.generation_busy is False
+        with closing(connect(db)) as connection:
+            assert connection.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 0
+    asyncio.run(scenario())
+
+
+def test_plan_accepts_explicit_include_descendants_false(tmp_path):
+    """老客户端兼容：显式 include_descendants=false 与省略等价，正常规划与执行。"""
+    settings, db, source, ids = setup_library(tmp_path)
+
+    async def scenario():
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            app.state.model_stream = capturing_model([], "PLAN")
+            suggestion = await fetch_suggestion(app, ids["design"], "周报")
+            confirmed = confirmed_of(suggestion["fragments"])
+            body = {"request_id": "req-compat", "goal": "整理周报", "folder_id": ids["design"],
+                    "include_descendants": False, "confirmed_sources": confirmed}
+            async with StreamConnection(app, body, PLAN_PATH) as call:
+                assert call.status == 200
+                task_id = (await drain(call))["id"]
+            app.state.model_stream = capturing_model([])
+            async with StreamConnection(app, {"sources": sources_of(suggestion["fragments"]), "workspace": True},
+                                        run_path(task_id)) as run_call:
+                assert run_call.status == 200
+                await drain(run_call)
+        task = repo.get_task(db, task_id)
+        assert (task["status"], task["folder_path"], task["include_descendants"]) == ("completed", "全部文档/产品设计", False)
+    asyncio.run(scenario())
+
+
+def legacy_task(db, task_id, request_id, folder_id, folder_path, include_descendants):
+    """直接以旧客户端形态入库一个待执行任务（迁移前的递归 / 根目录绑定）。"""
+    task = repo.create_task(db, task_id, request_id, "整理周报", "test-model",
+                            folder_id=folder_id, folder_path=folder_path,
+                            confirmed_sources_json=json.dumps([
+                                {"source_id": "S1", "document_id": "legacy-doc",
+                                 "fingerprint": "0" * 32, "text": "片段"}]))
+    if include_descendants:
+        with closing(connect(db)) as connection, connection:
+            connection.execute("UPDATE tasks SET include_descendants=1 WHERE id=?", (task_id,))
+    assert repo.save_plan(db, task_id, [{"index": 1, "title": "标题", "description": "描述"}])
+    return task
+
+
+@pytest.mark.parametrize("folder_id,folder_path,include_descendants", [
+    ("00000000-0000-4000-8000-0000000000f0", "全部文档", False),
+    ("legacy-folder", "产品设计", True),
+])
+def test_legacy_pending_task_requires_replan(tmp_path, folder_id, folder_path, include_descendants):
+    """旧的递归或根目录绑定任务：执行返回 409 并提示重新选择工作目录，任务保持待确认。"""
+    settings, db, source, ids = setup_library(tmp_path)
+
+    async def scenario():
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            app.state.model_stream = forbidden_model
+            legacy_task(db, "t-legacy", "req-legacy", folder_id, folder_path, include_descendants)
+            status, payload = await fetch_json(app, {"sources": [{"source_id": "S1", "name": "周报.md", "text": "片段"}],
+                                                     "workspace": True}, run_path("t-legacy"))
+            assert status == 409
+            assert payload == {"error": {"code": "workspace_replan_required", "message": REPLAN_MESSAGE}}
+            assert app.state.generation_busy is False
+        assert repo.get_task(db, "t-legacy")["status"] == "awaiting_confirmation"
+    asyncio.run(scenario())
+
+
+def test_first_level_task_survives_rename_and_still_rechecks_by_reference(tmp_path):
+    """迁移后文件夹 ID 不变：改名不影响旧任务按原引用复核；folder_path 快照保持规划时原样。"""
+    settings, db, source, ids = setup_library(tmp_path)
+
+    async def scenario():
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            app.state.model_stream = capturing_model([], "PLAN")
+            suggestion = await fetch_suggestion(app, ids["design"], "周报")
+            task_id = await plan_workspace(app, db, suggestion, ids["design"], request_id="req-rename")
+        # 目录被改名（提升后的一级目录照常可改名），任务引用的 ID 不变。
+        with TestClient(create_app(settings), base_url=ORIGIN) as client:
+            renamed = client.patch(f"/api/document-folders/{ids['design']}", json={"name": "产品与设计"},
+                                   headers=HEADERS)
+            assert renamed.status_code == 200
+            detail = client.get(f"/api/tasks/{task_id}").json()
+        assert detail["folder_path"] == "全部文档/产品设计"  # 快照原样返回，不随目录改名变化
+        assert detail["include_descendants"] is False
+        resumed = create_app(settings)
+        async with resumed.router.lifespan_context(resumed):
+            resumed.state.model_stream = capturing_model([])
+            async with StreamConnection(resumed, {"sources": sources_of(suggestion["fragments"]), "workspace": True},
+                                        run_path(task_id)) as run_call:
+                assert run_call.status == 200
+                await drain(run_call)
+        assert repo.get_task(db, task_id)["status"] == "completed"
+    asyncio.run(scenario())
+
+
+def test_document_moved_out_of_task_folder_stales_run(tmp_path):
+    """资料移出任务目录后执行：复核拒绝（workspace_stale），任务保持待确认。"""
+    settings, db, source, ids = setup_library(tmp_path)
+
+    async def scenario():
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            app.state.model_stream = capturing_model([], "PLAN")
+            suggestion = await fetch_suggestion(app, ids["design"], "周报")
+            task_id = await plan_workspace(app, db, suggestion, ids["design"], request_id="req-move")
+        with TestClient(create_app(settings), base_url=ORIGIN) as client:
+            moved = client.patch(f"/api/documents/{ids['weekly']}", json={"folder_id": ids["review"]}, headers=HEADERS)
+            assert moved.status_code == 200
+        resumed = create_app(settings)
+        async with resumed.router.lifespan_context(resumed):
+            resumed.state.model_stream = forbidden_model
+            status, payload = await fetch_json(resumed, {"sources": sources_of(suggestion["fragments"]),
+                                                         "workspace": True}, run_path(task_id))
+            assert status == 409
+            assert payload == {"error": {"code": "workspace_stale", "message": STALE_MESSAGE}}
+            assert resumed.state.generation_busy is False
+        assert repo.get_task(db, task_id)["status"] == "awaiting_confirmation"
+    asyncio.run(scenario())
+
+
 def test_legacy_plan_stays_outside_workspace(tmp_path):
     settings, db = prepare(tmp_path)
 
@@ -344,8 +492,7 @@ def test_run_revalidates_confirmed_sources_after_restart(tmp_path):
         async with app.router.lifespan_context(app):
             app.state.model_stream = capturing_model([], "PLAN")
             suggestion = await fetch_suggestion(app, ids["design"], "周报")
-            task_id = await plan_workspace(app, db, suggestion, ids["design"], request_id="req-restart",
-                                           include_descendants=False)
+            task_id = await plan_workspace(app, db, suggestion, ids["design"], request_id="req-restart")
         with closing(connect(db)) as connection, connection:
             connection.execute("UPDATE documents SET trashed_at='2026-01-02T00:00:00+00:00' WHERE id=?", (ids["weekly"],))
         # 重启后执行：片段失效必须先被复核拒绝，任务保持待确认。
@@ -379,11 +526,11 @@ def test_cross_directory_documents_with_same_display_name_both_confirmable(tmp_p
     with TestClient(create_app(settings), base_url=ORIGIN) as client:
         (source / "同a.md").write_text("概要说明一。", encoding="utf-8")
         (source / "同b.md").write_text("概要说明二。", encoding="utf-8")
-        for name, folder_id in (("同a.md", ids["design"]), ("同b.md", ids["review"])):
-            response = client.post(f"/api/documents?verify_chunks=true&folder_id={folder_id}", headers=HEADERS,
+        for name in ("同a.md", "同b.md"):
+            response = client.post(f"/api/documents?verify_chunks=true&folder_id={ids['design']}", headers=HEADERS,
                                    json={"relative_path": name})
             assert response.status_code == 200, response.text
-        # 不同目录允许同名显示名：两份都应可确认。
+        # 同一目录内允许同名显示名：两份都应可确认（workspace 执行不做名称唯一性约束）。
         with closing(connect(db)) as connection, connection:
             connection.executemany("UPDATE documents SET display_name='概要.md' WHERE relative_path=?",
                                    [("同a.md",), ("同b.md",)])
@@ -393,16 +540,16 @@ def test_cross_directory_documents_with_same_display_name_both_confirmable(tmp_p
         app = create_app(settings)
         async with app.router.lifespan_context(app):
             app.state.model_stream = capturing_model(plan_seen, "PLAN")
-            suggestion = await fetch_suggestion(app, ROOT, "概要", True)
+            suggestion = await fetch_suggestion(app, ids["design"], "概要")
             assert [item["document_name"] for item in suggestion["fragments"]] == ["概要.md", "概要.md"]
-            task_id = await plan_workspace(app, db, suggestion, ROOT, request_id="req-same")
+            task_id = await plan_workspace(app, db, suggestion, ids["design"], request_id="req-same")
             app.state.model_stream = capturing_model(run_seen)
             async with StreamConnection(app, {"sources": sources_of(suggestion["fragments"]), "workspace": True},
                                         run_path(task_id)) as run_call:
                 assert run_call.status == 200
                 await drain(run_call)
         task = repo.get_task(db, task_id)
-        assert task["folder_path"] == "全部文档"
+        assert task["folder_path"] == "全部文档/产品设计"
         assert [item["name"] for item in task["confirmed_sources"]] == ["概要.md", "概要.md"]
         assert task["source_names"] == ["概要.md", "概要.md"]
         assert len(json.loads(run_seen[0][1]["content"])["sources"]) == 2

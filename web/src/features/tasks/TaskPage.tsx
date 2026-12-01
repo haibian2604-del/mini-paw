@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useLoad } from "@/features/careers/api";
-import { exampleFolders, folderRows } from "@/features/documents/DocumentsPage";
+import { exampleFolders, folderRows, ROOT_FOLDER_ID } from "@/features/documents/DocumentsPage";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { ModelSettings } from "@/features/settings/SettingsPage";
 import { getSkill, listSkills, SKILL_SECRET_NOTICE, takePendingSkill } from "@/features/skills/api";
@@ -63,7 +63,7 @@ function TaskSkill({ name }: { name: string | null }) {
   return name ? <p className="text-sm text-muted-foreground">Skill · {name}</p> : null;
 }
 
-// 任务上固化的目录快照：路径与子目录开关；历史无目录任务不显示。
+// 任务上固化的目录快照：路径（含旧任务的子目录标记）；历史无目录任务不显示。
 function TaskFolder({ path, includeDescendants }: { path?: string | null; includeDescendants?: boolean }) {
   return path ? (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -185,7 +185,6 @@ type StageActions = {
   toggleBoundSkill: (id: string) => void;
   adoptSkill: (id: string) => void;
   selectFolder: (id: string) => void;
-  setIncludeDescendants: (value: boolean) => void;
   suggest: () => void;
   toggleFragment: (documentId: string) => void;
   excluded: string[];
@@ -339,17 +338,13 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
             </label>
           </form>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {/* 一级资料库：工作目录只列真实一级文件夹，根目录（未分类）与递归开关都已移除。 */}
             <ChoiceSelect singleLine className="w-48" aria-label="工作目录" value={view.folderId || NO_FOLDER}
               disabled={disabled || view.busy}
               items={[{ value: NO_FOLDER, label: "不使用目录（手选资料）" },
-                ...folderRows(view.folders).map(({ folder, depth }) =>
-                  ({ value: folder.id, label: `${"　".repeat(depth)}${folder.name}` }))]}
+                ...folderRows(view.folders).filter(({ folder }) => folder.id !== ROOT_FOLDER_ID)
+                  .map(({ folder }) => ({ value: folder.id, label: folder.name }))]}
               onValueChange={(id) => actions?.selectFolder(id === NO_FOLDER ? "" : id)} />
-            <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <Checkbox checked={view.includeDescendants} disabled={disabled || view.busy || !view.folderId}
-                onCheckedChange={(value) => actions?.setIncludeDescendants(value === true)} />
-              包含子文件夹
-            </label>
           </div>
           {view.folderId && <section className="space-y-2 border-t pt-3" aria-label="推荐片段">
             <div className="flex items-center justify-between gap-2">
@@ -664,11 +659,11 @@ export function TaskPage({ preview }: { preview: boolean }) {
     if (savedFolder) writeLastFolder(savedFolder);
   }, [savedFolder]);
 
-  // 目录与目标都就绪时自动推荐一次；换范围或手动推荐后不重复触发。
+  // 目录与目标都就绪时自动推荐一次；换目录或手动推荐后不重复触发。
   useEffect(() => {
     if (!flow || view?.task) return;
     void flow.autoSuggest(goal);
-  }, [flow, goal, view?.folderId, view?.includeDescendants, view?.task]);
+  }, [flow, goal, view?.folderId, view?.task]);
 
   useEffect(() => {
     if (!busy) return;
@@ -701,7 +696,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
 
   function beginPlan() {
     if (!flow || !view || view.busy || !goal.trim()) return;
-    const workspace = view.folderId ? { folderId: view.folderId, includeDescendants: view.includeDescendants } : undefined;
+    const workspace = view.folderId ? { folderId: view.folderId } : undefined;
     setNotice("");
     setExcluded([]);
     setEdits({});
@@ -771,9 +766,10 @@ export function TaskPage({ preview }: { preview: boolean }) {
     if (!view?.task) return;
     setGoal(view.task.goal);
     // 重新发起沿用任务的工作目录，但片段已清空：需要重新推荐并确认。
-    if (view.task.folder_id) {
+    // 旧任务的根目录绑定（或已删除目录）不是有效的一级目录：不预填，让用户重新选择。
+    if (view.task.folder_id && view.task.folder_id !== ROOT_FOLDER_ID
+      && view.folders.some(({ id }) => id === view.task!.folder_id)) {
       flow?.selectFolder(view.task.folder_id);
-      flow?.setIncludeDescendants(!!view.task.include_descendants);
     }
     void openTask();
   }
@@ -787,7 +783,6 @@ export function TaskPage({ preview }: { preview: boolean }) {
     adoptSkill: (id) => void flow.adoptSkill(id),
     toggleStep: (id) => setExcluded((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]),
     selectFolder: flow.selectFolder,
-    setIncludeDescendants: flow.setIncludeDescendants,
     suggest: () => { if (goal.trim()) void flow.suggest(goal); },
     toggleFragment: flow.toggleFragment,
     plan: beginPlan,
@@ -831,7 +826,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
   const displayed: TaskView = view ?? {
     tasks: exampleTasks, task: exampleReview, phase: "ready", planText: "", stepOutputs: {}, busy: false, stale: false,
     roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
-    folders: exampleFolders, folderId: "", includeDescendants: false, suggestions: [], suggestTotal: 0,
+    folders: exampleFolders, folderId: "", suggestions: [], suggestTotal: 0,
     suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [],
     changes: [], changesBatch: { pending: 0, applied: 0 }, changeChecked: [], changeSkipped: [], changeApplying: false,
   };

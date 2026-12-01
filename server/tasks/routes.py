@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from server.briefs.routes import ConfirmedSource
 from server.briefs.service import GenerationResponse
-from server.documents.folders import NOT_FOUND, folder_path, get_folder
+from server.documents.folders import NOT_FOUND, ROOT_ID, folder_path, get_folder
 from server.documents.workspace import STALE_MESSAGE, WorkspaceStale, suggest_fragments, validate_confirmed
 from server.settings import resolve_chat_model
 from server.skills.repository import get_skill
@@ -18,6 +18,15 @@ from server.tasks.role_presets import PresetExists, create_preset, delete_preset
 from server.tasks.service import plan_stream, start_run_stream
 
 router = APIRouter(prefix="/api/tasks")
+
+# 一级资料库：工作目录只接受真实一级文件夹 ID；旧客户端的 include_descendants=false 仍可接受。
+ROOT_ONLY_MESSAGE = "工作目录只能选择一级文件夹，不能选择根目录。"
+RECURSIVE_MESSAGE = "已不支持包含子文件夹的目录范围，请只选择单个一级目录。"
+REPLAN_MESSAGE = "目录范围规则已更新，请重新选择工作目录并规划。"
+
+
+def fail(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
 class WorkspaceSource(BaseModel):
@@ -57,6 +66,8 @@ class PlanRequest(BaseModel):
 @router.post("/plan/stream")
 async def plan(selection: PlanRequest, request: Request):
     state = request.app.state
+    if selection.include_descendants:
+        return fail(422, "include_descendants_unsupported", RECURSIVE_MESSAGE)
     profile_id = selection.model_profile_id
     if profile_id is None:
         routing = state.model_routing
@@ -75,12 +86,13 @@ async def plan(selection: PlanRequest, request: Request):
     # 工作目录任务：目录与片段在占用名额、创建任务前复核（角色与 Skill 的 404 在其后）。
     fragments = None
     if selection.folder_id is not None:
+        if selection.folder_id == ROOT_ID:
+            return fail(422, "folder_root_only", ROOT_ONLY_MESSAGE)
         if get_folder(state.db_path, selection.folder_id) is None:
             return JSONResponse({"error": {"code": "folder_not_found", "message": NOT_FOUND}}, status_code=404)
         try:
             fragments = validate_confirmed(state.db_path, state.settings.source_dir,
                                            state.settings.data_dir / "versions", selection.folder_id,
-                                           selection.include_descendants,
                                            [source.model_dump() for source in selection.confirmed_sources])
         except WorkspaceStale:
             return JSONResponse({"error": {"code": "workspace_stale", "message": STALE_MESSAGE}}, status_code=409)
@@ -119,7 +131,6 @@ async def plan(selection: PlanRequest, request: Request):
                     skill_body=skill and skill["body"], reasoning_effort=selection.reasoning_effort,
                     folder_id=selection.folder_id,
                     folder_path=folder_path(state.db_path, selection.folder_id) if selection.folder_id else None,
-                    include_descendants=selection.include_descendants,
                     confirmed_sources_json=json.dumps(fragments, ensure_ascii=False) if fragments else None)
         return GenerationResponse(
             plan_stream(task_id, state.db_path, settings, state.model_stream, selection.reasoning_effort),
@@ -146,10 +157,14 @@ class SuggestRequest(BaseModel):
 @router.post("/workspace/suggest")
 def workspace_suggest(data: SuggestRequest, request: Request):
     state = request.app.state
+    if data.include_descendants:
+        return fail(422, "include_descendants_unsupported", RECURSIVE_MESSAGE)
+    if data.folder_id == ROOT_ID:
+        return fail(422, "folder_root_only", ROOT_ONLY_MESSAGE)
     if get_folder(state.db_path, data.folder_id) is None:
         return JSONResponse({"error": {"code": "folder_not_found", "message": NOT_FOUND}}, status_code=404)
     return suggest_fragments(state.db_path, state.settings.source_dir, state.settings.data_dir / "versions",
-                             data.folder_id, data.include_descendants, data.goal)
+                             data.folder_id, data.goal)
 
 
 class StepEdit(BaseModel):
@@ -205,11 +220,14 @@ async def run(task_id: str, selection: RunRequest, request: Request):
         return JSONResponse({"error": {"code": "generation_busy", "message": "已有生成正在进行，请稍后重试。"}}, status_code=409)
     sources = [source.model_dump() for source in selection.sources]
     if task["folder_id"] is not None:
+        # 一级资料库前的旧任务（递归范围或绑定根目录）已不能按原范围执行：提示重新规划。
+        if task["include_descendants"] or task["folder_id"] == ROOT_ID:
+            return fail(409, "workspace_replan_required", REPLAN_MESSAGE)
         # 工作目录任务：执行前按任务快照复核确认片段；消息与记录的来源以服务端复核结果为准。
         try:
             sources = validate_confirmed(state.db_path, state.settings.source_dir,
                                          state.settings.data_dir / "versions", task["folder_id"],
-                                         task["include_descendants"], task["confirmed_sources"])
+                                         task["confirmed_sources"])
         except WorkspaceStale:
             return JSONResponse({"error": {"code": "workspace_stale", "message": STALE_MESSAGE}}, status_code=409)
     if start_run(state.db_path, task_id, [source["name"] for source in sources], settings.model_id, ids, [step.model_dump() for step in selection.step_edits]) != "started":

@@ -45,7 +45,8 @@ export type Task = {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
-  // 工作目录任务：创建时固化的目录 ID、路径快照与子目录开关；历史无目录任务为 null。
+  // 工作目录任务：创建时固化的目录 ID 与路径快照；历史无目录任务为 null。
+  // include_descendants 是一级资料库之前的旧任务快照字段，仅用于历史展示。
   folder_id?: string | null;
   folder_path?: string | null;
   include_descendants?: boolean;
@@ -66,12 +67,12 @@ export type TaskDetail = Task & { steps: TaskStep[]; skill_snapshot: SkillSnapsh
 export type PlanRequest = {
   reasoning_effort?: ReasoningEffort; request_id: string; goal: string;
   model_profile_id?: string; role_preset_id?: string; skill_id?: string; skill_ids?: string[];
-  // 工作目录任务：目录、子目录开关与本次确认的片段一起提交。
-  folder_id?: string; include_descendants?: boolean; confirmed_sources?: ConfirmedWorkspaceSource[];
+  // 工作目录任务：一级目录与本次确认的片段一起提交（include_descendants 已废弃，不再发送）。
+  folder_id?: string; confirmed_sources?: ConfirmedWorkspaceSource[];
 };
 export type StepEdit = Pick<TaskStep, "id" | "title" | "description">;
 export type RunRequest = { sources: ConfirmedSource[]; step_ids?: string[]; step_edits?: StepEdit[]; model_profile_id?: string; workspace?: boolean };
-export type SuggestRequest = { folder_id: string; include_descendants: boolean; goal: string };
+export type SuggestRequest = { folder_id: string; goal: string };
 
 // 文件变更：Agent 建议的新建/修改/回收操作，用户确认后才应用。
 export type FileChange = {

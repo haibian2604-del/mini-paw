@@ -44,19 +44,19 @@ def create_task(
     db_path: Path, task_id: str, request_id: str, goal: str, model_id: str,
     model_profile_id: str | None = None, role_name: str | None = None, role_instructions: str | None = None,
     skill_name: str | None = None, skill_description: str | None = None, skill_body: str | None = None, reasoning_effort: str = "default",
-    folder_id: str | None = None, folder_path: str | None = None, include_descendants: bool = False,
+    folder_id: str | None = None, folder_path: str | None = None,
     confirmed_sources_json: str | None = None,
 ) -> dict:
     """记录规划模型、所选档案、角色与 Skill 快照；执行时按档案解析并按实际模型覆写 model_id。
-    工作目录任务另固化目录 ID、路径快照、子目录开关与已确认片段。"""
+    工作目录任务另固化目录 ID、路径快照与已确认片段；include_descendants 列只为旧任务快照保留，新任务恒为 0。"""
     with closing(connect(db_path)) as connection, connection:
         connection.execute(
             "INSERT INTO tasks (id,request_id,goal,status,model_id,model_profile_id,role_name,role_instructions,"
             "skill_name,skill_description,skill_body,created_at,reasoning_effort,folder_id,folder_path,"
-            "include_descendants,confirmed_sources_json) VALUES (?,?,?,'planning',?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "include_descendants,confirmed_sources_json) VALUES (?,?,?,'planning',?,?,?,?,?,?,?,?,?,?,?,0,?)",
             (task_id, request_id, goal, model_id, model_profile_id, role_name, role_instructions,
              skill_name, skill_description, skill_body, now(), reasoning_effort, folder_id, folder_path,
-             int(include_descendants), confirmed_sources_json),
+             confirmed_sources_json),
         )
     return get_task(db_path, task_id)
 

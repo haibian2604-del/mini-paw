@@ -31,15 +31,22 @@ def changes_model(seen, payload):
     return model
 
 
-async def run_workspace(settings, db, ids, payload, folder="design", goal="周报 深度", include_descendants=True):
-    """规划一个工作目录任务并用携带变更块的模型跑完；folder="all" 表示根目录 + 全部后代。"""
+def gather(db, ids, *keys):
+    """旧行为里跨目录的任务改为一级范围：把所需资料挪进产品设计目录（ID 与引用不变）。"""
+    with closing(connect(db)) as connection, connection:
+        connection.executemany("UPDATE documents SET folder_id=? WHERE id=?",
+                               [(ids["design"], ids[key]) for key in keys])
+
+
+async def run_workspace(settings, db, ids, payload, folder="design", goal="周报 深度"):
+    """规划一个一级目录工作目录任务并用携带变更块的模型跑完。"""
     app = create_app(settings)
     async with app.router.lifespan_context(app):
         app.state.model_stream = capturing_model([], "PLAN")
-        scope = ROOT if folder == "all" else ids[folder]
-        suggestion = await fetch_suggestion(app, scope, goal, include_descendants)
+        scope = ids[folder]
+        suggestion = await fetch_suggestion(app, scope, goal)
         assert suggestion["fragments"]
-        task_id = await plan_workspace(app, db, suggestion, scope, include_descendants=include_descendants)
+        task_id = await plan_workspace(app, db, suggestion, scope)
         seen = []
         app.state.model_stream = changes_model(seen, payload)
         async with StreamConnection(app, {"sources": sources_of(suggestion["fragments"]), "workspace": True},
@@ -66,7 +73,8 @@ def test_run_records_pending_proposals_without_any_effects(tmp_path):
         {"operation": "modify_md", "document_id": ids["weekly"], "content": "本周周报完成。新增一段。", "reason": "补充内容"},
         {"operation": "trash", "document_id": ids["deep"], "reason": "不再需要"},
     ]}
-    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload, folder="all"))
+    gather(db, ids, "weekly", "deep")
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload))
     assert [name for name, _ in stream][-1] == "completed"
     task = repo.get_task(db, task_id)
     assert task["status"] == "completed" and task["result"] == "最终交付结果"  # 变更块不进入可见正文
@@ -98,7 +106,8 @@ def test_alias_proposals_resolve_and_prompt_names_source_ids(tmp_path):
         {"operation": "modify_md", "document_id": "S2", "content": "本周周报完成。新增一段。", "reason": "补充内容"},
         {"operation": "trash", "document_id": "S1", "reason": "不再需要"},
     ]}
-    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload, folder="all"))
+    gather(db, ids, "weekly", "deep")
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload))
     assert [name for name, _ in stream][-1] == "completed"
     # 最后一步提示词明确告知模型 document_id 填确认资料里的资料编号（source_id）。
     assert "资料编号" in seen[-1][0]["content"] and "source_id" in seen[-1][0]["content"]
@@ -167,7 +176,7 @@ def test_fragment_only_modify_converts_to_draft(tmp_path):
         assert archived.status_code == 200
     payload = {"changes": [{"operation": "modify_md", "document_id": archived.json()["id"],
                             "content": "全新的完整正文", "reason": "改写"}]}
-    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload, goal="长文", include_descendants=False))
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload, goal="长文"))
     row = rows_of(db, task_id)[0]
     # 只确认了片段：修改自动转为新建修订草稿，并在原因中说明。
     assert (row["operation"], row["file_name"]) == ("create_md", "长文-修订草稿.md")
@@ -181,7 +190,8 @@ def test_apply_creates_modifies_and_trashes_with_unified_reading(tmp_path):
         {"operation": "modify_md", "document_id": ids["weekly"], "content": "本周周报完成。新增一段。", "reason": "补充内容"},
         {"operation": "trash", "document_id": ids["deep"], "reason": "不再需要"},
     ]}
-    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload, folder="all"))
+    gather(db, ids, "weekly", "deep")
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload))
     rows = rows_of(db, task_id)
     change_ids = [row["id"] for row in rows]
 
@@ -208,7 +218,7 @@ def test_apply_creates_modifies_and_trashes_with_unified_reading(tmp_path):
         assert chunks["items"][0]["text"] == "# 会议纪要"
         with closing(connect(db)) as connection:
             created = dict(connection.execute("SELECT * FROM documents WHERE id=?", (created_id,)).fetchone())
-        assert created["folder_id"] == ROOT and created["display_name"] == "会议纪要.md"  # 任务目录 = 根
+        assert created["folder_id"] == ids["design"] and created["display_name"] == "会议纪要.md"  # 任务目录
         assert created["active_version_id"] and created["trashed_at"] is None
 
         # 修改：写入版本行并切换活跃版本，目录经统一读取器读到新正文。
@@ -245,11 +255,12 @@ def test_apply_creates_modifies_and_trashes_with_unified_reading(tmp_path):
 def test_apply_rechecks_fingerprint_and_name_conflicts_per_change(tmp_path):
     settings, db, source, ids = setup_library(tmp_path)
     payload = {"changes": [
-        {"operation": "create_md", "file_name": "随笔.md", "content": "同名新建", "reason": "冲突名"},  # 根目录已有同名资料
+        {"operation": "create_md", "file_name": "周报.md", "content": "同名新建", "reason": "冲突名"},  # 任务目录已有同名资料
         {"operation": "modify_md", "document_id": ids["weekly"], "content": "过期修改", "reason": "已过期"},
         {"operation": "trash", "document_id": ids["deep"], "reason": "仍然有效"},
     ]}
-    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload, folder="all"))
+    gather(db, ids, "deep")
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload))
     rows = rows_of(db, task_id)
     # 执行结束后资料又被改动：修改提议的指纹复核失败，其余照常逐条应用。
     (source / "周报.md").write_text("用户在此期间改写了周报。", encoding="utf-8")
@@ -407,7 +418,7 @@ def test_cancelled_run_leaves_no_changes(tmp_path):
         async with app.router.lifespan_context(app):
             app.state.model_stream = capturing_model([], "PLAN")
             suggestion = await fetch_suggestion(app, ids["design"], "周报")
-            task_id = await plan_workspace(app, db, suggestion, ids["design"], include_descendants=False)
+            task_id = await plan_workspace(app, db, suggestion, ids["design"])
 
             async def slow_model(_config, _messages, _effort):
                 yield "部分输出"
@@ -490,7 +501,7 @@ def test_pdf_supports_trash_only(tmp_path):
         {"operation": "modify_md", "document_id": pdf_id, "content": "改写 PDF", "reason": "不允许"},
         {"operation": "trash", "document_id": pdf_id, "reason": "归档回收"},
     ]}
-    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload, goal="报告", include_descendants=False))
+    task_id, seen, stream = asyncio.run(run_workspace(settings, db, ids, payload, goal="报告"))
     rows = rows_of(db, task_id)
     # 修改 PDF 的建议被丢弃并注明；回收建议保留。
     assert [row["operation"] for row in rows] == ["trash"]

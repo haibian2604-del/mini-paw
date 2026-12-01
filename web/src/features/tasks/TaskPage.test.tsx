@@ -44,7 +44,7 @@ function detail(overrides: Partial<TaskDetail> = {}): TaskDetail {
 const idleView = (overrides: Partial<TaskView> = {}): TaskView => ({
   tasks: [], phase: "idle", planText: "", stepOutputs: {}, busy: false, stale: false,
   roles: [], roleId: "", roleChosen: false, roleSaving: false, skills: [], skillId: "",
-  folders: [], folderId: "", includeDescendants: false, suggestions: [], suggestTotal: 0,
+  folders: [], folderId: "", suggestions: [], suggestTotal: 0,
   suggestTruncated: false, suggestLoading: false, checked: [], confirmed: [],
   changes: [], changesBatch: { pending: 0, applied: 0 }, changeChecked: [], changeSkipped: [], changeApplying: false, ...overrides,
 });
@@ -288,15 +288,17 @@ test("workspace tasks show the folder path snapshot and the descendants badge in
   expect(renderToStaticMarkup(<TaskHistoryList tasks={exampleTasks} onOpen={() => {}} />)).not.toContain("全部文档");
 });
 
-test("the idle workspace pane offers the folder tree, suggestions and the workspace confirm button", () => {
+test("the idle workspace pane offers the flat folder list, suggestions and the workspace confirm button", () => {
   const workspace = renderToStaticMarkup(<TaskStage
     view={idleView({
-      folders: exampleFolders, folderId: "folder-1", includeDescendants: true,
+      folders: exampleFolders, folderId: "folder-1",
       suggestions: [WORKSPACE_FRAGMENT], suggestTotal: 3, suggestTruncated: true, checked: [WORKSPACE_FRAGMENT.document_id],
     })} preview={false} />);
   expect(workspace).toContain('aria-label="工作目录"');
   expect(workspace).toContain("产品设计");
-  expect(workspace).toContain("包含子文件夹");
+  // 一级目录限制：没有「包含子文件夹」开关，根目录（未分类）不出现在工作目录选项里。
+  expect(workspace).not.toContain("包含子文件夹");
+  expect(workspace).not.toContain("未分类");
   expect(workspace).toContain("推荐资料");
   expect(workspace).toContain("周报.md");
   expect(workspace).toContain("共匹配 3 份");

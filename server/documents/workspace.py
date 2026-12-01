@@ -1,11 +1,10 @@
-"""Agent 工作目录：范围解析、本机关键词推荐与确认片段的版本校验。云模型只收到用户确认的片段。"""
+"""Agent 工作目录：一级范围解析、本机关键词推荐与确认片段的版本校验。云模型只收到用户确认的片段。"""
 
 import re
 from contextlib import closing
 from pathlib import Path
 
 from server.documents.files import MAX_CHARS, SourceError
-from server.documents.folders import ROOT_ID, descendants
 from server.documents.versions import document_fragment, fragment_fingerprint
 from server.storage.db import connect
 
@@ -17,23 +16,11 @@ class WorkspaceStale(Exception):
     """确认的片段已失效：资料被编辑、移出范围或进入回收站。"""
 
 
-def scope_ids(connection, folder_id: str, include_descendants: bool) -> set[str]:
-    ids = {folder_id}
-    if include_descendants:
-        ids |= descendants(connection, folder_id)
-    return ids
-
-
-def scoped_documents(db_path: Path, folder_id: str, include_descendants: bool) -> dict[str, dict]:
-    """范围内未进回收站的资料；folder_id 为 NULL 的历史资料按根目录处理。"""
+def scoped_documents(db_path: Path, folder_id: str) -> dict[str, dict]:
+    """一级范围内未进回收站的资料：只看直属该文件夹的资料，不做递归。"""
     with closing(connect(db_path)) as connection:
-        ids = scope_ids(connection, folder_id, include_descendants)
-        marks = ",".join("?" * len(ids))
-        condition = " OR folder_id IS NULL" if ROOT_ID in ids else ""
         rows = connection.execute(
-            f"SELECT * FROM documents WHERE trashed_at IS NULL AND (folder_id IN ({marks}){condition})",
-            sorted(ids),
-        ).fetchall()
+            "SELECT * FROM documents WHERE trashed_at IS NULL AND folder_id=?", (folder_id,)).fetchall()
     return {row["id"]: dict(row) for row in rows}
 
 
@@ -45,14 +32,13 @@ def _terms(goal: str) -> set[str]:
     return terms
 
 
-def suggest_fragments(db_path: Path, root: Path, versions_dir: Path, folder_id: str,
-                      include_descendants: bool, goal: str) -> dict:
+def suggest_fragments(db_path: Path, root: Path, versions_dir: Path, folder_id: str, goal: str) -> dict:
     """本机关键词匹配：目标词与（显示名/路径 + 现有提取片段）的重合度排序，最多 4 份、每份 ≤4000 字符。"""
     terms = _terms(goal)
     if not terms:
         return {"fragments": [], "total_matched": 0, "truncated": False}
     matches: list[tuple[int, str, dict, str]] = []
-    for document in scoped_documents(db_path, folder_id, include_descendants).values():
+    for document in scoped_documents(db_path, folder_id).values():
         try:
             stamp, text = document_fragment(document, db_path=db_path, source_dir=root, versions_dir=versions_dir)
         except SourceError:
@@ -79,9 +65,9 @@ def suggest_fragments(db_path: Path, root: Path, versions_dir: Path, folder_id: 
 
 
 def validate_confirmed(db_path: Path, root: Path, versions_dir: Path, folder_id: str,
-                       include_descendants: bool, fragments: list[dict]) -> list[dict]:
-    """逐条复核确认片段（在范围内、未进回收站、可读且版本指纹一致）；全部通过返回补充名称的片段，任一失效抛 WorkspaceStale。"""
-    documents = scoped_documents(db_path, folder_id, include_descendants)
+                       fragments: list[dict]) -> list[dict]:
+    """逐条复核确认片段（在一级范围内、未进回收站、可读且版本指纹一致）；全部通过返回补充名称的片段，任一失效抛 WorkspaceStale。"""
+    documents = scoped_documents(db_path, folder_id)
     enriched = []
     for fragment in fragments:
         document = documents.get(fragment["document_id"])
