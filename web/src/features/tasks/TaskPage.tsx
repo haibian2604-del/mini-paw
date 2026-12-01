@@ -377,6 +377,7 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
                 disabled={disabled || view.busy}
                 items={[{ value: NO_ROLE, label: "不使用角色预设" }, ...view.roles.map(({ id, name }) => ({ value: id, label: name }))]}
                 onValueChange={(id) => actions?.selectRole(id === NO_ROLE ? "" : id)} />
+              <a className="work-link text-xs" href="#/assets/skills">管理 Skills</a>
             </div>
             <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
               {reasoningControl}

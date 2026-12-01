@@ -387,13 +387,9 @@ function DataAndPermissions() {
   );
 }
 
-export function SettingsPage({ preview = false, focusIntegrations = false, showCareerNav = true, onCareerNavChange, showActivityNav = true, onActivityNavChange }: {
+export function SettingsPage({ preview = false, focusIntegrations = false }: {
   preview?: boolean;
   focusIntegrations?: boolean;
-  showActivityNav?: boolean;
-  onActivityNavChange?: (visible: boolean) => void;
-  showCareerNav?: boolean;
-  onCareerNavChange?: (visible: boolean) => void;
 }) {
   const query = useLoad<Settings>(preview ? undefined : "/api/settings");
   const data = preview ? example : query.data;
@@ -415,22 +411,6 @@ export function SettingsPage({ preview = false, focusIntegrations = false, showC
         {data ? <ModelForm model={data.model} models={data.models} routing={data.routing} preview={preview} />
           : <div className="work-pane"><p role="status">{query.error ? "云模型配置暂不可用。" : "正在读取设置…"}</p></div>}
         <div className="min-w-0 space-y-4">
-          <section className="work-pane space-y-3" aria-labelledby="navigation-settings-title">
-            <h2 id="navigation-settings-title" className="text-base font-semibold">侧边栏与界面偏好</h2>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <label id="career-nav-label" htmlFor="career-nav-switch" className="text-sm font-medium">显示求职入口</label>
-                <p id="career-nav-help" className="mt-1 text-xs text-muted-foreground">在当前浏览器显示求职管理和简历版本。</p>
-              </div>
-              <Switch id="career-nav-switch" className="mt-1" checked={showCareerNav} disabled={preview}
-                onCheckedChange={onCareerNavChange} aria-labelledby="career-nav-label" aria-describedby="career-nav-help" />
-            </div>
-            <div className="flex items-start justify-between gap-3 border-t pt-3">
-              <div><label htmlFor="activity-nav-switch" className="text-sm font-medium">显示实验室动态</label>
-                <p className="mt-1 text-xs text-muted-foreground">在侧边栏显示变更与消息流。</p></div>
-              <Switch id="activity-nav-switch" checked={showActivityNav} disabled={preview} onCheckedChange={onActivityNavChange} />
-            </div>
-          </section>
           <div ref={integrations} tabIndex={-1} className="scroll-mt-4"><PlatformsPage preview={preview} /></div>
           {data && <WorkspaceInfo workspace={data.workspace} preview={preview} />}
         </div>

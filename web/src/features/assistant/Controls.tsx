@@ -161,7 +161,8 @@ export function PromptPicker({ disabled, onUse }: { disabled: boolean; onUse: (t
       <DialogHeader><DialogTitle>Prompt 模板</DialogTitle><DialogDescription>选择已保存的模板，填入当前草稿。</DialogDescription></DialogHeader>
       {prompts.error && <p role="alert">{prompts.error}</p>}
       {!prompts.data && !prompts.error && <p role="status">正在读取模板…</p>}
-      {prompts.data?.items.length === 0 && <a className="work-link" href="#/assets/prompts">前往 Prompt 模板新建</a>}
+      {prompts.data?.items.length === 0 && <p className="text-sm text-muted-foreground">还没有模板，先到管理页新建。</p>}
+      <p className="text-sm"><a className="work-link" href="#/assets/prompts">管理 Prompt 模板</a></p>
       {prompts.data && prompts.data.items.length > 0 && <ChoiceSelect aria-label="选择模板" value={active?.id}
         items={prompts.data.items.map(({ id, name }) => ({ value: id, label: name }))}
         onValueChange={(id) => { setActive(prompts.data?.items.find((item) => item.id === id)); setValues({}); }} />}

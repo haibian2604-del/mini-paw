@@ -372,3 +372,12 @@ test("file changes panel renders operation badges, diffs, pending checkboxes and
   expect(applying).toMatch(/<button[^>]*\sdisabled=""[^>]*>确认提交变更/);
   expect(failed).toMatch(/<button[^>]*>确认提交变更/);
 });
+
+test("the role and skill config offers an entry into skills management", () => {
+  const role = exampleRolePresets[0];
+  const html = renderToStaticMarkup(
+    <TaskStage preview={false} view={idleView({ roles: exampleRolePresets, roleId: role.id, skills: exampleSkills })} />,
+  );
+  expect(html).toContain('href="#/assets/skills"');
+  expect(html).toContain("管理 Skills");
+});

@@ -127,3 +127,10 @@ test("unknown combos keep the toggle off across the default and new-model save b
   await click("保存配置");
   expect(payload("/api/settings/models", "POST")).toEqual(expect.objectContaining({ supports_reasoning: false }));
 });
+
+test("navigation display switches are removed from the settings page", () => {
+  const html = renderToStaticMarkup(<SettingsPage preview />);
+  expect(html).not.toContain("career-nav-switch");
+  expect(html).not.toContain("activity-nav-switch");
+  expect(html).not.toContain("侧边栏与界面偏好");
+});

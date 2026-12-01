@@ -1,50 +1,65 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { WorkspaceNavigation } from "./WorkspaceNavigation";
-import { getPage, resolveWorkspaceRoute } from "./navigation";
+import { getPage, navigation } from "./navigation";
 
-function renderNavigation(path: string, showCareer = true, showActivity = true) {
-  return renderToStaticMarkup(<WorkspaceNavigation path={path}
-    showCareer={showCareer} showActivity={showActivity} collectionCount={4} />);
+function renderNavigation(path: string) {
+  return renderToStaticMarkup(<WorkspaceNavigation path={path} />);
 }
 
+test("the main navigation is exactly the five consolidated entries in order", () => {
+  const entries = navigation.flatMap(({ pages }) => pages);
+  expect(entries.map(({ path, name }) => ({ path, name }))).toEqual([
+    { path: "/", name: "工作台" },
+    { path: "/chat", name: "AI 助手" },
+    { path: "/documents", name: "文档资料" },
+    { path: "/notes", name: "随记" },
+    { path: "/settings", name: "设置" },
+  ]);
+  expect(entries.every(({ ready }) => ready)).toBe(true);
+});
+
 test.each([
-  ["/briefs/new", "/briefs"],
-  ["/briefs/record-1", "/briefs"],
-  ["/jobs/record-1", "/jobs"],
-  ["/jobs/resumes", "/jobs/resumes"],
-  ["/connections/github?view=notifications", "/connections/github"],
+  ["/briefs/new", "/documents"],
+  ["/briefs/record-1", "/documents"],
+  ["/jobs/record-1", "/"],
+  ["/assets/prompts", "/chat"],
+  ["/connections/github?view=notifications", "/"],
   ["/connections/platforms", "/settings"],
   ["/chat", "/chat"],
-  ["/task", "/task"],
-])("%s marks %s as the current page", (path, page) => {
+  ["/task", "/chat"],
+])("%s resolves to the %s entry", (path, page) => {
   expect(getPage(path)?.path).toBe(page);
+});
+
+test.each([
+  "/briefs/record-1",
+  "/jobs/record-1",
+  "/connections/github?view=notifications",
+  "/connections/platforms",
+  "/chat",
+  "/task",
+])("%s still marks one entry as current", (path) => {
   const markup = renderNavigation(path);
   expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
-  expect(markup).toContain(`href="#${page}" aria-current="page"`);
 });
 
 test("legacy platforms route opens the settings integrations section", () => {
-  expect(resolveWorkspaceRoute("/connections/platforms")).toBe("/settings?section=integrations");
+  expect(getPage("/connections/platforms")?.path).toBe("/settings");
 });
 
-test("both assistant modes are directly reachable", () => {
+test("all five entries are reachable from the rail for the dashboard", () => {
   const markup = renderNavigation("/");
-  expect(markup).toContain('href="#/chat"');
-  expect(markup).toContain('href="#/task"');
+  for (const path of ["/", "/chat", "/documents", "/notes", "/settings"]) {
+    expect(markup).toContain(`href="#${path}"`);
+  }
 });
 
-test("hides optional links while keeping explicit notifications and bookmark count", () => {
-  const markup = renderNavigation("/connections/github", false, false);
-  expect(markup).not.toContain('href="#/jobs"');
-  expect(markup.match(/href="#\/connections\/activity"/g)).toHaveLength(1);
-  expect(markup).toContain('href="#/connections/activity" aria-label="通知"');
-  expect(renderNavigation("/assets/collections")).toContain('aria-label="已收藏 4 条"');
-});
-
-test("marks the bell as current when the activity tab is hidden", () => {
-  const markup = renderNavigation("/connections/activity", true, false);
-  expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
-  expect(markup).toContain('href="#/connections/activity" aria-label="通知" title="通知" aria-current="page"');
-  expect(renderNavigation("/connections/activity")).toContain('href="#/connections/activity" aria-current="page"');
+test("the top bar has no page search and no notification bell", () => {
+  const markup = renderNavigation("/chat");
+  expect(markup).not.toContain('role="search"');
+  expect(markup).not.toContain("workspace-search");
+  expect(markup).not.toContain('aria-label="通知"');
+  expect(markup).not.toContain("workspace-notifications");
+  expect(markup).not.toContain("已收藏");
 });

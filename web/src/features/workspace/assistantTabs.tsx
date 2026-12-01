@@ -23,8 +23,23 @@ export function AssistantHeader({ title, preview, children }: {
         <span className="whitespace-nowrap text-xs text-muted-foreground">AI 助手 <span aria-hidden="true">/</span></span>
         <h2 className="pane-title min-w-0 wrap-anywhere">{title}</h2>
       </div>
+      <AssistantModeTabs />
       {preview && <span className="work-tag">页面预览 · 示例数据</span>}
       {children}
     </header>
+  );
+}
+
+// 页内模式切换：AI 助手入口默认打开 Chat，这里在同一页头切换 Agent。
+export function AssistantModeTabs() {
+  const current = typeof window === "undefined"
+    ? "/chat"
+    : (window.location.hash.slice(1).split("?")[0] || "/");
+  return (
+    <nav className="assistant-mode-tabs" aria-label="助手模式">
+      {ASSISTANT_TABS.map(({ path, label }) => (
+        <a key={path} href={`#${path}`} aria-current={current === path ? "page" : undefined}>{label}</a>
+      ))}
+    </nav>
   );
 }

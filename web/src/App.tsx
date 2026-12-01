@@ -5,7 +5,7 @@ import { Dashboard } from "@/features/dashboard/Dashboard";
 import { buttonVariants } from "@/components/ui/button";
 import { BriefWorkspace } from "@/features/briefs/BriefPages";
 import { ChatPage } from "@/features/chat/ChatPage";
-import { CollectionsPage, type BookmarkRecord } from "@/features/collections/CollectionsPage";
+import { CollectionsPage } from "@/features/collections/CollectionsPage";
 import { useLoad } from "@/features/careers/api";
 import { FeedPage } from "@/features/feed/FeedPage";
 import { DailyPage } from "@/features/daily/DailyPage";
@@ -36,8 +36,6 @@ function currentRoute() {
   return resolveWorkspaceRoute(window.location.hash.slice(1) || "/");
 }
 
-const CAREER_NAV_KEY = "mini-paw:show-career-navigation";
-
 export default function App() {
   const preview = new URLSearchParams(location.search).get("preview") === "1";
   const path = useSyncExternalStore(subscribeRoute, currentRoute);
@@ -48,38 +46,7 @@ export default function App() {
   const current = getPage(path);
   const health = useLoad<{ status: string }>(preview ? undefined : "/api/health");
   const refreshHealth = health.refresh;
-  const collections = useLoad<{ items: BookmarkRecord[] }>(preview ? undefined : "/api/collections");
-  useEffect(() => {
-    const refresh = () => collections.refresh();
-    window.addEventListener("mini-paw:collections-changed", refresh);
-    return () => window.removeEventListener("mini-paw:collections-changed", refresh);
-  }, [collections.refresh]);
   const assistant = assistantBase(path);
-  const [showCareerNav, setShowCareerNav] = useState(() => {
-    try {
-      return localStorage.getItem(CAREER_NAV_KEY) !== "false";
-    } catch {
-      return true;
-    }
-  });
-
-  const [showActivityNav, setShowActivityNav] = useState(() => {
-    try { return localStorage.getItem("mini-paw:show-activity-navigation") !== "false"; }
-    catch { return true; }
-  });
-  function changeActivityNav(visible: boolean) {
-    setShowActivityNav(visible);
-    try { localStorage.setItem("mini-paw:show-activity-navigation", String(visible)); }
-    catch { /* Storage may be unavailable. */ }
-  }
-
-  function changeCareerNav(visible: boolean) {
-    setShowCareerNav(visible);
-    try {
-      localStorage.setItem(CAREER_NAV_KEY, String(visible));
-    } catch { /* Storage may be unavailable in this browser. */ }
-  }
-
   const [chatSources, setChatSources] = useState<ConfirmedSource[]>();
   const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
   const history = useBriefHistory(path, preview);
@@ -102,8 +69,7 @@ export default function App() {
 
   return (
     <div className="work-shell">
-      <WorkspaceNavigation path={path} showCareer={showCareerNav}
-        showActivity={showActivityNav} collectionCount={collections.data?.items.length ?? 0} />
+      <WorkspaceNavigation path={path} />
       <div className={path === "/" ? "work-surface dashboard-surface" : path === "/connections/activity" ? "work-surface prompt-surface feed-surface" : path === "/notes" || path.startsWith("/articles/") || briefWorkspace ? "work-surface prompt-surface notes-surface" : (route === "/settings" || path === "/daily" || path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? `work-surface ${path === "/daily" ? "daily-surface" : (path === "/assets/prompts" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github") ? "prompt-surface" : "settings-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
           <div className={(path === "/" || path === "/daily" || path === "/assets/prompts" || path === "/assets/skills" || path === "/assets/collections" || path === "/jobs" || path === "/jobs/resumes" || path === "/connections/trending" || path === "/documents" || route === "/connections/github" || path === "/connections/activity" || path === "/notes" || path.startsWith("/articles/") || briefWorkspace) ? "sr-only" : "work-intro"}>
@@ -149,7 +115,7 @@ export default function App() {
           {!preview && (path === "/jobs" || (path.startsWith("/jobs/") && path !== "/jobs/resumes")) &&
             <Jobs key={path} id={path === "/jobs" ? undefined : path.slice("/jobs/".length)} />}
           {briefWorkspace && <BriefWorkspace path={path} history={history} sources={confirmed} preview={preview} />}
-          {route === "/settings" && <SettingsPage focusIntegrations={routeQuery.get("section") === "integrations"} preview={preview} showCareerNav={showCareerNav} onCareerNavChange={changeCareerNav} showActivityNav={showActivityNav} onActivityNavChange={changeActivityNav} />}
+          {route === "/settings" && <SettingsPage focusIntegrations={routeQuery.get("section") === "integrations"} preview={preview} />}
           {path === "/assets/skills" && <SkillsPage preview={preview} />}
           {current && !current.ready && <div className="work-pane">
             <h2 className="pane-title mb-3">{current.name}</h2>

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { CHAT_DRAFT_KEY, type ChatSession, type ChatTurn } from "./api";
 import { ChatMessageList, ChatPage, ChatSessionList } from "./ChatPage";
+import { PromptPicker } from "@/features/assistant/Controls";
 
 function turn(overrides: Partial<ChatTurn> = {}): ChatTurn {
   return {
@@ -162,6 +163,27 @@ test("the source panel changes only on confirmation or removal and counts the se
     expect(panel.querySelector("li")?.textContent).toContain("4 字符");
     await click(`移除资料：${source.name}`);
     expect(panel.textContent).toContain("暂无已确认资料");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("the prompt picker offers template use and a link into prompt management", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    items: [{ id: "p1", name: "周报模板", content: "总结 {week} 的进展", tags: [] }],
+  })));
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<PromptPicker disabled={false} onUse={vi.fn()} />));
+    const trigger = [...host.querySelectorAll("button")].find((item) => item.textContent?.includes("Prompt 模板"));
+    expect(trigger).toBeDefined();
+    await act(async () => trigger!.click());
+    const link = [...document.querySelectorAll("a")].find((item) => item.getAttribute("href") === "#/assets/prompts");
+    expect(link?.textContent).toContain("管理 Prompt 模板");
   } finally {
     await act(async () => root.unmount());
     host.remove();

@@ -1,25 +1,19 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { getPage, navigation } from "./navigation";
-import { ASSISTANT_TABS, AssistantHeader, assistantBase, isAssistantPath } from "./assistantTabs";
+import { ASSISTANT_TABS, AssistantHeader, AssistantModeTabs, assistantBase, isAssistantPath } from "./assistantTabs";
 
-test("chat and task are adjacent in the same navigation group", () => {
-  const flat = navigation.flatMap(({ pages }) => pages);
-  const chat = flat.find(({ path }) => path === "/chat");
-  const task = flat.find(({ path }) => path === "/task");
-  expect(chat?.name).toBe("AI 助手");
-  expect(task?.ready).toBe(true);
-  const pages = navigation.find(({ pages }) => pages.includes(chat!))!.pages;
-  expect(pages.indexOf(task!) - pages.indexOf(chat!)).toBe(1);
+test("the AI 助手 nav entry opens Chat by default", () => {
+  const entries = navigation.flatMap(({ pages }) => pages);
+  expect(entries.find(({ path }) => path === "/chat")?.name).toBe("AI 助手");
+  expect(entries.find(({ path }) => path === "/task")).toBeUndefined();
   expect(ASSISTANT_TABS[0]?.path).toBe("/chat");
-  expect(task?.path).toBe("/task");
 });
 
-test("assistant paths resolve to their own page with a shared group", () => {
-  expect(getPage("/chat")).toMatchObject({ path: "/chat", group: "工作区" });
-  expect(getPage("/task")).toMatchObject({ path: "/task", name: "Agent", group: "工作区" });
-  expect(getPage("/daily")?.path).toBe("/daily");
+test("assistant paths resolve to the shared AI 助手 entry", () => {
+  expect(getPage("/chat")).toMatchObject({ path: "/chat", name: "AI 助手" });
+  expect(getPage("/task")).toMatchObject({ path: "/chat", name: "AI 助手" });
 });
 
 test("assistantBase maps only assistant paths", () => {
@@ -32,8 +26,22 @@ test("assistantBase maps only assistant paths", () => {
   expect(ASSISTANT_TABS.map(({ label }) => label)).toEqual(["AI 对话", "Agent 任务流"]);
 });
 
-test("assistant header leaves mode navigation to the workspace navigation", () => {
+test("the assistant header offers the in-page mode switch between Chat and Agent", () => {
   const html = renderToStaticMarkup(createElement(AssistantHeader, { title: "新对话", preview: false, children: null }));
-  expect(html).toContain("新对话");
-  expect(html).not.toContain('aria-label="助手模式"');
+  expect(html).toContain('href="#/chat"');
+  expect(html).toContain('href="#/task"');
+  expect(html).toContain('aria-label="助手模式"');
+  expect(html).toContain("AI 对话");
+  expect(html).toContain("Agent 任务流");
+});
+
+test("mode tabs mark only the active mode as current", () => {
+  vi.stubGlobal("window", { location: { hash: "#/task" } });
+  try {
+    const html = renderToStaticMarkup(createElement(AssistantModeTabs));
+    expect(html).toContain('href="#/task" aria-current="page"');
+    expect(html).not.toContain('href="#/chat" aria-current="page"');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
