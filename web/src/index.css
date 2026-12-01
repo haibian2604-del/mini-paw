@@ -403,6 +403,10 @@ body {
 .settings-surface > .work-main { padding-top: 22px; }
 .settings-surface .work-tag.settings-key-ready { color: #15803D; background: #f0fdf4; }
 
+.resume-format { border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 600; }
+.resume-format-pdf { color: #9f3129; background: #faeae5; }
+.resume-format-md { color: #32566b; background: #e7eff2; }
+
 .prompt-surface { background: transparent; }
 .prompt-surface > .work-main { padding: 24px; }
 .prompt-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }

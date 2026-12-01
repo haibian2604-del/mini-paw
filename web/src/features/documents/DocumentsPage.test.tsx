@@ -313,3 +313,9 @@ test("preview loading keeps the list interactive and a late response cannot repl
     expect(preview.textContent).not.toContain("根资料.md");
   } finally { await cleanup(); }
 });
+
+test("file-list format badges keep the resume-format pill classes", () => {
+  const markup = renderToStaticMarkup(<DocumentsPage preview onContinue={() => undefined} />);
+  expect(markup).toContain("resume-format resume-format-md");
+  expect(markup).toContain("resume-format-pdf");
+});
