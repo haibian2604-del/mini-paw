@@ -284,17 +284,17 @@ export function DocumentsPage({ preview, onContinue }: {
           const here = entry.id === current;
           const folder = folders.find((item) => item.id === entry.id);
           return <li key={entry.id} className="flex items-center gap-1 py-0.5">
-            <button type="button" className={`min-w-0 flex-1 rounded-lg px-2 py-1 text-left text-sm hover:bg-muted ${here ? "bg-muted font-medium" : ""}`}
+            <button type="button" className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left text-sm hover:bg-muted ${here ? "bg-muted font-medium" : ""}`}
               aria-current={here || undefined} onClick={() => setCurrent(entry.id)}>
-              <span className="inline-flex min-w-0 items-center gap-2"><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{entry.name}</span></span>
-              <span className="ml-1 text-xs text-muted-foreground">{" "}{entry.count}</span>
+              <span className="inline-flex min-w-0 flex-1 items-center gap-2"><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{entry.name}</span></span>
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{" "}{entry.count}</span>
             </button>
-            {folder && folder.id !== ROOT_FOLDER_ID && <>
+            <span className="flex w-[68px] shrink-0 items-center gap-1">{folder && folder.id !== ROOT_FOLDER_ID && <>
               <Button size="icon-sm" variant="ghost" aria-label={`改名 ${folder.name}`} disabled={preview || blocked}
                 onClick={() => { setFolderName(folder.name); setDialog({ kind: "rename", folder }); }}><Pencil /></Button>
               <Button size="icon-sm" variant="ghost" aria-label={`删除 ${folder.name}`} disabled={preview || blocked || viewCount(folder.id) > 0}
                 onClick={() => removeFolder(folder)}><Trash2 /></Button>
-            </>}
+            </>}</span>
           </li>;
         })}</ul>
       </aside>
