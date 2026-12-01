@@ -1,5 +1,7 @@
 # 文档文件夹与 Agent 工作目录开发计划
 
+> 目录层级、资料页布局及 Agent 范围以[一级资料库计划](2026-12-01-flat-document-library.md)为准。
+
 > 实施时使用 superpowers:executing-plans 或 superpowers:subagent-driven-development，按阶段交付。
 
 **目标**　用文件夹组织 PDF 与 Markdown，让 Agent 在用户指定的工作目录内选材并提出文件变更。
