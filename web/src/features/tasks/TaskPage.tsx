@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { useLoad } from "@/features/careers/api";
+import { useLoad } from "@/lib/api";
 import { exampleFolders, folderRows, ROOT_FOLDER_ID } from "@/features/documents/DocumentsPage";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { ModelSettings } from "@/features/settings/SettingsPage";

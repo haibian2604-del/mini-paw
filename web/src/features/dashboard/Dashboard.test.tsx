@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
-import { useLoad } from "../careers/api";
+import { useLoad } from "../../lib/api";
 import * as notesApi from "../notes/api";
 import { createNotesFlow } from "../notes/notesFlow";
 import { Dashboard } from "./Dashboard";
@@ -10,8 +10,8 @@ vi.mock("../notes/notesFlow", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../notes/notesFlow")>();
   return { ...actual, createNotesFlow: vi.fn(actual.createNotesFlow) };
 });
-vi.mock("../careers/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../careers/api")>();
+vi.mock("../../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/api")>();
   return { ...actual, useLoad: vi.fn(actual.useLoad) };
 });
 const load = vi.mocked(useLoad);

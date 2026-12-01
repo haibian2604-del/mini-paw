@@ -1,4 +1,3 @@
-import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -11,21 +10,12 @@ from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from server.articles.routes import router as articles_router
 from server.briefs.repository import interrupt_running
 from server.briefs.routes import router as briefs_router
 from server.chat.repository import interrupt_running as interrupt_chat_running
 from server.chat.routes import router as chat_router
-from server.daily.client import DailyClient
-from server.daily.routes import router as daily_router
-from server.daily.assets import router as daily_assets_router
 from server.models.client import stream_model
 from server.notes.routes import router as notes_router
-from server.careers.applications import router as applications_router
-from server.careers.jobs import router as jobs_router
-from server.careers.reminders import router as reminders_router
-from server.careers.suggestions import router as suggestions_router
-from server.careers.resumes import router as resumes_router
 from server.documents.catalog import router as catalog_router
 from server.documents.folders import router as folders_router
 from server.config import Settings
@@ -33,22 +23,15 @@ from server.settings import load_model_routing, load_chat_models, load_settings,
 from server.skills.routes import router as skills_router
 from server.documents.files import SourceError
 from server.documents.routes import router as sources_router
-from server.github.connection import startup_cleanup as github_startup_cleanup
-from server.github.credentials import KeychainError, macos_keyring
-from server.github.routes import router as github_router
 from server.prompts.routes import router as prompts_router
 from server.storage.db import migrate
 from server.tasks.repository import interrupt_running as interrupt_task_running
 from server.tasks.routes import router as tasks_router
-from server.trending.client import TrendingClient
-from server.trending.routes import router as trending_router
-from server.trending.tracking import router as tracking_router
 
 WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 HOSTS = {"127.0.0.1:8000", "localhost:8000", "127.0.0.1:5173", "localhost:5173"}
 DEV_ORIGINS = {"http://127.0.0.1:5173", "http://localhost:5173"}
 BODY_LIMIT = 128 * 1024
-logger = logging.getLogger(__name__)
 
 
 def error(status: int, code: str, message: str) -> JSONResponse:
@@ -83,8 +66,6 @@ class LocalRequests:
         limit = BODY_LIMIT
         if scope["path"] == "/api/sources/import":
             limit = 10 * 1024 * 1024
-        elif scope["path"] == "/api/resume-versions/upload":
-            limit = 10 * 1024 * 1024 + 16 * 1024 + 1
         body = bytearray()
         while True:
             message = await receive()
@@ -110,7 +91,7 @@ class LocalRequests:
         await self.app(scope, replay, send)
 
 
-def create_app(settings: Settings, keychain=None) -> FastAPI:
+def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.settings = load_settings(settings.prepare_directories())
@@ -124,14 +105,6 @@ def create_app(settings: Settings, keychain=None) -> FastAPI:
         app.state.generation_busy = False
         # model_stream 契约：(settings, messages, effort) -> AsyncIterator[str]
         app.state.model_stream = stream_model
-        app.state.daily_client = DailyClient()
-        app.state.trending_client = TrendingClient()
-        app.state.keychain = keychain
-        app.state.github_transport = None
-        try:  # 启动时重试清理未激活的专用钥匙串项；失败只记警告，不阻塞启动
-            github_startup_cleanup(app.state.db_path, lambda: app.state.keychain or macos_keyring())
-        except KeychainError:
-            logger.warning("GitHub 凭据残留清理失败，稍后可重试")
         yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -158,30 +131,19 @@ def create_app(settings: Settings, keychain=None) -> FastAPI:
     async def private_settings(request: Request, call_next):
         response = await call_next(request)
         # no-store 只由本中间件提供（路由不再各自设置）：正文校验的 422、404 等响应出自全局处理器，路由上设置的响应头到不了它们。
-        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/github", "/api/notes", "/api/articles", "/api/briefs", "/api/documents", "/api/document-folders")):
+        if request.url.path.startswith(("/api/settings", "/api/tasks", "/api/skills", "/api/notes", "/api/briefs", "/api/documents", "/api/document-folders")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    app.include_router(articles_router)
     app.include_router(settings_router)
     app.include_router(sources_router)
     app.include_router(briefs_router)
     app.include_router(chat_router)
     app.include_router(tasks_router)
-    app.include_router(daily_router)
-    app.include_router(daily_assets_router)
-    app.include_router(trending_router)
-    app.include_router(tracking_router)
     app.include_router(prompts_router)
     app.include_router(catalog_router)
     app.include_router(folders_router)
-    app.include_router(jobs_router)
-    app.include_router(reminders_router)
-    app.include_router(suggestions_router)
-    app.include_router(resumes_router)
-    app.include_router(applications_router)
     app.include_router(skills_router)
-    app.include_router(github_router)
     app.include_router(notes_router)
 
     @app.get("/api/health")

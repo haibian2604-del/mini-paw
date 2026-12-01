@@ -219,8 +219,8 @@ def test_role_skill_binding_validates_and_persists(tmp_path):
         assert next(row for row in client.get(BASE).json()["items"] if row["id"] == saved.json()["id"])["skill_ids"] == ids
 
 
-def test_knowledge_column_role_is_seeded_and_manages_articles(tmp_path):
-    """内置「知识专栏编辑」角色负责专栏文章的编写与删除。"""
+def test_knowledge_column_role_is_seeded(tmp_path):
+    """迁移 027 内置「知识专栏编辑」角色（专栏 API 已下线，角色随迁移保留）。"""
     settings, db = prepare(tmp_path)
     with client_for(settings) as client:
         roles = client.get(BASE).json()["items"]
@@ -229,9 +229,3 @@ def test_knowledge_column_role_is_seeded_and_manages_articles(tmp_path):
             "00000000-0000-4000-8000-000000000004", "知识专栏编辑", "writing")
         assert "编写" in role["instructions"] and "删除" in role["instructions"]
         assert not role["isDefault"]
-        # 角色职责对应的能力：专栏文章可编写、可删除
-        created = client.post("/api/articles", json={"title": "专栏首篇", "category": "随记", "body": "正文"})
-        assert created.status_code == 201
-        article_id = created.json()["id"]
-        assert client.delete(f"/api/articles/{article_id}").status_code == 204
-        assert client.get(f"/api/articles/{article_id}").status_code == 404

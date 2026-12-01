@@ -4,7 +4,7 @@ import { Dashboard } from "@/features/dashboard/Dashboard";
 import { buttonVariants } from "@/components/ui/button";
 import { BriefHistory, BriefWorkspace } from "@/features/briefs/BriefPages";
 import { ChatPage } from "@/features/chat/ChatPage";
-import { useLoad } from "@/features/careers/api";
+import { useLoad } from "@/lib/api";
 import { PromptPage } from "@/features/prompts/PromptPage";
 import { NotesPage } from "@/features/notes/NotesPage";
 import { SkillsPage } from "@/features/skills/SkillsPage";

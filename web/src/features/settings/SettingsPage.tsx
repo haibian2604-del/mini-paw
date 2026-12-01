@@ -7,7 +7,7 @@ import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { guessReasoningSupport } from "@/features/assistant/reasoning";
-import { api, useLoad } from "@/features/careers/api";
+import { api, useLoad } from "@/lib/api";
 
 type ModelConfig = { base_url: string; model_id: string; key_configured: boolean; supports_reasoning: boolean };
 export type SavedChatModel = ModelConfig & { id: string };

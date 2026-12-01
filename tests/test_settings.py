@@ -135,24 +135,6 @@ def test_corrupt_saved_settings_do_not_silently_fallback(config):
             pass
 
 
-def test_suggestions_hold_settings_snapshot(config):
-    import asyncio
-    from types import SimpleNamespace
-    from server.careers.suggestions import SuggestionInput, suggestions
-    seen = []
-    async def model(settings, messages, effort):
-        seen.append(settings.model_id)
-        yield "建议"
-    async def run():
-        state = SimpleNamespace(settings=config, model_stream=model)
-        data = SuggestionInput(resume_version_id="r", job_id="j", resume_excerpt="简历", job_excerpt="职位")
-        output = suggestions("test", state, data, state.settings)
-        state.settings = config.model_copy(update={"model_id": "new"})
-        return [chunk async for chunk in output]
-    assert asyncio.run(run())
-    assert seen == ["original"]
-
-
 @pytest.mark.parametrize("status,expected", [(200,200),(401,401),(403,401),(404,404),(429,429),(500,502),(302,502)])
 def test_connection_probe_fixed_payload_and_safe_errors(config, monkeypatch, status, expected):
     import httpx
@@ -382,6 +364,8 @@ def test_workspace_backup_contains_consistent_database_and_snapshots(config):
         resumes.mkdir(exist_ok=True)
         (resumes / "sample.md").write_text("snapshot")
         (resumes / "alias.md").symlink_to(config.source_dir / "private.md")
+        (config.data_dir / "chat-models.json").write_text("[]")
+        (config.data_dir / "model-routing.json").write_text("{}")
         result = client.post("/api/settings/workspace/backup", headers=ORIGIN)
         assert result.status_code == 200
         assert "attachment" in result.headers["content-disposition"]
@@ -389,6 +373,8 @@ def test_workspace_backup_contains_consistent_database_and_snapshots(config):
             assert archive.read("resumes/sample.md") == b"snapshot"
             assert "resumes/alias.md" not in archive.namelist()
             assert json.loads(archive.read("model-settings.json"))["api_key"] == KEY
+            assert "chat-models.json" in archive.namelist()
+            assert "model-routing.json" in archive.namelist()
             database = config.data_dir / "check.sqlite3"
             database.write_bytes(archive.read("mini-paw.sqlite3"))
             with sqlite3.connect(database) as connection:

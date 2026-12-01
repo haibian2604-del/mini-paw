@@ -5,7 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DrawerContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { api, type Document } from "@/features/careers/api";
+import { api, type Document } from "@/lib/api";
 import { exampleDocuments } from "@/features/workspace/examples";
 import type { ConfirmedSource } from "./SourcePicker";
 

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { api, useLoad, type Document } from "@/features/careers/api";
+import { api, useLoad, type Document } from "@/lib/api";
 import { SourcePicker, type ConfirmedSource } from "@/features/documents/SourcePicker";
 import { extractVariables, renderPrompt } from "@/features/prompts/variables";
 import type { Prompt } from "@/features/prompts/api";

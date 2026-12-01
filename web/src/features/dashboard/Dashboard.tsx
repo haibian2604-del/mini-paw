@@ -2,7 +2,7 @@ import { useRef, useState, useMemo, useReducer } from "react";
 import { ArrowRight, Bot, FileText, FolderOpen, MessageSquare, Monitor, NotebookPen, Plus, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { useLoad, type Document } from "@/features/careers/api";
+import { useLoad, type Document } from "@/lib/api";
 import { NoteEditor, type NoteEditorActions } from "@/features/notes/NoteEditor";
 import * as notesApi from "@/features/notes/api";
 import { createNotesFlow, type NoteDraft, type NotesView } from "@/features/notes/notesFlow";

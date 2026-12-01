@@ -31,6 +31,46 @@ def test_health_without_model_config(settings):
                 assert connection.execute("SELECT * FROM brief_runs").fetchall() == []
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/github",
+        "/api/github-trending",
+        "/api/github-tracking",
+        "/api/articles",
+        "/api/ai-daily/latest",
+        "/api/collections",
+        "/api/snippets",
+        "/api/daily-todos",
+        "/api/jobs",
+        "/api/reminders",
+        "/api/resume-versions",
+    ],
+)
+def test_sunset_module_apis_are_gone(settings, path):
+    with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as client:
+        response = client.get(path)
+        assert response.status_code == 404
+        assert response.headers.get("cache-control") != "no-store"
+
+
+def test_kept_module_apis_still_serve(settings):
+    with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as client:
+        assert client.get("/api/settings").headers["cache-control"] == "no-store"
+        for path in (
+            "/api/sources",
+            "/api/documents",
+            "/api/document-folders",
+            "/api/briefs",
+            "/api/chat/sessions",
+            "/api/tasks",
+            "/api/notes",
+            "/api/prompts",
+            "/api/skills",
+        ):
+            assert client.get(path).status_code == 200, path
+
+
 def test_failed_migration_rolls_back(settings, tmp_path, monkeypatch):
     migrations = tmp_path / "migrations"
     migrations.mkdir()

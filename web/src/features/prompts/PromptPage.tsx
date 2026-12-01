@@ -173,7 +173,7 @@ export function PromptPage({ preview }: { preview: boolean }) {
     } catch (err) { setError(err instanceof Error ? err.message : "导入失败"); }
     finally { setBusy(false); refresh(); }
   }
-  return <div className="prompt-page space-y-4">
+  return <div className="space-y-4">
     <div className="prompt-header"><div><h1 className="text-3xl font-semibold tracking-tight">Prompt 模板</h1><p className="mt-1 text-sm text-muted-foreground">沉淀常用指令，填入变量后随时复用。</p></div>
       <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={preview || busy} onClick={() => void importSamples()}><Sparkles />导入示例模板</Button>
         <Button disabled={preview || busy} onClick={() => setForm("new")}><Plus />新建模板</Button></div></div>

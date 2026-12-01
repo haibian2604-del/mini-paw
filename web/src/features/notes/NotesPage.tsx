@@ -132,7 +132,7 @@ export function NotesPageView({ view, actions, preview }: { view: NotesView; act
     searchInput.current?.focus();
   }
   return (
-    <div className="prompt-page space-y-4">
+    <div className="space-y-4">
       <div className="prompt-header">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">随记</h1>

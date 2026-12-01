@@ -12,7 +12,7 @@ import { AssistantModel, ConfirmedSourcesPanel, HistoryDrawer, PromptPicker, Sav
 import type { ModelSettings } from "@/features/settings/SettingsPage";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useLoad } from "@/features/careers/api";
+import { useLoad } from "@/lib/api";
 import { CHAT_HANDOFF_KEY } from "@/features/prompts/api";
 import { AssistantHeader } from "@/features/workspace/assistantTabs";
 import { exampleChatSessions } from "@/features/workspace/examples";

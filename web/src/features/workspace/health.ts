@@ -1,4 +1,4 @@
-import type { useLoad } from "@/features/careers/api";
+import type { useLoad } from "@/lib/api";
 
 export type WorkspaceHealth = ReturnType<typeof useLoad<{ status: string }>>;
 
