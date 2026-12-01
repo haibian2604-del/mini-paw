@@ -25,3 +25,66 @@ test("the app shell never polls collections for a nav badge", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+test.each([
+  "/articles",
+  "/articles/abc",
+  "/assets/collections",
+  "/daily",
+  "/connections/github?view=notifications",
+  "/connections/activity",
+  "/connections/trending",
+  "/connections/platforms",
+  "/jobs",
+  "/jobs/record-1",
+  "/jobs/resumes",
+])("visiting decommissioned %s shows the offline notice, not the old page", async (hash) => {
+  window.location.hash = hash;
+  const fetchSpy = vi.fn<typeof fetch>(async (input) => Response.json(String(input).includes("/api/briefs") || String(input).includes("/api/documents") || String(input).includes("/api/sources") ? { items: [] } : {}));
+  vi.stubGlobal("fetch", fetchSpy);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => { await Promise.resolve(); });
+    expect(host.textContent).toContain("功能已下线");
+    expect(host.textContent).toContain("仍完整保留在本机");
+    const back = [...host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "#/" && a.textContent?.includes("返回工作台"));
+    expect(back).toBeTruthy();
+    // 旧页面不渲染，也不发起下线模块的请求。
+    expect(host.textContent).not.toContain("AIHOT");
+    const requested = fetchSpy.mock.calls.map(([input]) => String(input));
+    expect(requested.some((url) => /\/api\/(collections|github|articles|ai-daily|jobs|resume-versions|reminders|daily-todos|github-trending|github-tracking)/.test(url))).toBe(false);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.location.hash = "";
+    vi.unstubAllGlobals();
+  }
+});
+
+test("the offline notice's 返回工作台 button navigates back to the dashboard", async () => {
+  window.location.hash = "#/daily";
+  const fetchSpy = vi.fn<typeof fetch>(async (input) => Response.json(String(input).includes("/api/briefs") ? { items: [] } : {}));
+  vi.stubGlobal("fetch", fetchSpy);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => { await Promise.resolve(); });
+    const back = [...host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "#/" && a.textContent?.includes("返回工作台"))!;
+    expect(back).toBeTruthy();
+    const oldURL = window.location.href;
+    await act(async () => { window.location.hash = "#/"; window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: window.location.href })); });
+    await act(async () => { await Promise.resolve(); });
+    expect(host.querySelector("[aria-label='功能已下线提示']")).toBeNull();
+    expect(host.textContent).not.toContain("功能已下线");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.location.hash = "";
+    vi.unstubAllGlobals();
+  }
+});

@@ -25,7 +25,11 @@ test.each([
   ["/jobs/record-1", "/"],
   ["/assets/prompts", "/chat"],
   ["/connections/github?view=notifications", "/"],
-  ["/connections/platforms", "/settings"],
+  ["/connections/platforms", "/"],
+  ["/daily", "/"],
+  ["/assets/collections", "/"],
+  ["/articles/abc", "/"],
+  ["/jobs/resumes", "/"],
   ["/chat", "/chat"],
   ["/task", "/chat"],
 ])("%s resolves to the %s entry", (path, page) => {
@@ -44,8 +48,10 @@ test.each([
   expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
 });
 
-test("legacy platforms route opens the settings integrations section", () => {
-  expect(getPage("/connections/platforms")?.path).toBe("/settings");
+test("offline routes resolve to the workspace entry but never to their old pages", () => {
+  for (const path of ["/articles", "/daily", "/assets/collections", "/connections/platforms", "/connections/activity", "/connections/trending", "/connections/github", "/jobs", "/jobs/resumes"]) {
+    expect(getPage(path)?.path).toBe("/");
+  }
 });
 
 test("all five entries are reachable from the rail for the dashboard", () => {

@@ -222,12 +222,11 @@ body {
 .work-surface { grid-column: 2; min-width: 0; background: transparent; }
 
 @layer components {
-  .daily-card { border: 1px solid var(--glass-border); }
 }
 
 .glass-card, .work-pane, .dashboard-card, .prompt-card { border: 1px solid var(--glass-border); }
 
-.glass-card, .work-pane, .dashboard-card, .daily-card, .prompt-card {
+.glass-card, .work-pane, .dashboard-card, .prompt-card {
   border-radius: 22px;
   background: var(--card);
   box-shadow: var(--glass-shadow);
@@ -404,31 +403,6 @@ body {
 .settings-surface > .work-main { padding-top: 22px; }
 .settings-surface .work-tag.settings-key-ready { color: #15803D; background: #f0fdf4; }
 
-.daily-surface { background: transparent; }
-.daily-surface > .work-main { padding: 24px; }
-.daily-surface .work-intro { margin-bottom: 16px; }
-.daily-surface .work-intro h1 { font-size: 28px; }
-.daily-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.daily-card { min-width: 0; padding: 20px; }
-.daily-highlight { background: var(--muted); padding: 14px; }
-.daily-filters { position: sticky; top: 8px; z-index: 15; scroll-margin-top: 8px; }
-.daily-aside { position: sticky; top: 8px; max-height: calc(100dvh - 16px); overflow-y: auto; scrollbar-width: thin; }
-.daily-summary { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s ease; }
-.daily-summary > section { min-height: 0; }
-.daily-summary.is-expanded { grid-template-rows: 1fr; }
-.daily-summary:not(.is-expanded) > section { padding-block: 0; border-width: 0; }
-.news-drawer[data-slot="dialog-content"] { inset: 0 0 0 auto; width: min(100%, 34rem); max-width: 100%; height: 100dvh; display: flex; flex-direction: column; transform: none; border-radius: 1rem 0 0 1rem; }
-@media (max-width: 1023px) { .daily-aside { position: static; max-height: none; overflow: visible; } }
-@media (max-width: 767px) {
-  .daily-surface > .work-main { padding: 16px; }
-  .daily-card { padding: 14px; }
-}
-@media (prefers-reduced-motion: reduce) { .daily-summary { transition: none; } }
-@media (max-width: 767px) { .daily-filters { position: sticky; top: 0; max-height: 50dvh; overflow-y: auto; } }
-.news-drawer[data-open] { animation: news-drawer-in .2s ease-out; }
-@keyframes news-drawer-in { from { translate: 100% 0; } to { translate: 0 0; } }
-@media (prefers-reduced-motion: reduce) { .news-drawer[data-open] { animation: none; } }
-.news-drawer[data-slot="dialog-content"] { translate: none; }
 .prompt-surface { background: transparent; }
 .prompt-surface > .work-main { padding: 24px; }
 .prompt-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
@@ -439,24 +413,13 @@ body {
 @media (max-width: 1023px) { .prompt-panel { position: static; max-height: none; } }
 @media (max-width: 767px) { .prompt-surface > .work-main { padding: 16px; } .prompt-card { padding: 16px; } }
 
-.resume-format { border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 600; }
-.resume-format-pdf { color: #9f3129; background: #faeae5; }
-.resume-format-html { color: #864822; background: #f8eddf; }
-.resume-format-md { color: #32566b; background: #e7eff2; }
-@media print {
-  body:has(.resume-print) * { visibility: hidden; }
-  body .resume-print, body .resume-print * { visibility: visible; }
-  body .resume-print { position: absolute; inset: 0; max-height: none; overflow: visible; border: 0; }
-  body:has(.resume-print) .prompt-panel { position: static; max-height: none; overflow: visible; }
-}
 
-.prompt-card.trending-insight { background: var(--muted); }
 
 @layer components {
-  [data-slot="dialog-content"]:not(.news-drawer, .assistant-drawer) { max-height: calc(100dvh - 2rem); }
+  [data-slot="dialog-content"]:not(.assistant-drawer) { max-height: calc(100dvh - 2rem); }
 }
 
-[data-slot="dialog-content"]:not(.news-drawer, .assistant-drawer) {
+[data-slot="dialog-content"]:not(.assistant-drawer) {
   overflow-y: auto;
   border: 1px solid var(--glass-border);
   border-radius: 22px;
@@ -564,7 +527,7 @@ body {
 }
 
 /* Shared page hierarchy and compact Agent actions. */
-.work-main :is(.prompt-header, .daily-toolbar) > div > :is(h1, h2) { font-size: 28px; line-height: 1.25; letter-spacing: -.035em; }
+.work-main :is(.prompt-header) > div > :is(h1, h2) { font-size: 28px; line-height: 1.25; letter-spacing: -.035em; }
 .work-main :is(h1, h2, h3) { font-weight: 600; }
 .work-main :is(.dashboard-kpi, .work-tag) { font-variant-numeric: tabular-nums; }
 .task-plan-toolbar button { height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--muted); padding-inline: 10px; font-size: 12px; box-shadow: none; }

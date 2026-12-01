@@ -7,7 +7,6 @@ import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { guessReasoningSupport } from "@/features/assistant/reasoning";
-import { PlatformsPage } from "@/features/github/GithubConnection";
 import { api, useLoad } from "@/features/careers/api";
 
 type ModelConfig = { base_url: string; model_id: string; key_configured: boolean; supports_reasoning: boolean };
@@ -170,7 +169,7 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
         <div className="grid gap-3 sm:grid-cols-2">
           {(["global_profile", "assistant_profile"] as const).map((field) => (
             <label key={field} className="grid min-w-0 gap-2 text-xs font-medium">
-              {field === "global_profile" ? "全局默认模型（用于简报与简历生成）" : "AI 助手默认模型"}
+              {field === "global_profile" ? "全局默认模型（用于简报生成）" : "AI 助手默认模型"}
               <ChoiceSelect aria-label={field === "global_profile" ? "全局默认模型" : "AI 助手默认模型"}
                 value={routing[field]} disabled={preview || routingBusy || busy !== null}
                 items={[
@@ -378,30 +377,19 @@ function DataAndPermissions() {
         <ChevronDown className="size-4 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
       </summary>
       <div className="mt-4 grid gap-5 border-t pt-4 text-sm sm:grid-cols-2">
-        <div className="space-y-1.5"><h3 className="flex items-center gap-2 font-medium"><Database className="size-4" aria-hidden="true" />数据留在本机</h3><p className="text-muted-foreground">原资料只读，简报历史、求职记录与简历快照保存在应用数据目录。已投递的简历快照不会随原件修改。</p></div>
+        <div className="space-y-1.5"><h3 className="flex items-center gap-2 font-medium"><Database className="size-4" aria-hidden="true" />数据留在本机</h3><p className="text-muted-foreground">原资料只读，简报历史保存在应用数据目录。</p></div>
         <div className="space-y-1.5"><h3 className="font-medium">按次确认外发</h3><p className="text-muted-foreground">资料片段经当次确认后才发送，Chat 的历史消息也可能作为上下文发送。模型密钥由服务端保存，配置文件限当前系统用户读写，未加密。</p></div>
-        <div className="space-y-1.5"><h3 className="font-medium">备份与恢复</h3><p className="text-muted-foreground">先停止服务，再备份整个应用数据目录，并按敏感文件保管。恢复时同时恢复数据库和简历快照，保留原目录供核对。</p></div>
-        <div className="space-y-1.5"><h3 className="font-medium">站内提醒</h3><p className="text-muted-foreground">提醒使用本机时区，页面在前台时每分钟刷新。重新打开页面即可查看到期未处理事项。</p></div>
+        <div className="space-y-1.5"><h3 className="font-medium">备份与恢复</h3><p className="text-muted-foreground">先停止服务，再备份整个应用数据目录，并按敏感文件保管。恢复数据库，保留原目录供核对。</p></div>
       </div>
     </details>
   );
 }
 
-export function SettingsPage({ preview = false, focusIntegrations = false }: {
+export function SettingsPage({ preview = false }: {
   preview?: boolean;
-  focusIntegrations?: boolean;
 }) {
   const query = useLoad<Settings>(preview ? undefined : "/api/settings");
   const data = preview ? example : query.data;
-  const integrations = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!focusIntegrations) return;
-    const frame = requestAnimationFrame(() => {
-      integrations.current?.focus({ preventScroll: true });
-      integrations.current?.scrollIntoView({ block: "nearest" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focusIntegrations, !!data]);
 
   return (
     <div className="space-y-4">
@@ -411,7 +399,6 @@ export function SettingsPage({ preview = false, focusIntegrations = false }: {
         {data ? <ModelForm model={data.model} models={data.models} routing={data.routing} preview={preview} />
           : <div className="work-pane"><p role="status">{query.error ? "云模型配置暂不可用。" : "正在读取设置…"}</p></div>}
         <div className="min-w-0 space-y-4">
-          <div ref={integrations} tabIndex={-1} className="scroll-mt-4"><PlatformsPage preview={preview} /></div>
           {data && <WorkspaceInfo workspace={data.workspace} preview={preview} />}
         </div>
       </div>

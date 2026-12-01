@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { bringToChat } from "@/features/prompts/api";
-import { formatRelative } from "@/features/github/githubView";
+import { formatRelative } from "@/lib/relativeTime";
 import { SafeMarkdown } from "@/features/tasks/TaskPage";
 import * as api from "./api";
 import type { Note, NoteSummary } from "./api";

@@ -116,7 +116,7 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory 
             <p className="dashboard-command-lead">让助手帮你汇总资料、整理想法</p>
             <form className="dashboard-command-form" onSubmit={(event) => { event.preventDefault(); if (command.trim()) openChat(); }}>
               <Textarea aria-label="AI 快捷指令" placeholder="例如，帮我梳理本周工作重点…" rows={2} maxLength={4000} value={command} onChange={(event) => setCommand(event.target.value)} className="resize-none border-0 shadow-none" />
-              <Button type="submit" size="sm" disabled={preview || !command.trim()}>问 AI <ArrowRight /></Button>
+              <Button type="submit" size="sm" disabled={preview || !command.trim()}>开始 Chat <ArrowRight /></Button>
             </form>
             <a href="#/documents" className="text-xs hover:underline">@引用文档 · 在对话中确认资料片段</a>
           </section>

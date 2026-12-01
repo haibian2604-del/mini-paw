@@ -27,11 +27,12 @@ export const navigation: NavGroup[] = [
 ];
 
 export function resolveWorkspaceRoute(path: string) {
-  return path === "/connections/platforms" ? "/settings?section=integrations" : path;
+  return path;
 }
 
 // 从主导航移出的入口路由仍然可用；旧地址归入新的主入口，
 // Prompt 与 Skills 的旧管理链接继续打开各自页面，入口在 Chat / Agent 页内。
+// 已下线的旧链接同样归属工作台入口，但由 App 渲染「功能已下线」提示页（见 offlineNoticeRoute）。
 const entryForPath: Record<string, string> = {
   "/task": "/chat",
   "/assets/prompts": "/chat",
@@ -40,6 +41,7 @@ const entryForPath: Record<string, string> = {
   "/briefs": "/documents",
   "/daily": "/",
   "/articles": "/",
+  "/connections/platforms": "/",
   "/connections/activity": "/",
   "/connections/trending": "/",
   "/connections/github": "/",
@@ -52,10 +54,19 @@ export function getPage(path: string) {
   const parent = entryForPath[path]
     ?? (path.startsWith("/briefs/") ? "/documents"
       : path.startsWith("/articles/") ? "/"
-        : path.startsWith("/jobs/") && path !== "/jobs/resumes" ? "/" : path);
+        : path.startsWith("/connections/") ? "/"
+          : path.startsWith("/jobs/") ? "/" : path);
   for (const group of navigation) {
     const page = group.pages.find((item) => item.path === parent);
     if (page) return { ...page, group: group.name };
   }
   return null;
+}
+
+// 本期下线（保留数据）的模块路由：统一渲染「功能已下线」提示页，不渲染旧页面、不发旧请求。
+// 记录仍保留在本机，可通过备份访问；新下线模块在此列表追加即可。
+const offlineRouteBases = ["/articles", "/assets/collections", "/daily", "/connections", "/jobs"];
+
+export function offlineNoticeRoute(route: string) {
+  return offlineRouteBases.some((base) => route === base || route.startsWith(`${base}/`));
 }

@@ -1,10 +1,8 @@
 import type { ChatSession } from "@/features/chat/api";
-import type { DailyArchiveEntry, DailyReport } from "@/features/daily/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { Prompt } from "@/features/prompts/api";
 import type { Skill } from "@/features/skills/api";
 import type { RolePreset, TaskDetail } from "@/features/tasks/api";
-import type { TrendingFeed } from "@/features/trending/api";
 
 export const exampleDocuments = [
   { name: "产品设计访谈.pdf", format: "pdf", text: "首版以本机资料和可追溯简报为主。用户希望先核对片段，再发送给模型。" },
@@ -155,79 +153,3 @@ export function briefMarkdown(brief: Brief) {
   const index = brief.sources.map(({ source_id, name }) => `- [${source_id}] ${name}`).join("\n");
   return `${brief.markdown}\n\n## 来源\n\n${index}\n`;
 }
-
-export const exampleDailyReport: DailyReport = {
-  date: "2026-11-24",
-  generatedAt: "2026-11-24T09:00:00+08:00",
-  lead: {
-    title: "多智能体协作从演示走向生产：编排框架成为新的竞争焦点",
-    leadParagraph: "过去一周，多家厂商与开源社区相继发布智能体编排框架，围绕任务拆分、工具调用与结果校验的标准化展开竞争。",
-  },
-  sections: [
-    {
-      label: "模型与基准",
-      items: [
-        {
-          id: "d1", title: "推理模型评测新基准发布，长程任务表现差距拉大",
-          summary: "新基准覆盖多步工具调用场景，头部模型完成率领先开源模型约 20 个百分点。",
-          source: { id: "s1", name: "AIHOT 研究组" },
-          links: { aihot: "https://aihot.news/", original: "https://aihot.news/" },
-        },
-        {
-          id: "d2", title: "多语言理解榜单刷新，中文场景首次登顶",
-          summary: "新版榜单引入中文长文档问答子集，登顶模型在检索增强场景同样保持领先。",
-          source: { id: "s2", name: "机器之心" },
-          links: { aihot: "https://aihot.news/", original: null },
-        },
-      ],
-    },
-    {
-      label: "开源项目",
-      items: [
-        {
-          id: "d3", title: "轻量智能体编排框架获千星，专注本机运行",
-          summary: "项目主打零依赖与本机优先，提供声明式任务图与内置重试策略。",
-          source: { id: "s3", name: "GitHub Trending" },
-          links: { aihot: "https://aihot.news/", original: null },
-        },
-        {
-          id: "d4", title: "本地向量数据库发布 2.0，写入吞吐翻倍",
-          summary: "2.0 版本重写存储引擎，支持与主流推理框架的零拷贝集成。",
-          source: { id: "s4", name: "开源中国" },
-          links: { aihot: null, original: null },
-        },
-      ],
-    },
-  ],
-  flashes: [
-    { title: "某头部云厂商宣布推理价格下调 30%", source: { name: "财新科技" }, links: { aihot: "https://aihot.news/", original: null }, publishedAt: "2026-11-23T00:12:00.000Z" },
-    { title: "欧盟 AI 法案配套细则进入最后磋商", source: { name: "路透社" }, links: { aihot: "https://aihot.news/", original: null }, publishedAt: "2026-11-22T23:56:00.000Z" },
-    { title: "国内首个医疗大模型评测平台上线", source: { name: "健康界" }, links: { aihot: "https://aihot.news/", original: null }, publishedAt: "2026-11-22T23:40:00.000Z" },
-  ],
-  highlights: [
-    {
-      title: "智能体工作流进入企业采购清单",
-      summary: "多家企业将编排框架纳入年度采购，工具调用稳定性成为核心指标。",
-      source: { name: "AIHOT 研究组" },
-      links: { aihot: "https://aihot.news/", original: null },
-    },
-    { title: "边缘设备推理能力持续增强" },
-  ],
-  links: { aihot: "https://aihot.news/" },
-  attribution: { name: "AIHOT 日报", url: "https://aihot.news/" },
-};
-
-/** 预览固定展示日榜（周期按钮在预览中禁用）。 */
-export const exampleTrendingFeed: TrendingFeed = { since: "daily", fetched_at: "2026-11-25T01:30:00+00:00", stale: false, items: [
-    { full_name: "openvector/agent-graph", url: "https://github.com/openvector/agent-graph", description: "轻量多智能体编排框架：声明式任务图、内置重试，专注本机运行。", language: "Python", stars: 12840, stars_gained: 1243 },
-    { full_name: "mira-labs/quat-llm", url: "https://github.com/mira-labs/quat-llm", description: "把 7B 模型量化到 4 位并在消费级显卡上推理的命令行工具。", language: "Rust", stars: 8621, stars_gained: 986 },
-    { full_name: "tidewave/tidewave", url: "https://github.com/tidewave/tidewave", description: "终端里的 HTTP 客户端，支持保存请求集合与对比响应差异。", language: "Go", stars: 4310, stars_gained: 612 },
-    { full_name: "paperkit/ocr-lite", url: "https://github.com/paperkit/ocr-lite", description: "离线 OCR 引擎，针对中文票据做了微调。", language: "C++", stars: 15932, stars_gained: 540 },
-    { full_name: "solstice-ui/solstice", url: "https://github.com/solstice-ui/solstice", description: "不依赖运行时的 React 无样式组件集合。", language: "TypeScript", stars: 2774, stars_gained: 388 },
-  ] };
-
-export const exampleDailyArchive: DailyArchiveEntry[] = [
-  { date: "2026-11-21", leadTitle: "端侧模型周：手机厂商集体押注本地推理", leadParagraph: null, links: { aihot: "https://aihot.news/" } },
-  { date: "2026-11-20", leadTitle: "视频生成模型进入秒级时代", leadParagraph: null, links: { aihot: "https://aihot.news/" } },
-  { date: "2026-11-19", leadTitle: null, leadParagraph: null, links: { aihot: "https://aihot.news/" } },
-];
