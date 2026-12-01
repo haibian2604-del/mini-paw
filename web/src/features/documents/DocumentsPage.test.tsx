@@ -184,6 +184,23 @@ test("a 409 move conflict keeps the row, the selection and shows the error", asy
   } finally { await cleanup(); }
 });
 
+test("move targets exclude the aggregate view and moving to uncategorized sends the root id", async () => {
+  const { calls, changeSelect, cleanup } = await setup({
+    "/api/documents/d2": () => Response.json({ id: "d2", relative_path: "notes/product-b.md", tags: [], available: true, folder_id: null, display_name: "产品笔记.md" }),
+  });
+  try {
+    const select = [...document.querySelectorAll("select")].find((item) => item.getAttribute("aria-label") === "移动 notes/product-b.md")!;
+    expect(select).toBeDefined();
+    const values = [...select!.querySelectorAll("option")].map((option) => option.value);
+    // 聚合视图只是筛选值，不是目录；写接口只能收到根 ID 或真实文件夹 ID。
+    expect(values).not.toContain("all");
+    expect(values).toContain(ROOT_FOLDER_ID);
+    await changeSelect("移动 notes/product-b.md", ROOT_FOLDER_ID);
+    const patch = calls.find(({ init }) => init?.method === "PATCH")!;
+    expect(JSON.parse(patch.init!.body as string)).toEqual({ folder_id: ROOT_FOLDER_ID });
+  } finally { await cleanup(); }
+});
+
 test("same-name documents across folders stay distinct in the drawer and survive folder switches", async () => {
   const { host, click, cleanup } = await setup();
   try {

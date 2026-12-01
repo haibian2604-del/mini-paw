@@ -344,7 +344,7 @@ export function DocumentsPage({ preview, onContinue }: {
                 return <label className="flex items-center gap-1.5 text-xs text-muted-foreground">移动到
                   <select className="flex h-8 rounded-md border border-input bg-white px-2 text-xs" aria-label={`移动 ${name}`}
                     value={here} disabled={blocked} onChange={(event) => moveDocument(document, event.currentTarget.value)}>
-                    {entries.filter((entry) => entry.id !== here).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                    {entries.filter((entry) => entry.id !== here && entry.id !== ALL_FOLDER_ID).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                   </select></label>;
               })()}
               {document ? <span className="work-tag">{available ? "已归档 · 可用" : "原文件不可用"}</span> :
