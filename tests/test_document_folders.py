@@ -1,6 +1,7 @@
 """资料库文件夹：/api/document-folders 与 documents 的 folder_id 归类。文件夹只是元数据，磁盘文件保持平铺。"""
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
@@ -63,58 +64,58 @@ def test_create_rename_and_duplicate_rules(tmp_path):
         assert created.status_code == 201
         assert created.json()["name"] == "产品设计"
         fid = created.json()["id"]
+        omitted = client.post(BASE, json={"name": " 省略父级 "}, headers=HEADERS)  # 省略 parent_id → 根目录
+        assert omitted.status_code == 201 and omitted.json()["parent_id"] == ROOT
         listing = client.get(BASE).json()["items"]
         assert [(item["id"], item["parent_id"], item["name"], item["document_count"]) for item in listing] == \
-               [(ROOT, None, "全部文档", 0), (fid, ROOT, "产品设计", 0)]
+               [(ROOT, None, "全部文档", 0), (fid, ROOT, "产品设计", 0), (omitted.json()["id"], ROOT, "省略父级", 0)]
         duplicate = client.post(BASE, json={"parent_id": ROOT, "name": "产品设计"}, headers=HEADERS)
         assert duplicate.status_code == 409
         assert duplicate.json()["error"]["code"] == "folder_exists"
         assert duplicate.json()["error"]["message"] == "同级已存在同名文件夹。"
-        other = folder(settings, "访谈记录")
-        moved_name = client.post(BASE, json={"parent_id": other["id"], "name": "产品设计"}, headers=HEADERS)
-        assert moved_name.status_code == 201  # 异目录允许同名
+        nested = client.post(BASE, json={"parent_id": fid, "name": "嵌套"}, headers=HEADERS)
+        assert nested.status_code == 422  # 一级限制：不允许嵌套
+        assert nested.json()["error"]["code"] == "folder_root_only"
+        assert nested.json()["error"]["message"] == "文件夹只能创建在根目录下。"
         renamed = client.patch(f"{BASE}/{fid}", json={"name": " 的新名字 "}, headers=HEADERS)
         assert renamed.status_code == 200 and renamed.json()["name"] == "的新名字"
         root_rename = client.patch(f"{BASE}/{ROOT}", json={"name": "根改"}, headers=HEADERS)
         assert root_rename.status_code == 409
         assert root_rename.json()["error"]["message"] == "根文件夹不能改名。"
-        conflict = client.patch(f"{BASE}/{fid}", json={"name": other["name"]}, headers=HEADERS)
+        conflict = client.patch(f"{BASE}/{fid}", json={"name": "省略父级"}, headers=HEADERS)
         assert conflict.status_code == 409
         for body in [{"parent_id": str(uuid4()), "name": "孤儿"}, {"name": ""}, {"name": " " * 3}, {"name": "长" * 61}]:
-            assert client.post(BASE, json=body, headers=HEADERS).status_code in (404, 422)
+            assert client.post(BASE, json=body, headers=HEADERS).status_code == 422  # 非根父目录与非法名称一律 422
 
 
-def test_move_with_cycle_guard_and_unknown_target(tmp_path):
+def test_patch_renames_only_and_rejects_parent_move(tmp_path):
     settings, _ = prepare(tmp_path)
-    parent = folder(settings, "上层")
-    child = folder(settings, "下层", parent["id"])
+    target = folder(settings, "原名")
     with client_for(settings) as client:
-        moved = client.patch(f"{BASE}/{child['id']}", json={"parent_id": parent["id"]}, headers=HEADERS)
-        assert moved.status_code == 200 and moved.json()["parent_id"] == parent["id"]
-        for target in [child["id"], parent["id"]]:
-            into_own_line = client.patch(f"{BASE}/{parent['id']}", json={"parent_id": target}, headers=HEADERS)
-            assert into_own_line.status_code == 422
-            assert into_own_line.json()["error"]["code"] == "folder_cycle"
-            assert into_own_line.json()["error"]["message"] == "不能移动到自身或其子文件夹。"
-        missing = client.patch(f"{BASE}/{child['id']}", json={"parent_id": str(uuid4())}, headers=HEADERS)
+        moved_parent = client.patch(f"{BASE}/{target['id']}", json={"parent_id": ROOT}, headers=HEADERS)
+        assert moved_parent.status_code == 422  # parent_id 不再用于移动：一级结构无需 cycle guard
+        renamed = client.patch(f"{BASE}/{target['id']}", json={"name": "新名"}, headers=HEADERS)
+        assert renamed.status_code == 200 and renamed.json()["name"] == "新名"
+        missing = client.patch(f"{BASE}/{uuid4()}", json={"name": "改"}, headers=HEADERS)
         assert missing.status_code == 404
         assert missing.json()["error"]["message"] == "找不到目标文件夹。"
         with closing(db.connect(settings.data_dir / "mini-paw.sqlite3")) as connection:
-            assert connection.execute("SELECT parent_id FROM document_folders WHERE id=?", (child["id"],)).fetchone()[0] == parent["id"]
-            assert connection.execute("SELECT parent_id FROM document_folders WHERE id=?", (parent["id"],)).fetchone()[0] == ROOT
+            assert tuple(connection.execute("SELECT parent_id,name FROM document_folders WHERE id=?",
+                                            (target["id"],)).fetchone()) == (ROOT, "新名")
 
 
 def test_delete_rules(tmp_path):
-    settings, _ = prepare(tmp_path)
-    parent = folder(settings, "父")
+    settings, source = prepare(tmp_path)
+    (source / "占用.md").write_text("正文", encoding="utf-8")
+    occupied = folder(settings, "有资料")
+    empty = folder(settings, "空文件夹")
     with client_for(settings) as client:
-        child = folder(settings, "子", parent["id"])
-        assert client.delete(f"{BASE}/{parent['id']}", headers=HEADERS).status_code == 409  # 还有子文件夹
+        archive(client, "占用.md", occupied["id"])
+        assert client.delete(f"{BASE}/{occupied['id']}", headers=HEADERS).status_code == 409  # 还有资料
         assert client.delete(f"{BASE}/{ROOT}", headers=HEADERS).json()["error"]["message"] == "根文件夹不能删除。"
         assert client.delete(f"{BASE}/{uuid4()}", headers=HEADERS).status_code == 404
-        assert client.delete(f"{BASE}/{child['id']}", headers=HEADERS).status_code == 204
-        assert client.delete(f"{BASE}/{parent['id']}", headers=HEADERS).status_code == 204  # 现在为空
-        assert [item["id"] for item in client.get(BASE).json()["items"]] == [ROOT]
+        assert client.delete(f"{BASE}/{empty['id']}", headers=HEADERS).status_code == 204  # 空文件夹可删
+        assert [item["id"] for item in client.get(BASE).json()["items"]] == [ROOT, occupied["id"]]
 
 
 def test_delete_blocked_by_trashed_document(tmp_path):
@@ -199,7 +200,7 @@ def test_upgrade_from_v24_backfills_root_and_display_names(tmp_path):
     db.migrate(path)
     db.migrate(path)  # 幂等：没有待执行的迁移，也不再产生备份
     with closing(db.connect(path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 27
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 28
         root = connection.execute("SELECT parent_id,name FROM document_folders WHERE id=?", (ROOT,)).fetchone()
         assert tuple(root) == (None, "全部文档")
         assert tuple(connection.execute("SELECT folder_id,display_name,active_version_id,trashed_at FROM documents WHERE id='doc1'").fetchone()) == \
@@ -209,6 +210,120 @@ def test_upgrade_from_v24_backfills_root_and_display_names(tmp_path):
         assert connection.execute("SELECT COUNT(*) FROM document_versions").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM task_file_changes").fetchone()[0] == 0
     assert len(list((path.parent / "backups").iterdir())) == 1
+
+
+def test_upgrade_from_v27_flattens_nested_folders(tmp_path):
+    settings, _ = prepare(tmp_path)
+    path = settings.data_dir / "mini-paw.sqlite3"
+    migrations = sorted(Path("server/storage/migrations").glob("[0-9][0-9][0-9]_*.sql"))
+    path.parent.mkdir()
+    stamp = "2026-11-01T00:00:00+00:00"
+    with sqlite3.connect(path) as connection:
+        for file in migrations[:27]:  # 一级化迁移前的版本 001–027
+            connection.executescript(file.read_text())
+        connection.execute("PRAGMA user_version=27")
+        ids = {}
+        for key, parent_key, name in [
+            ("project", None, "项目"), ("meeting", "project", "会议"), ("minutes", "meeting", "纪要"),
+            ("dept", None, "部门"), ("report_a", "project", "报告"), ("report_b", "dept", "报告"),
+            ("existing", None, "项目 · 会议"),  # 已有一级目录与「会议」的提升名冲突
+            ("long_parent", None, "长" * 55), ("long_child", "long_parent", "尾" * 7),
+            ("clash", None, "长" * 55 + " · " + "尾" * 7),  # 已有一级目录与提升后的长名冲突
+        ]:
+            ids[key] = f"folder-{key}"
+            parent = ids[parent_key] if parent_key else ROOT
+            connection.execute("INSERT INTO document_folders VALUES (?,?,?,?,?)",
+                               (ids[key], parent, name, stamp, stamp))
+        connection.execute("INSERT INTO documents (id,relative_path,tags,folder_id,display_name) "
+                           "VALUES ('doc-live','纪要.md','[]',?,'纪要.md')", (ids["minutes"],))
+        connection.execute("INSERT INTO documents (id,relative_path,tags,folder_id,display_name,trashed_at) "
+                           "VALUES ('doc-trash','废稿.md','[]',?,'废稿.md','2026-11-02T00:00:00+00:00')", (ids["minutes"],))
+    db.migrate(path)
+    db.migrate(path)  # 幂等：第二次不再产生备份
+    long_desired = "长" * 55 + " · " + "尾" * 7
+    with closing(db.connect(path)) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 28
+        rows = {row["id"]: (row["parent_id"], row["name"]) for row in connection.execute("SELECT * FROM document_folders")}
+        assert rows == {
+            ROOT: (None, "全部文档"),
+            ids["project"]: (ROOT, "项目"),
+            ids["meeting"]: (ROOT, "项目 · 会议 2"),  # 与既有「项目 · 会议」重名追加编号
+            ids["minutes"]: (ROOT, "会议 · 纪要"),
+            ids["dept"]: (ROOT, "部门"),
+            ids["report_a"]: (ROOT, "项目 · 报告"),  # 不同分支同名：旧路径保留辨识度
+            ids["report_b"]: (ROOT, "部门 · 报告"),
+            ids["existing"]: (ROOT, "项目 · 会议"),
+            ids["long_parent"]: (ROOT, "长" * 55),
+            ids["long_child"]: (ROOT, long_desired[:58] + " 2"),  # 60 字符上限且为后缀预留长度
+            ids["clash"]: (ROOT, long_desired),
+        }
+        assert len(rows[ids["long_child"]][1]) == 60
+        # 提升不改文件夹 ID：活跃与回收站资料都仍指向原 ID。
+        assert tuple(connection.execute("SELECT folder_id,trashed_at FROM documents WHERE id='doc-live'").fetchone()) == \
+               (ids["minutes"], None)
+        assert tuple(connection.execute("SELECT folder_id,trashed_at FROM documents WHERE id='doc-trash'").fetchone()) == \
+               (ids["minutes"], "2026-11-02T00:00:00+00:00")
+    assert len(list((path.parent / "backups").iterdir())) == 1
+
+
+def test_document_move_rules(tmp_path):
+    settings, source = prepare(tmp_path)
+    (source / "甲.md").write_text("a", encoding="utf-8")
+    (source / "乙.md").write_text("b", encoding="utf-8")
+    home = folder(settings, "常驻夹")
+    elsewhere = folder(settings, "另一夹")
+    with client_for(settings) as client:
+        first = archive(client, "甲.md", home["id"]).json()
+        second = archive(client, "乙.md", elsewhere["id"]).json()
+        with closing(sqlite3.connect(settings.data_dir / "mini-paw.sqlite3")) as connection:
+            connection.execute("UPDATE documents SET display_name='甲.md', active_version_id='ver-1', tags='[\"旧\"]' "
+                               "WHERE id=?", (second["id"],))
+            connection.commit()
+        conflict = client.patch(f"/api/documents/{second['id']}", json={"folder_id": home["id"]}, headers=HEADERS)
+        assert conflict.status_code == 409  # 目标目录已有同名显示名
+        assert conflict.json()["error"]["code"] == "display_name_conflict"
+        assert conflict.json()["error"]["message"] == "目标文件夹已有同名资料。"
+        with closing(db.connect(settings.data_dir / "mini-paw.sqlite3")) as connection:
+            row = dict(connection.execute("SELECT folder_id,tags,active_version_id,trashed_at FROM documents WHERE id=?",
+                                          (second["id"],)).fetchone())
+            assert row == {"folder_id": elsewhere["id"], "tags": '["旧"]', "active_version_id": "ver-1", "trashed_at": None}
+        moved = client.patch(f"/api/documents/{second['id']}", json={"folder_id": home["id"], "tags": ["新"]}, headers=HEADERS)
+        assert moved.status_code == 409  # 原名仍占用，依旧拒绝
+        unfiled = client.patch(f"/api/documents/{first['id']}", json={"folder_id": ROOT}, headers=HEADERS)
+        assert unfiled.status_code == 200 and unfiled.json()["folder_id"] is None  # 根 ID = 未分类（存 NULL）
+        moved = client.patch(f"/api/documents/{second['id']}", json={"folder_id": home["id"], "tags": ["新"]}, headers=HEADERS)
+        assert moved.status_code == 200  # 腾出同名后可与新标签一并移动
+        assert moved.json()["folder_id"] == home["id"] and moved.json()["tags"] == ["新"]
+        unknown = client.patch(f"/api/documents/{first['id']}", json={"folder_id": str(uuid4())}, headers=HEADERS)
+        assert unknown.status_code == 404
+        assert unknown.json()["error"]["message"] == "找不到目标文件夹。"
+        tags_only = client.patch(f"/api/documents/{first['id']}", json={"tags": ["随手"]}, headers=HEADERS)
+        assert tags_only.status_code == 200 and tags_only.json()["folder_id"] is None
+
+
+def test_concurrent_moves_cannot_share_display_name(tmp_path):
+    settings, source = prepare(tmp_path)
+    (source / "并发甲.md").write_text("a", encoding="utf-8")
+    (source / "并发乙.md").write_text("b", encoding="utf-8")
+    target = folder(settings, "并发夹")
+    with client_for(settings) as client:
+        first = archive(client, "并发甲.md").json()
+        second = archive(client, "并发乙.md").json()
+    with closing(sqlite3.connect(settings.data_dir / "mini-paw.sqlite3")) as connection:
+        connection.execute("UPDATE documents SET display_name='撞名' WHERE id IN (?,?)", (first["id"], second["id"]))
+        connection.commit()
+
+    def move(document_id):
+        with client_for(settings) as client:
+            return client.patch(f"/api/documents/{document_id}", json={"folder_id": target["id"]}, headers=HEADERS)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [response.status_code for response in pool.map(move, [first["id"], second["id"]])]
+    assert sorted(results) == [200, 409]  # 写事务串行化：只有一个移动能占用同名
+    with closing(db.connect(settings.data_dir / "mini-paw.sqlite3")) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM documents WHERE trashed_at IS NULL AND folder_id=? AND display_name='撞名'",
+            (target["id"],)).fetchone()[0] == 1
 
 
 def test_migration_schema_checks(tmp_path):
@@ -228,9 +343,11 @@ def test_migration_schema_checks(tmp_path):
     pytest.param("DELETE", "/{root}", None, 409, id="409 root delete"),
     pytest.param("DELETE", "/{missing}", None, 404, id="404 unknown delete"),
     pytest.param("PATCH", "/{missing}", {"name": "改"}, 404, id="404 unknown patch"),
+    pytest.param("POST", "", {"name": "省略父级"}, 201, id="201 omitted parent"),
     pytest.param("POST", "", {"parent_id": ROOT, "name": ""}, 422, id="422 empty name"),
     pytest.param("POST", "", {"parent_id": ROOT}, 422, id="422 missing name"),
-    pytest.param("POST", "", {"parent_id": str(uuid4()), "name": "孤儿"}, 404, id="404 unknown parent"),
+    pytest.param("POST", "", {"parent_id": str(uuid4()), "name": "孤儿"}, 422, id="422 non-root parent"),
+    pytest.param("POST", "", {"parent_id": ROOT, "name": "矩阵", "extra": "x"}, 422, id="422 extra field"),
 ])
 def test_every_folder_response_is_no_store(tmp_path, method, path, body, status):
     """每种结果都不缓存；正文校验的 422 由全局校验处理器产生，只有中间件能给它带上响应头。"""

@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from server.documents.files import SourceError, chunks_from_text, resolve_source, source_chunks
-from server.documents.folders import ROOT_ID, resolve_folder
+from server.documents.folders import NOT_FOUND, ROOT_ID, get_folder, resolve_folder
 from server.documents.repository import decode_document, get_document
 from server.documents.versions import active_text
 from server.storage.db import connect
@@ -35,6 +35,7 @@ class DocumentPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     relative_path: str | None = Field(default=None, min_length=1, max_length=255)
     tags: list[str] | None = Field(default=None, max_length=20)
+    folder_id: str | None = Field(default=None, min_length=1, max_length=64)  # 移动目标目录，根 ID 表示未分类
 
     @model_validator(mode="after")
     def validate_patch(self):
@@ -108,13 +109,24 @@ def update(id: str, data: DocumentPatch, request: Request):
     fields = data.model_dump(exclude_unset=True)
     if "relative_path" in fields:
         resolve_source(state.settings.source_dir, fields["relative_path"])
+    moving = "folder_id" in fields
+    if moving and get_folder(state.db_path, fields["folder_id"]) is None:
+        raise HTTPException(404, NOT_FOUND)
     try:
-        with closing(connect(state.db_path)) as connection, connection:
+        with closing(connect(state.db_path)) as connection:
+            connection.execute("BEGIN IMMEDIATE")  # 写事务内检查占用，串行化并发移动
             values = dict(fields)
             if "tags" in values:
                 values["tags"] = json.dumps(values["tags"], ensure_ascii=False)
+            if moving:  # 根目录资料按惯例存 NULL，与 register/list/name_taken 一致
+                values["folder_id"] = None if fields["folder_id"] == ROOT_ID else fields["folder_id"]
+            if moving and name_taken(connection, values["folder_id"] or ROOT_ID,
+                                     document["display_name"] or document["relative_path"], exclude_id=id):
+                return JSONResponse({"error": {"code": "display_name_conflict", "message": "目标文件夹已有同名资料。"}},
+                                    status_code=409)
             assignments = ", ".join(f"{field}=?" for field in values)
-            connection.execute(f"UPDATE documents SET {assignments} WHERE id=?", (*values.values(), id))
+            with connection:
+                connection.execute(f"UPDATE documents SET {assignments} WHERE id=?", (*values.values(), id))
     except sqlite3.IntegrityError:
         raise HTTPException(409, "该路径已被其他资料使用") from None
     return available_document(state.settings.source_dir, get_document(state.db_path, id))

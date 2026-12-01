@@ -23,7 +23,7 @@ def fail(status: int, code: str, message: str) -> JSONResponse:
 
 class FolderInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    parent_id: str
+    parent_id: str | None = None  # 省略或显式 null 都落根目录
     name: str
 
     @model_validator(mode="after")
@@ -37,7 +37,6 @@ class FolderInput(BaseModel):
 class FolderPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str | None = None
-    parent_id: str | None = None
 
     @model_validator(mode="after")
     def clean(self):
@@ -116,44 +115,41 @@ def list_folders(request: Request):
 @router.post("")
 def create(data: FolderInput, request: Request):
     db_path = request.app.state.db_path
-    if get_folder(db_path, data.parent_id) is None:
-        raise HTTPException(404, NOT_FOUND)
+    # 一级限制：文件夹只能建在根目录下，已有客户端提交根 ID 仍有效。
+    if data.parent_id is not None and data.parent_id != ROOT_ID:
+        return fail(422, "folder_root_only", "文件夹只能创建在根目录下。")
+    parent_id = ROOT_ID
     id = str(uuid4())
     stamp = now()
     try:
         with closing(connect(db_path)) as connection, connection:
-            if sibling_conflict(connection, data.parent_id, data.name):
+            if sibling_conflict(connection, parent_id, data.name):
                 return fail(409, "folder_exists", "同级已存在同名文件夹。")
             connection.execute("INSERT INTO document_folders VALUES (?,?,?,?,?)",
-                               (id, data.parent_id, data.name, stamp, stamp))
+                               (id, parent_id, data.name, stamp, stamp))
     except sqlite3.IntegrityError:  # 唯一索引兜底并发
         return fail(409, "folder_exists", "同级已存在同名文件夹。")
-    return JSONResponse({"id": id, "parent_id": data.parent_id, "name": data.name, "document_count": 0}, status_code=201)
+    return JSONResponse({"id": id, "parent_id": parent_id, "name": data.name, "document_count": 0}, status_code=201)
 
 
 @router.patch("/{id}")
 def update(id: str, data: FolderPatch, request: Request):
+    """改名接口：parent_id 已随一级限制移除移动语义（extra=forbid 直接 422），结构固定为根目录一层。"""
     db_path = request.app.state.db_path
     folder = get_folder(db_path, id)
     if folder is None:
         raise HTTPException(404, NOT_FOUND)
-    fields = data.model_dump(exclude_unset=True)
-    if "name" in fields and id == ROOT_ID:
+    name = data.name
+    if id == ROOT_ID:
         raise HTTPException(409, "根文件夹不能改名。")
-    name = fields.get("name", folder["name"])
-    parent_id = fields.get("parent_id", folder["parent_id"])
     try:
         with closing(connect(db_path)) as connection:
-            if connection.execute("SELECT 1 FROM document_folders WHERE id=?", (parent_id,)).fetchone() is None:
-                raise HTTPException(404, NOT_FOUND)
-            if parent_id != folder["parent_id"] and (parent_id == id or parent_id in descendants(connection, id)):
-                return fail(422, "folder_cycle", "不能移动到自身或其子文件夹。")
-            if sibling_conflict(connection, parent_id, name, id):
+            if sibling_conflict(connection, folder["parent_id"], name, id):
                 return fail(409, "folder_exists", "同级已存在同名文件夹。")
             with connection:
-                connection.execute("UPDATE document_folders SET name=?, parent_id=?, updated_at=? WHERE id=?",
-                                   (name, parent_id, now(), id))
-            return {"id": id, "parent_id": parent_id, "name": name, "document_count": count_documents(connection, id)}
+                connection.execute("UPDATE document_folders SET name=?, updated_at=? WHERE id=?",
+                                   (name, now(), id))
+            return {"id": id, "parent_id": folder["parent_id"], "name": name, "document_count": count_documents(connection, id)}
     except sqlite3.IntegrityError:  # 唯一索引兜底并发（与 create 同一竞态窗口）
         return fail(409, "folder_exists", "同级已存在同名文件夹。")
 

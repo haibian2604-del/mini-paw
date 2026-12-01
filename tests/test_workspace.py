@@ -24,7 +24,7 @@ STALE_MESSAGE = "所选资料已变动，请重新确认。"
 
 
 def setup_library(tmp_path):
-    """两层文件夹（产品设计/访谈记录）+ 一份根目录资料；返回 (settings, db, source, ids)。"""
+    """一级库的两个根目录文件夹（产品设计/访谈记录）+ 一份根目录资料；返回 (settings, db, source, ids)。"""
     settings, db = prepare(tmp_path)
     source = settings.source_dir
     with TestClient(create_app(settings), base_url=ORIGIN) as client:
@@ -41,7 +41,7 @@ def setup_library(tmp_path):
             return response.json()
 
         design = folder("产品设计")
-        review = folder("访谈记录", design)
+        review = folder("访谈记录")  # 一级限制：与产品设计同为根目录文件夹
         ids = {
             "design": design,
             "review": review,
@@ -106,14 +106,14 @@ def test_suggest_respects_scope_and_returns_fingerprints(tmp_path):
     with TestClient(create_app(settings), base_url=ORIGIN) as client:
         direct = suggest(client, ids["design"], "周报 深度")
         assert direct.status_code == 200
-        # 不含子文件夹：只推荐产品设计直属资料；子目录、回收站与根目录资料都不出现。
+        # 不含子文件夹：只推荐产品设计直属资料；兄弟文件夹、回收站与根目录资料都不出现。
         assert direct.json() == {"fragments": [{
             "source_id": "S1", "document_id": ids["weekly"], "document_name": "周报.md",
             "fingerprint": fingerprint_for(ids["weekly"], source / "周报.md", "本周周报完成。"),
             "text": "本周周报完成。",
         }], "total_matched": 1, "truncated": False}
 
-        wider = suggest(client, ids["design"], "周报 深度", True).json()
+        wider = suggest(client, ROOT, "周报 深度", True).json()  # 根目录 + 全部后代 = 所有文件夹
         # 关键词命中更多者排前：深度报告同时命中「深度」「周报」。
         assert [item["document_name"] for item in wider["fragments"]] == ["深度报告.md", "周报.md"]
         assert wider["total_matched"] == 2 and wider["truncated"] is False
@@ -125,7 +125,7 @@ def test_suggest_respects_scope_and_returns_fingerprints(tmp_path):
 
         with closing(connect(db)) as connection, connection:
             connection.execute("UPDATE documents SET trashed_at='2026-01-02T00:00:00+00:00' WHERE id=?", (ids["deep"],))
-        assert [item["document_name"] for item in suggest(client, ids["design"], "周报 深度", True).json()["fragments"]] == ["周报.md"]
+        assert [item["document_name"] for item in suggest(client, ROOT, "周报 深度", True).json()["fragments"]] == ["周报.md"]
 
 
 def test_suggest_orders_by_score_caps_at_four_and_truncates_text(tmp_path):
@@ -175,8 +175,8 @@ def test_confirmed_fragments_reach_plan_and_run_messages_with_snapshot(tmp_path)
         app = create_app(settings)
         async with app.router.lifespan_context(app):
             app.state.model_stream = capturing_model(plan_seen, "PLAN")
-            suggestion = await fetch_suggestion(app, ids["design"], "周报 深度", True)
-            task_id = await plan_workspace(app, db, suggestion, ids["design"])
+            suggestion = await fetch_suggestion(app, ROOT, "周报 深度", True)
+            task_id = await plan_workspace(app, db, suggestion, ROOT)
             assert repo.get_task(db, task_id)["status"] == "awaiting_confirmation"
             app.state.model_stream = capturing_model(run_seen)
             async with StreamConnection(app, {"sources": sources_of(suggestion["fragments"]), "workspace": True},
@@ -190,7 +190,7 @@ def test_confirmed_fragments_reach_plan_and_run_messages_with_snapshot(tmp_path)
                                                 "step_started", "delta", "step_completed", "completed"]
         assert stream[0][1] == {"id": task_id} and stream[-1][1] == {"id": task_id}
         assert (task["status"], task["folder_id"], task["folder_path"], task["include_descendants"]) == \
-            ("completed", ids["design"], "全部文档/产品设计", True)
+            ("completed", ROOT, "全部文档", True)
         # 确认片段按服务端复核结果入库，并补上资料名称。
         assert task["confirmed_sources"] == [
             {"source_id": fragment["source_id"], "document_id": fragment["document_id"],
@@ -212,7 +212,7 @@ def test_confirmed_fragments_reach_plan_and_run_messages_with_snapshot(tmp_path)
             listing = client.get("/api/tasks").json()["items"]
         for payload in [detail, *listing]:
             assert "confirmed_sources" not in payload and "confirmed_sources_json" not in payload
-            assert payload["folder_id"] == ids["design"] and payload["folder_path"] == "全部文档/产品设计"
+            assert payload["folder_id"] == ROOT and payload["folder_path"] == "全部文档"
             assert payload["include_descendants"] is True
         assert "skill_snapshot" in detail
     asyncio.run(scenario())
