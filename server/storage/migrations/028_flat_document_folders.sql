@@ -53,6 +53,7 @@ FROM folder_base b CROSS JOIN cnt;
 -- 按旧路径顺序逐行取「第一个可用编号」：候选名不得与保持原名的一级目录重复，
 -- 也不得与在先已分配的结果重复（含其他组截断或编号产生的名字）。assigned 用 char(31)
 -- 分隔累积已占用名，供 instr 查重；names_json 记录每行最终选中的名字。
+-- 注意：下面两处候选子查询是逐字重复的（SQL 无法复用标量子查询），必须保持一致。
 CREATE TEMP TABLE folder_final AS
 WITH RECURSIVE step(rank, names_json, assigned) AS (
     VALUES (0, json_array(), char(31))

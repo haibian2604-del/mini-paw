@@ -84,8 +84,10 @@ def test_create_rename_and_duplicate_rules(tmp_path):
         assert root_rename.json()["error"]["message"] == "根文件夹不能改名。"
         conflict = client.patch(f"{BASE}/{fid}", json={"name": "省略父级"}, headers=HEADERS)
         assert conflict.status_code == 409
-        for body in [{"parent_id": str(uuid4()), "name": "孤儿"}, {"name": ""}, {"name": " " * 3}, {"name": "长" * 61}]:
-            assert client.post(BASE, json=body, headers=HEADERS).status_code == 422  # 非根父目录与非法名称一律 422
+        for body in [{"parent_id": str(uuid4()), "name": "孤儿"}, {"name": ""}, {"name": " " * 3}, {"name": "长" * 61},
+                     {"name": "坏\x1f名"}, {"name": "嵌\n套"}]:
+            assert client.post(BASE, json=body, headers=HEADERS).status_code == 422  # 非根父目录、控制字符与非法名称一律 422
+        assert client.patch(f"{BASE}/{fid}", json={"name": "坏\x1f名"}, headers=HEADERS).status_code == 422
 
 
 def test_patch_renames_only_and_rejects_parent_move(tmp_path):
@@ -350,6 +352,7 @@ def test_document_move_rules(tmp_path):
         moved = client.patch(f"/api/documents/{second['id']}", json={"folder_id": home["id"], "tags": ["新"]}, headers=HEADERS)
         assert moved.status_code == 200  # 腾出同名后可与新标签一并移动
         assert moved.json()["folder_id"] == home["id"] and moved.json()["tags"] == ["新"]
+        assert moved.json()["active_version_id"] == "ver-1"  # 移动不动活跃版本
         unknown = client.patch(f"/api/documents/{first['id']}", json={"folder_id": str(uuid4())}, headers=HEADERS)
         assert unknown.status_code == 404
         assert unknown.json()["error"]["message"] == "找不到目标文件夹。"

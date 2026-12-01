@@ -1,5 +1,6 @@
 """文件夹路由：/api/document-folders。文件夹只是资料库的元数据组织，不移动磁盘文件；no-store 由 server/app.py 的中间件统一提供。"""
 
+import re
 import sqlite3
 from contextlib import closing
 from uuid import uuid4
@@ -21,6 +22,19 @@ def fail(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def clean_name(name: str) -> str:
+    """文件夹名统一清洗：去首尾空白，限长 60，拒绝控制字符（含迁移查重分隔符在内的不可见字符）。"""
+    name = name.strip()
+    if not 1 <= len(name) <= 60:
+        raise ValueError("文件夹名称需为 1–60 个字符")
+    if CONTROL_CHARS.search(name):
+        raise ValueError("文件夹名称不能包含控制字符")
+    return name
+
+
 class FolderInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     parent_id: str | None = None  # 省略或显式 null 都落根目录
@@ -28,9 +42,7 @@ class FolderInput(BaseModel):
 
     @model_validator(mode="after")
     def clean(self):
-        self.name = self.name.strip()
-        if not 1 <= len(self.name) <= 60:
-            raise ValueError("文件夹名称需为 1–60 个字符")
+        self.name = clean_name(self.name)
         return self
 
 
@@ -43,9 +55,7 @@ class FolderPatch(BaseModel):
         if not self.model_fields_set or any(getattr(self, key) is None for key in self.model_fields_set):
             raise ValueError("Empty patch or null value")
         if self.name is not None:
-            self.name = self.name.strip()
-            if not 1 <= len(self.name) <= 60:
-                raise ValueError("文件夹名称需为 1–60 个字符")
+            self.name = clean_name(self.name)
         return self
 
 
@@ -161,12 +171,13 @@ def remove(id: str, request: Request):
         raise HTTPException(409, "根文件夹不能删除。")
     if get_folder(db_path, id) is None:
         raise HTTPException(404, NOT_FOUND)
-    with closing(connect(db_path)) as connection:
+    with closing(connect(db_path)) as connection, connection:
+        # 写事务内检查空目录，避免与资料移动并发时删掉刚接收资料的目录。
+        connection.execute("BEGIN IMMEDIATE")
         has_children = connection.execute("SELECT 1 FROM document_folders WHERE parent_id=? LIMIT 1", (id,)).fetchone()
         # 回收站资料保留 folder_id，同样阻止删除，避免恢复时文件夹已消失。
         has_documents = connection.execute("SELECT 1 FROM documents WHERE folder_id=? LIMIT 1", (id,)).fetchone()
         if has_children or has_documents:
             raise HTTPException(409, "只能删除空文件夹。")
-        with connection:
-            connection.execute("DELETE FROM document_folders WHERE id=?", (id,))
+        connection.execute("DELETE FROM document_folders WHERE id=?", (id,))
     return Response(status_code=204)
