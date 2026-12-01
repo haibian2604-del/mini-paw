@@ -212,6 +212,57 @@ def test_upgrade_from_v24_backfills_root_and_display_names(tmp_path):
     assert len(list((path.parent / "backups").iterdir())) == 1
 
 
+def seed_v27(path):
+    """构造 v27 库：套用 001–027 迁移并返回可写连接，供提升类迁移测试造数。"""
+    migrations = sorted(Path("server/storage/migrations").glob("[0-9][0-9][0-9]_*.sql"))
+    path.parent.mkdir()
+    connection = sqlite3.connect(path)
+    for file in migrations[:27]:
+        connection.executescript(file.read_text())
+    connection.execute("PRAGMA user_version=27")
+    return connection
+
+
+def test_upgrade_suffix_numbers_skip_occupied_names(tmp_path):
+    """「追加可用编号」：后缀候选不得撞上其他组截断后的基础名，也不得撞上既有的一级目录名。"""
+    settings, _ = prepare(tmp_path)
+    path = settings.data_dir / "mini-paw.sqlite3"
+    stamp = "2026-11-01T00:00:00+00:00"
+    with seed_v27(path) as connection:
+        ids = {}
+        for key, parent_key, name in [
+            # 两个分支的目标名相同（同名父目录的不同实例），其中一组的编号 2 撞上另一组的基础名
+            ("a", None, "甲"), ("ab", "a", "乙"), ("ab2", "a", "乙 2"),
+            ("z", None, "丙"), ("za", "z", "甲"), ("zab", "za", "乙"), ("zab2", "za", "乙 2"),
+            # 后缀编号 2 已被既有的一级目录占用
+            ("c", None, "丁"), ("cd", "c", "戊"),
+            ("g", None, "己"), ("gc", "g", "丁"), ("gcd", "gc", "戊"),
+            ("taken2", None, "丁 · 戊 2"),
+        ]:
+            ids[key] = f"folder-{key}"
+            parent = ids[parent_key] if parent_key else ROOT
+            connection.execute("INSERT INTO document_folders VALUES (?,?,?,?,?)",
+                               (ids[key], parent, name, stamp, stamp))
+    db.migrate(path)
+    db.migrate(path)  # 幂等
+    with closing(db.connect(path)) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 28
+        rows = {row["id"]: (row["parent_id"], row["name"])
+                for row in connection.execute("SELECT * FROM document_folders")}
+        assert rows == {
+            ROOT: (None, "全部文档"),
+            ids["a"]: (ROOT, "甲"), ids["ab"]: (ROOT, "甲 · 乙 3"),
+            # 基础名「甲 · 乙 2」自身被占用：第一个可用候选是在其后追加编号
+            ids["ab2"]: (ROOT, "甲 · 乙 2 2"),
+            ids["z"]: (ROOT, "丙"), ids["za"]: (ROOT, "丙 · 甲"),
+            ids["zab"]: (ROOT, "甲 · 乙"), ids["zab2"]: (ROOT, "甲 · 乙 2"),
+            ids["c"]: (ROOT, "丁"), ids["cd"]: (ROOT, "丁 · 戊"),
+            ids["g"]: (ROOT, "己"), ids["gc"]: (ROOT, "己 · 丁"), ids["gcd"]: (ROOT, "丁 · 戊 3"),
+            ids["taken2"]: (ROOT, "丁 · 戊 2"),
+        }
+    assert len(list((path.parent / "backups").iterdir())) == 1
+
+
 def test_upgrade_from_v27_flattens_nested_folders(tmp_path):
     settings, _ = prepare(tmp_path)
     path = settings.data_dir / "mini-paw.sqlite3"

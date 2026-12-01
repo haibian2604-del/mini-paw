@@ -24,40 +24,68 @@ CREATE TEMP TABLE folder_taken AS
 SELECT name FROM document_folders
 WHERE parent_id IS NULL OR parent_id = '00000000-0000-4000-8000-0000000000f0';
 
--- 先把目标名截断到 60 字符（并去掉截断残留的「 ·」半个分隔符），分组、占用判断与编号都以
+-- 先把目标名截断到 60 字符（并去掉截断残留的「 ·」半个分隔符），占用判断与编号都以
 -- 截断后的名字为准：不同 desired 截断后相同也判为重名，否则重建唯一索引时会失败。
+-- rank 固定按旧路径与 ID 顺序。
 CREATE TEMP TABLE folder_base AS
 SELECT id, desired, old_path, old_id,
        CASE WHEN SUBSTR(SUBSTR(desired, 1, 60), -2) = ' ·'
-            THEN SUBSTR(desired, 1, 58) ELSE SUBSTR(desired, 1, 60) END AS base
+            THEN SUBSTR(desired, 1, 58) ELSE SUBSTR(desired, 1, 60) END AS base,
+       (SELECT COUNT(*) FROM folder_promote o
+        WHERE (o.old_path, o.old_id) < (folder_promote.old_path, folder_promote.old_id)) + 1 AS rank
 FROM folder_promote;
 
-CREATE TEMP TABLE folder_new_names AS
-SELECT p.id,
+-- 每行的候选名：第 1 选截断名，第 n 选截断预留后缀长度再追加编号。
+CREATE TEMP TABLE folder_try AS
+WITH RECURSIVE cnt(n) AS (
+    VALUES (1) UNION ALL SELECT n + 1 FROM cnt WHERE n < 100
+)
+SELECT b.id, cnt.n,
        CASE
-           WHEN p.slot = 1 THEN p.base
-           ELSE CASE WHEN SUBSTR(SUBSTR(p.desired, 1, 60 - LENGTH(' ' || p.slot)), -2) = ' ·'
-                     THEN SUBSTR(p.desired, 1, 58 - LENGTH(' ' || p.slot))
-                     ELSE SUBSTR(p.desired, 1, 60 - LENGTH(' ' || p.slot))
-                END || ' ' || p.slot
-       END AS new_name
-FROM (
-    SELECT b.id, b.desired, b.base,
-           (SELECT COUNT(*) FROM folder_base o
-            WHERE o.base = b.base AND (o.old_path, o.old_id) < (b.old_path, b.old_id))
-           + CASE WHEN b.base IN (SELECT name FROM folder_taken) THEN 1 ELSE 0 END + 1 AS slot
-    FROM folder_base b
-) p;
+           WHEN cnt.n = 1 THEN b.base
+           ELSE CASE WHEN SUBSTR(SUBSTR(b.desired, 1, 60 - LENGTH(' ' || cnt.n)), -2) = ' ·'
+                     THEN SUBSTR(b.desired, 1, 58 - LENGTH(' ' || cnt.n))
+                     ELSE SUBSTR(b.desired, 1, 60 - LENGTH(' ' || cnt.n))
+                END || ' ' || cnt.n
+       END AS cand
+FROM folder_base b CROSS JOIN cnt;
+
+-- 按旧路径顺序逐行取「第一个可用编号」：候选名不得与保持原名的一级目录重复，
+-- 也不得与在先已分配的结果重复（含其他组截断或编号产生的名字）。assigned 用 char(31)
+-- 分隔累积已占用名，供 instr 查重；names_json 记录每行最终选中的名字。
+CREATE TEMP TABLE folder_final AS
+WITH RECURSIVE step(rank, names_json, assigned) AS (
+    VALUES (0, json_array(), char(31))
+    UNION ALL
+    SELECT step.rank + 1,
+           json_insert(step.names_json, '$[#]',
+               (SELECT t.cand FROM folder_try t JOIN folder_base b ON b.id = t.id
+                WHERE b.rank = step.rank + 1
+                  AND t.cand NOT IN (SELECT name FROM folder_taken)
+                  AND instr(step.assigned, char(31) || t.cand || char(31)) = 0
+                ORDER BY t.n LIMIT 1)),
+           step.assigned || (SELECT t.cand FROM folder_try t JOIN folder_base b ON b.id = t.id
+                             WHERE b.rank = step.rank + 1
+                               AND t.cand NOT IN (SELECT name FROM folder_taken)
+                               AND instr(step.assigned, char(31) || t.cand || char(31)) = 0
+                             ORDER BY t.n LIMIT 1) || char(31)
+    FROM step
+    WHERE step.rank < (SELECT COUNT(*) FROM folder_base)
+)
+SELECT b.id, json_extract(s.names_json, '$[' || (s.rank - 1) || ']') AS new_name
+FROM step s JOIN folder_base b ON b.rank = s.rank
+WHERE s.rank >= 1;
 
 UPDATE document_folders
-SET name = (SELECT new_name FROM folder_new_names n WHERE n.id = document_folders.id),
+SET name = (SELECT new_name FROM folder_final n WHERE n.id = document_folders.id),
     parent_id = '00000000-0000-4000-8000-0000000000f0'
-WHERE id IN (SELECT id FROM folder_new_names);
+WHERE id IN (SELECT id FROM folder_final);
 
 -- 重建唯一索引：任何残留重名都会在这里失败，保证提升后的名称唯一。
 CREATE UNIQUE INDEX document_folders_sibling ON document_folders(parent_id, name);
 
-DROP TABLE folder_new_names;
+DROP TABLE folder_final;
+DROP TABLE folder_try;
 DROP TABLE folder_base;
 DROP TABLE folder_taken;
 DROP TABLE folder_promote;
