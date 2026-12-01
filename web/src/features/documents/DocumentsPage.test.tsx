@@ -264,3 +264,17 @@ test("same-name documents across folders stay distinct in the drawer and survive
     expect(host.textContent).toContain("本轮选材 1 / 4");
   } finally { await cleanup(); }
 });
+
+
+test("selecting visible documents loads their first chunks and the bulk bar can clear them", async () => {
+  const { host, calls, click, cleanup } = await setup();
+  try {
+    await click("全选可用文档");
+    expect(host.textContent).toContain("已选 4 / 4 份");
+    expect(host.textContent).toContain("预估 Token");
+    expect(calls.filter(({ path }) => path.endsWith("/chunks"))).toHaveLength(4);
+    await click("清空");
+    expect(host.textContent).toContain("文档名称 / 语义切片");
+    expect(host.textContent).toContain("本轮选材 0 / 4");
+  } finally { await cleanup(); }
+});
