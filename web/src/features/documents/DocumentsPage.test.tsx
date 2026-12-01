@@ -278,3 +278,16 @@ test("selecting visible documents loads their first chunks and the bulk bar can 
     expect(host.textContent).toContain("本轮选材 0 / 4");
   } finally { await cleanup(); }
 });
+
+test("document preview opens its real chunks and can select a chunk", async () => {
+  const { host, click, cleanup } = await setup();
+  try {
+    await click("切片 notes/product-b.md");
+    const preview = host.querySelector('[aria-label="切片与预览"]')!;
+    expect(preview.textContent).toContain("产品笔记.md");
+    expect(preview.textContent).toContain("片段内容");
+    await click("引用此片段", preview);
+    expect(host.textContent).toContain("本轮选材 1 / 4");
+    expect(preview.textContent).toContain("已选片段");
+  } finally { await cleanup(); }
+});

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronDown, ChevronRight, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, Folder, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DrawerContent } from "@/components/ui/dialog";
@@ -225,7 +225,7 @@ export function DocumentsPage({ preview, onContinue }: {
     catalog.filter((item) => (item.folder_id ?? ROOT_FOLDER_ID) === view).length + (view === ROOT_FOLDER_ID ? unarchived.length : 0);
   const visible = names.filter((name) => {
     const document = byName.get(name);
-    return inView(document) && name.toLowerCase().includes(query.trim().toLowerCase()) && (!tag || document?.tags.includes(tag)) &&
+    return inView(document) && (name.toLowerCase().includes(query.trim().toLowerCase()) || document?.tags.some((value) => value.toLowerCase().includes(query.trim().toLowerCase()))) && (!tag || document?.tags.includes(tag)) &&
       (tab === "all" || (tab === "archived" ? document?.available && localByName.has(name) : !document));
   });
   const displayName = (name: string) => { const document = byName.get(name); return document ? docName(document) : name; };
@@ -263,20 +263,20 @@ export function DocumentsPage({ preview, onContinue }: {
 
   return <div className="space-y-4" onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); void upload(event.dataTransfer.files); } }}>
-    <header className="prompt-header">
-      <div><h2 className="text-3xl font-semibold tracking-tight">文档资料</h2><p className="text-sm text-muted-foreground">扫描、归档与选取 PDF / Markdown 片段。</p></div>
-      <div className="flex flex-wrap gap-2">
-        <Button variant={selected.length ? "default" : "outline"} onClick={() => setDrawer(true)}>本轮选材 {selected.length} / 4</Button>
+    <header className="sr-only"><h2>文档资料</h2></header>
         <input type="file" hidden ref={fileInput} multiple accept=".md,.pdf" onChange={(event) => {
           const input = event.currentTarget;
           if (input.files) void upload(input.files).finally(() => { input.value = ""; });
         }} />
-      </div>
-    </header>
     {error && <p role="alert" className="text-sm text-destructive wrap-anywhere">{error}</p>}
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-    <div className="grid items-start gap-4 lg:grid-cols-12">
-      <aside className="prompt-card prompt-panel hidden space-y-3 lg:col-span-3 lg:block" aria-label="文件夹">
+    <div className="documents-workspace">
+      <aside className="documents-sidebar" aria-label="文件夹">
+        <h3 className="documents-sidebar-label">资料状态</h3>
+        <div className="documents-status-list">
+          {tabs.map(({ id, label }) => <button type="button" key={id} className={!showTrash && tab === id ? "is-active" : ""} aria-pressed={!showTrash && tab === id} onClick={() => { setShowTrash(false); setTab(id); }}><span className={`documents-status-dot status-${id}`} />{label}<span className="ml-auto">{id === "all" ? names.length : id === "archived" ? catalog.filter((item) => item.available && localByName.has(item.relative_path)).length : unarchived.length}</span></button>)}
+          <button type="button" className={showTrash ? "is-active" : ""} aria-pressed={showTrash} disabled={preview || blocked} onClick={() => setShowTrash(true)}><span className="documents-status-dot status-trash" />回收站</button>
+        </div>
         <div className="pane-heading"><h3 className="pane-title">文件夹</h3>
           <Button size="sm" variant="ghost" disabled={preview || blocked} onClick={() => { setFolderName(""); setDialog({ kind: "create" }); }}><Plus />新建文件夹</Button>
         </div>
@@ -286,7 +286,7 @@ export function DocumentsPage({ preview, onContinue }: {
           return <li key={entry.id} className="flex items-center gap-1 py-0.5">
             <button type="button" className={`min-w-0 flex-1 rounded-lg px-2 py-1 text-left text-sm hover:bg-muted ${here ? "bg-muted font-medium" : ""}`}
               aria-current={here || undefined} onClick={() => setCurrent(entry.id)}>
-              <span className="truncate">{entry.name}</span>
+              <span className="inline-flex min-w-0 items-center gap-2"><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{entry.name}</span></span>
               <span className="ml-1 text-xs text-muted-foreground">{" "}{entry.count}</span>
             </button>
             {folder && folder.id !== ROOT_FOLDER_ID && <>
@@ -298,9 +298,9 @@ export function DocumentsPage({ preview, onContinue }: {
           </li>;
         })}</ul>
       </aside>
-      <section className="prompt-card min-w-0 space-y-3 lg:col-span-9" aria-label="统一资料库" aria-busy={scanBusy}>
+      <section className="documents-main min-w-0 space-y-3" aria-label="统一资料库" aria-busy={scanBusy}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="pane-title">{currentName}</h3>
+          <h3 className="text-xl font-semibold">{showTrash ? "回收站" : currentName} <span className="documents-count">{showTrash ? trashItems.length : visible.length} 份</span></h3>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={preview || blocked} onClick={() => void scan()}><RefreshCw className={scanBusy ? "motion-safe:animate-spin" : ""} />{scanBusy ? "扫描中…" : "扫描本机目录"}</Button>
             <Button size="sm" disabled={preview || blocked} onClick={() => fileInput.current?.click()}><Plus />添加文件</Button>
@@ -312,15 +312,15 @@ export function DocumentsPage({ preview, onContinue }: {
           {entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} {entry.count}</option>)}
         </select>
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 lg:hidden">
             {!showTrash && tabs.map(({id, label}) => <Button key={id} size="sm" className="rounded-full" variant={tab === id ? "default" : "outline"} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</Button>)}
             <Button size="sm" className="rounded-full" variant={showTrash ? "default" : "outline"} aria-pressed={showTrash}
               disabled={preview || blocked} onClick={() => setShowTrash((value) => !value)}>回收站</Button>
-            {!showTrash && <div className="relative min-w-40 flex-1 sm:max-w-64 sm:ml-auto"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="bg-white pl-9" aria-label="搜索文件名" placeholder="搜索文件名" value={query} onChange={(event) => setQuery(event.target.value)} /></div>}
           </div>
-          {!showTrash && <>
+          {!showTrash && <div className="documents-search-row">
+            <div className="relative min-w-40 flex-1"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="bg-white pl-9" aria-label="搜索文件名" placeholder="搜索文件名或标签..." value={query} onChange={(event) => setQuery(event.target.value)} /></div>
             {!!tags.length && <div className="flex flex-wrap gap-1.5">{tags.map((value) => <Button key={value} size="sm" className="max-w-full rounded-full" variant={tag === value ? "default" : "ghost"} aria-pressed={tag === value} onClick={() => setTag(tag === value ? "" : value)}><span className="truncate">#{value}</span></Button>)}</div>}
-          </>}
+          </div>}
         </div>
         {!showTrash && <div className="document-list-heading" aria-label={selected.length ? "批量操作" : "文档列表表头"}>
           <Checkbox aria-label="全选可用文档" checked={selectable.length > 0 && selectedVisible.length === selectable.length} indeterminate={selectedVisible.length > 0 && selectedVisible.length < selectable.length} disabled={blocked || !selectable.length} onCheckedChange={selectVisible} />
@@ -340,7 +340,7 @@ export function DocumentsPage({ preview, onContinue }: {
               onClick={() => setRestoreForm({ document, folderId: document.folder_id ?? ROOT_FOLDER_ID, name: docName(document) })}>
               恢复</Button>
           </li>
-        ))}</ul> : <ul className="divide-y">{visible.map((name) => {
+        ))}</ul> : <ul className="documents-list">{visible.map((name) => {
           const document = byName.get(name);
           const local = localByName.get(name);
           const available = !!(document?.available && local);
@@ -358,13 +358,11 @@ export function DocumentsPage({ preview, onContinue }: {
                 });
               }} />
               <div className="document-row-main">
-              {available && document && <Button size="icon-sm" variant="ghost" disabled={blocked} aria-label={`切片 ${name}`} aria-expanded={expanded === name} onClick={() => {
-                if (expanded === name) setExpanded(undefined);
-                else void run(async () => { await loadChunks(document); setExpanded(name); });
-              }}>{expanded === name ? <ChevronDown /> : <ChevronRight />}</Button>}
               <span className={`resume-format resume-format-${format}`}>{format.toUpperCase()}</span>
               <div className="min-w-32 flex-1">
-                <p className="font-medium wrap-anywhere">{displayName(name)}</p>
+                <button type="button" className="document-name" disabled={!available || blocked} aria-label={`切片 ${name}`} aria-expanded={expanded === name} onClick={() => {
+                  if (document) void run(async () => { await loadChunks(document); setExpanded(name); });
+                }}>{displayName(name)}</button>
                 {(local?.size !== undefined || local?.updated_at !== undefined || (document && chunks[document.id])) && <p className="text-xs text-muted-foreground">
                   {local?.size === undefined ? "" : `${(local.size / 1024).toLocaleString("zh-CN", { maximumFractionDigits: 1 })} KiB`}
                   {local?.updated_at === undefined ? "" : ` · ${new Date(local.updated_at * 1000).toLocaleDateString("zh-CN")}`}{document && chunks[document.id] ? ` · ${chunks[document.id].items.length} 个切片${chunks[document.id].truncated ? "（预览）" : ""}` : ""}</p>}
@@ -394,19 +392,28 @@ export function DocumentsPage({ preview, onContinue }: {
               if (value && !document.tags.includes(value)) updateTags(document, [...document.tags, value]);
             }}><Input aria-label="新标签" className="h-8 w-36" maxLength={40} value={newTag} onChange={(event) => setNewTag(event.target.value)} />
               <Button type="submit" size="sm" disabled={blocked || !newTag.trim() || document.tags.includes(newTag.trim())}>添加</Button></form>}
-            {document && expanded === name && <div className="space-y-2 rounded-xl bg-muted p-3">
-              {chunks[document.id]?.truncated && <p className="text-xs text-muted-foreground">预览前 64,000 字符。</p>}
-              {!chunks[document.id]?.items.length && <p className="text-sm text-muted-foreground">没有可选文字片段。</p>}
-              {chunks[document.id]?.items.map((chunk) => <details key={chunk.index} className="rounded-lg border bg-white p-2">
-                <summary className="cursor-pointer text-sm">片段 {chunk.index} · {chunk.characters} 字符</summary>
-                <p className="my-2 max-h-56 overflow-auto whitespace-pre-wrap wrap-anywhere text-xs">{chunk.text}</p>
-                <label className="flex items-center gap-2 text-xs"><Checkbox checked={choice?.index === chunk.index} onCheckedChange={(checked) => choose(name, checked, chunk)} />选择此片段</label>
-              </details>)}
-            </div>}
           </li>;
         })}</ul>}
         {!showTrash && <button type="button" className="document-upload-hint" disabled={preview || blocked} onClick={() => fileInput.current?.click()}><Plus className="size-4" />拖入或点击添加 PDF / Markdown 文件</button>}
       </section>
+      <aside className="documents-preview" aria-label="切片与预览">
+        <div className="documents-preview-header"><h3>切片与预览</h3><Button variant="ghost" size="sm" onClick={() => setDrawer(true)}>本轮选材 {selected.length} / 4</Button></div>
+        {expanded && byName.get(expanded) && chunks[byName.get(expanded)!.id] ? (() => {
+          const document = byName.get(expanded)!;
+          const result = chunks[document.id];
+          const choice = selected.find((item) => item.name === expanded);
+          return <div className="documents-preview-body">
+            <p className="text-xs text-muted-foreground"><span className={`resume-format resume-format-${expanded.toLowerCase().endsWith(".pdf") ? "pdf" : "md"}`}>{expanded.toLowerCase().endsWith(".pdf") ? "PDF" : "MD"}</span>　{entries.find((entry) => entry.id === (document.folder_id ?? ROOT_FOLDER_ID))?.name ?? "未分类"}</p>
+            <h3 className="text-lg font-semibold wrap-anywhere">{displayName(expanded)}</h3>
+            <p className="documents-preview-summary">{result.truncated ? "预览" : "整篇共"} {result.items.length} 个切片{result.truncated ? " · 前 64,000 字符" : ""}</p>
+            {!result.items.length && <p className="text-sm text-muted-foreground">没有可选文字片段。</p>}
+            {result.items.map((chunk) => <article key={chunk.index} className="documents-chunk">
+              <div className="flex items-center justify-between gap-2"><span className="text-xs font-medium text-muted-foreground">片段 {chunk.index} · {chunk.characters} 字符</span><Button size="sm" variant="outline" aria-pressed={choice?.index === chunk.index} onClick={() => choose(expanded, choice?.index !== chunk.index, chunk)}>{choice?.index === chunk.index ? "已选片段" : "引用此片段"}</Button></div>
+              <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-sm leading-7">{chunk.text}</p>
+            </article>)}
+          </div>;
+        })() : <p className="documents-preview-empty">选择已归档的文档，查看并选取切片。</p>}
+      </aside>
     </div>
     {drawer && <Dialog open onOpenChange={(open) => { if (!open) setDrawer(false); }}>
       <DrawerContent>
