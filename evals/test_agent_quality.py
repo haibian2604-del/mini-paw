@@ -153,11 +153,11 @@ def exercise_agent(case, config, tmp_path, row):
     settings = Settings(source_dir=source_dir, data_dir=tmp_path / "data",
                         model_base_url=config["BASE_URL"], model_id=config["MODEL"],
                         model_api_key=config["API_KEY"] or "offline-placeholder")
-    app = create_app(settings, keychain=object())
+    app = create_app(settings)
     upstream = []
     calls = []
 
-    async def measured_stream(settings, messages):
+    async def measured_stream(settings, messages, effort):
         calls.append(messages)
         try:
             if SMOKE:
