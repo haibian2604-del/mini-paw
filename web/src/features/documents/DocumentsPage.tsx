@@ -64,6 +64,7 @@ export function DocumentsPage({ preview, onContinue }: {
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState("");
   const [expanded, setExpanded] = useState<string>();
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [tagEditor, setTagEditor] = useState<string>();
   const [newTag, setNewTag] = useState("");
   const [chunks, setChunks] = useState<Record<string, ChunkList>>({});
@@ -304,6 +305,7 @@ export function DocumentsPage({ preview, onContinue }: {
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={preview || blocked} onClick={() => void scan()}><RefreshCw className={scanBusy ? "motion-safe:animate-spin" : ""} />{scanBusy ? "扫描中…" : "扫描本机目录"}</Button>
             <Button size="sm" disabled={preview || blocked} onClick={() => fileInput.current?.click()}><Plus />添加文件</Button>
+            <Button size="sm" variant="outline" className="documents-preview-trigger" aria-controls="document-preview" aria-expanded={previewOpen} onClick={() => setPreviewOpen(true)}>切片与预览</Button>
           </div>
         </div>
         {/* 窄屏用目录选择器替代左栏。 */}
@@ -361,7 +363,7 @@ export function DocumentsPage({ preview, onContinue }: {
               <span className={`resume-format resume-format-${format}`}>{format.toUpperCase()}</span>
               <div className="min-w-32 flex-1">
                 <button type="button" className="document-name" disabled={!available || blocked} aria-label={`切片 ${name}`} aria-expanded={expanded === name} onClick={() => {
-                  if (document) void run(async () => { await loadChunks(document); setExpanded(name); });
+                  if (document) void run(async () => { await loadChunks(document); setExpanded(name); setPreviewOpen(true); });
                 }}>{displayName(name)}</button>
                 {(local?.size !== undefined || local?.updated_at !== undefined || (document && chunks[document.id])) && <p className="text-xs text-muted-foreground">
                   {local?.size === undefined ? "" : `${(local.size / 1024).toLocaleString("zh-CN", { maximumFractionDigits: 1 })} KiB`}
@@ -396,8 +398,8 @@ export function DocumentsPage({ preview, onContinue }: {
         })}</ul>}
         {!showTrash && <button type="button" className="document-upload-hint" disabled={preview || blocked} onClick={() => fileInput.current?.click()}><Plus className="size-4" />拖入或点击添加 PDF / Markdown 文件</button>}
       </section>
-      <aside className="documents-preview" aria-label="切片与预览">
-        <div className="documents-preview-header"><h3>切片与预览</h3><Button variant="ghost" size="sm" onClick={() => setDrawer(true)}>本轮选材 {selected.length} / 4</Button></div>
+      <aside id="document-preview" className={`documents-preview ${previewOpen ? "is-open" : ""}`} aria-label="切片与预览" onKeyDown={(event) => { if (event.key === "Escape") setPreviewOpen(false); }}>
+        <div className="documents-preview-header"><h3>切片与预览</h3><div className="flex items-center gap-1"><Button variant="ghost" size="sm" onClick={() => setDrawer(true)}>本轮选材 {selected.length} / 4</Button><Button variant="ghost" size="icon-sm" className="documents-preview-close" aria-label="关闭切片预览" onClick={() => setPreviewOpen(false)}><X /></Button></div></div>
         {expanded && byName.get(expanded) && chunks[byName.get(expanded)!.id] ? (() => {
           const document = byName.get(expanded)!;
           const result = chunks[document.id];

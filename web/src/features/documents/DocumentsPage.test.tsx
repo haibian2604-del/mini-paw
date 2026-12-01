@@ -289,5 +289,10 @@ test("document preview opens its real chunks and can select a chunk", async () =
     await click("引用此片段", preview);
     expect(host.textContent).toContain("本轮选材 1 / 4");
     expect(preview.textContent).toContain("已选片段");
+    expect(preview.classList.contains("is-open")).toBe(true);
+    await click("关闭切片预览", preview);
+    expect(preview.classList.contains("is-open")).toBe(false);
+    await click("切片与预览");
+    expect(preview.classList.contains("is-open")).toBe(true);
   } finally { await cleanup(); }
 });
