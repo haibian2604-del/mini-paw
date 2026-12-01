@@ -151,7 +151,7 @@ test("the source panel changes only on confirmation or removal and counts the se
     await click("选择本轮资料");
     await click(source.name);
     await click("选用此片段");
-    await click("Close");
+    await click("关闭");
     expect(panel.textContent).toContain("暂无已确认资料");
 
     await click("选择本轮资料");

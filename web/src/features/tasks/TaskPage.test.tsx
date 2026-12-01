@@ -236,7 +236,7 @@ test.each([
       await click("选用此片段");
     };
     await choose();
-    await click("Close");
+    await click("关闭");
     expect(panel.querySelector("li")).toBeNull();
     await choose();
     await click("确认片段");

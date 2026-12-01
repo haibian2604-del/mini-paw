@@ -20,7 +20,7 @@ export const ROOT_FOLDER_ID = "00000000-0000-4000-8000-0000000000f0";
 export const ALL_FOLDER_ID = "all";
 export const uploadFolderId = (current: string) => (current === ALL_FOLDER_ID ? ROOT_FOLDER_ID : current);
 export const exampleFolders: Folder[] = [
-  { id: ROOT_FOLDER_ID, parent_id: null, name: "全部文档", document_count: 3 },
+  { id: ROOT_FOLDER_ID, parent_id: null, name: "未分类", document_count: 3 },
   { id: "folder-1", parent_id: ROOT_FOLDER_ID, name: "产品设计", document_count: 2 },
   { id: "folder-2", parent_id: ROOT_FOLDER_ID, name: "访谈记录", document_count: 1 },
   { id: "folder-3", parent_id: ROOT_FOLDER_ID, name: "学习笔记", document_count: 0 },
@@ -84,6 +84,8 @@ export function DocumentsPage({ preview, onContinue }: {
       ]);
       if (signal?.aborted) return;
       setFiles(local.items); setCatalog(archived.items); setFolders(tree.items);
+      // 当前目录被外部删除时回到聚合视图，避免停留在不存在的目录上。
+      setCurrent((value) => value === ALL_FOLDER_ID || value === ROOT_FOLDER_ID || tree.items.some((folder) => folder.id === value) ? value : ALL_FOLDER_ID);
       setChunks({}); setExpanded(undefined);
     } catch (problem) {
       if (!signal?.aborted) setError(problem instanceof Error ? problem.message : "扫描失败");
@@ -270,7 +272,7 @@ export function DocumentsPage({ preview, onContinue }: {
             {folder && folder.id !== ROOT_FOLDER_ID && <>
               <Button size="icon-sm" variant="ghost" aria-label={`改名 ${folder.name}`} disabled={preview || blocked}
                 onClick={() => { setFolderName(folder.name); setDialog({ kind: "rename", folder }); }}><Pencil /></Button>
-              <Button size="icon-sm" variant="ghost" aria-label={`删除 ${folder.name}`} disabled={preview || blocked || folder.document_count > 0}
+              <Button size="icon-sm" variant="ghost" aria-label={`删除 ${folder.name}`} disabled={preview || blocked || viewCount(folder.id) > 0}
                 onClick={() => removeFolder(folder)}><Trash2 /></Button>
             </>}
           </li>;
@@ -343,7 +345,8 @@ export function DocumentsPage({ preview, onContinue }: {
                 const here = document.folder_id ?? ROOT_FOLDER_ID;
                 return <label className="flex items-center gap-1.5 text-xs text-muted-foreground">移动到
                   <select className="flex h-8 rounded-md border border-input bg-white px-2 text-xs" aria-label={`移动 ${name}`}
-                    value={here} disabled={blocked} onChange={(event) => moveDocument(document, event.currentTarget.value)}>
+                    value="" disabled={blocked} onChange={(event) => moveDocument(document, event.currentTarget.value)}>
+                    <option value="" disabled>移动到…</option>
                     {entries.filter((entry) => entry.id !== here && entry.id !== ALL_FOLDER_ID).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                   </select></label>;
               })()}

@@ -6,14 +6,14 @@ import { expect, test, vi } from "vitest";
 import { ALL_FOLDER_ID, archiveUrl, DocumentsPage, exampleFolders, folderRows, importUrl, ROOT_FOLDER_ID, trashUrl, uploadFolderId, type Folder } from "./DocumentsPage";
 
 const folders: Folder[] = [
-  { id: ROOT_FOLDER_ID, parent_id: null, name: "全部文档", document_count: 3 },
+  { id: ROOT_FOLDER_ID, parent_id: null, name: "未分类", document_count: 3 },
   { id: "f1", parent_id: ROOT_FOLDER_ID, name: "产品设计", document_count: 2 },
   { id: "f2", parent_id: ROOT_FOLDER_ID, name: "学习笔记", document_count: 1 },
 ];
 
 test("folderRows lists the root first, then named folders flat at depth 0", () => {
   expect(folderRows([...folders]).map(({ folder, depth }) => [folder.name, depth]))
-    .toEqual([["全部文档", 0], ["产品设计", 0], ["学习笔记", 0]]);
+    .toEqual([["未分类", 0], ["产品设计", 0], ["学习笔记", 0]]);
 });
 
 test("example folders are flat: every named folder sits directly under the root", () => {
@@ -49,7 +49,7 @@ test("preview renders flat example folders, fixed entries and the selection draw
 
 const rootId = ROOT_FOLDER_ID;
 const tree: Folder[] = [
-  { id: rootId, parent_id: null, name: "全部文档", document_count: 2 },
+  { id: rootId, parent_id: null, name: "未分类", document_count: 2 },
   { id: "f1", parent_id: rootId, name: "产品设计", document_count: 2 },
   { id: "f2", parent_id: rootId, name: "学习笔记", document_count: 1 },
 ];
@@ -198,6 +198,46 @@ test("move targets exclude the aggregate view and moving to uncategorized sends 
     await changeSelect("移动 notes/product-b.md", ROOT_FOLDER_ID);
     const patch = calls.find(({ init }) => init?.method === "PATCH")!;
     expect(JSON.parse(patch.init!.body as string)).toEqual({ folder_id: ROOT_FOLDER_ID });
+  } finally { await cleanup(); }
+});
+
+test("restore round-trip sends display_name, adding folder_id only when the target differs", async () => {
+  const trashed = { id: "doc-1", relative_path: ".agent/x.md", tags: [], available: true, folder_id: null, display_name: "周报.md", trashed_at: "2026-01-02T00:00:00+00:00" };
+  const { host, calls, click, changeSelect, cleanup } = await setup({
+    "/api/documents?trash=1&folder_id=all": () => Response.json({ items: [trashed] }),
+    "/api/documents/doc-1/restore": () => Response.json({ ...trashed, trashed_at: null }),
+  });
+  const setName = async (value: string) => {
+    const input = document.querySelector("[role=\"dialog\"] input")!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  try {
+    await click("回收站");
+    expect(host.textContent).toContain("周报.md");
+    await click("恢复 周报.md");
+    const dialog = document.querySelector("[role=\"dialog\"]")!;
+    expect(dialog.textContent).toContain("恢复资料");
+    // 根目录在恢复弹窗中固定显示为「未分类」，不暴露 API 内部名称。
+    const folderSelect = [...dialog.querySelectorAll("select")].find((item) => item.getAttribute("aria-label") === "目标文件夹")!;
+    expect([...folderSelect.querySelectorAll("option")].map((option) => option.textContent)).toContain("未分类");
+    await setName("周报恢复.md");
+    // 资料原属未分类且目标未变：只发 display_name，不发 folder_id。
+    await click("恢复", dialog);
+    let restore = calls.find(({ path }) => path.endsWith("/restore"))!;
+    expect(restore.init?.method).toBe("POST");
+    expect(JSON.parse(restore.init!.body as string)).toEqual({ display_name: "周报恢复.md" });
+    expect(host.textContent).toContain("已恢复");
+    // 再次恢复并改选目录：folder_id 才随请求发送。
+    await click("恢复 周报.md");
+    await changeSelect("目标文件夹", "f1", document.querySelector("[role=\"dialog\"]")!);
+    await setName("周报恢复.md");
+    await click("恢复", document.querySelector("[role=\"dialog\"]")!);
+    restore = calls.filter(({ path }) => path.endsWith("/restore")).at(-1)!;
+    expect(JSON.parse(restore.init!.body as string)).toEqual({ display_name: "周报恢复.md", folder_id: "f1" });
   } finally { await cleanup(); }
 });
 
