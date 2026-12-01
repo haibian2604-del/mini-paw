@@ -612,9 +612,13 @@ body {
 .chat-layout > .assistant-header { grid-column: 1 / -1; }
 .chat-layout > .assistant-sources { margin: 0 12px 12px; }
 .assistant-sources { display: grid; align-self: start; gap: 12px; padding: 16px; }
-.role-preset-list { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+.role-preset-list { max-height: min(24rem, 55vh); scrollbar-width: thin; scrollbar-color: #cbd5e1 #f4f7fb; overscroll-behavior: contain; }
+.role-preset-option { background: #fff; transition: border-color 150ms ease, background-color 150ms ease; }
+.role-preset-option:hover:not(:disabled) { background: #f4f7fb; }
+.role-preset-option.is-selected { border-color: #8299b9; background: #edf3fa; }
+.role-preset-option:disabled { opacity: .6; }
 .role-preset-list::-webkit-scrollbar { width: 5px; }
-.role-preset-list::-webkit-scrollbar-track { background: transparent; }
+.role-preset-list::-webkit-scrollbar-track { background: #f4f7fb; border-radius: 999px; }
 .role-preset-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
 .role-preset-list:hover::-webkit-scrollbar-thumb { background: #94a3b8; }
 .assistant-sources-heading { display: none; align-items: center; justify-content: space-between; gap: 8px; }

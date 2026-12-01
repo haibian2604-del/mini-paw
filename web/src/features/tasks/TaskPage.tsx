@@ -287,23 +287,23 @@ export function TaskStage({ view, preview, actions, roleActions, reasoningContro
   const current = phase === "ready" && planValid && sources.length ? 1 : phase === "running" || phase === "done" ? 2 : 0;
   return (
     <div className={phase === "idle" && !task ? "task-workbench" : showSources ? "assistant-grid" : undefined}>
-    {phase === "idle" && !task && <section className="work-pane space-y-3 p-4" aria-label="角色预设列表">
+    {phase === "idle" && !task && <section className="work-pane space-y-2.5 p-4" aria-label="角色预设列表">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-semibold">角色预设 <span className="text-xs font-normal text-muted-foreground">{view.roles.length} 个</span></h3>
       </div>
       <Input aria-label="筛选角色" placeholder="搜索角色" value={roleQuery} onChange={(event) => setRoleQuery(event.target.value)} />
-      <button type="button" aria-pressed={!view.roleId} disabled={disabled || view.busy} className={`w-full rounded-xl border px-3 py-2 text-left text-sm ${!view.roleId ? "border-primary bg-accent" : "bg-white"}`} onClick={() => actions?.selectRole("")}>不使用角色（通用模式）</button>
+      <button type="button" aria-pressed={!view.roleId} disabled={disabled || view.busy} className={`role-preset-option flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm ${!view.roleId ? "is-selected" : ""}`} onClick={() => actions?.selectRole("")}>不使用角色（通用模式）{!view.roleId && <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />}</button>
       {view.rolesError ? <p className="text-sm text-destructive">无法读取角色预设，请重试。</p> : view.roles.length === 0 ? <p className="text-sm text-muted-foreground">暂无角色预设，请通过管理角色新建。</p> :
-        <ul className="role-preset-list max-h-72 space-y-2 overflow-y-auto pb-2 pr-2" aria-label="可选角色">
+        <ul className="role-preset-list space-y-1.5 overflow-y-auto pb-3 pr-2" aria-label="可选角色">
           {view.roles.filter((role) => `${role.name} ${role.tag} ${role.instructions}`.toLowerCase().includes(roleQuery.trim().toLowerCase())).map((role) => {
             const active = role.id === view.roleId;
             const skills = role.skill_ids ?? [];
             return <li key={role.id}><button type="button" aria-pressed={active} disabled={disabled || view.busy}
               onClick={() => actions?.selectRole(active ? "" : role.id)}
-              className={`w-full space-y-1 rounded-xl border px-3 py-2 text-left transition-colors disabled:opacity-60 ${active ? "border-primary bg-accent" : "bg-white hover:bg-accent/50"}`}>
+              className={`role-preset-option flex w-full flex-col gap-1 rounded-lg border px-3 py-2 text-left text-sm ${active ? "is-selected" : ""}`}>
               <span className="flex items-center justify-between gap-2"><span className="truncate font-medium">{role.name}</span>{active && <Check className="size-4 shrink-0 text-primary" aria-label="当前使用" />}</span>
-              <span className="line-clamp-2 text-xs text-muted-foreground">{role.tag || role.instructions}</span>
-              {skills.length > 0 && <span className="flex flex-wrap gap-1">{skills.slice(0, 3).map((id) => <span key={id} className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{view.skills.find((skill) => skill.id === id)?.name ?? "Skill 不可用"}</span>)}{skills.length > 3 && <span className="text-xs text-muted-foreground">+{skills.length - 3}</span>}</span>}
+              <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">{role.tag || role.instructions}</span>
+              {skills.length > 0 && <span className="flex flex-wrap gap-1">{skills.slice(0, 3).map((id) => <span key={id} className="rounded-md bg-muted px-1.5 py-0.5 text-xs leading-tight text-muted-foreground">{view.skills.find((skill) => skill.id === id)?.name ?? "Skill 不可用"}</span>)}{skills.length > 3 && <span className="text-xs text-muted-foreground">+{skills.length - 3}</span>}</span>}
             </button></li>;
           })}
         </ul>}
