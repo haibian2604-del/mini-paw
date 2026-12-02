@@ -214,15 +214,17 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
   }
 
   // 行点击切换预览后聚焦预览标题（键盘可达）；标题在加载期间就渲染，切行立即聚焦。
+  // 只跟随 expanded：切到简报历史时预览列不渲染标题（ref 为 null），不会抢焦点。
   useEffect(() => {
-    if (library === "docs" && expanded) previewTitle.current?.focus();
-  }, [expanded, library]);
+    if (expanded) previewTitle.current?.focus();
+  }, [expanded]);
 
   // 「最近工作 · 资料」深链：定位到对应资料并打开预览；找不到（已删除/已改名）就忽略。
   // 每个目标只消费一次，避免后续扫描把用户手动切换的预览拉回深链资料。
   const consumedFocus = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!focusDocument || consumedFocus.current === focusDocument) return;
+    // Dashboard 现在发的是 relative_path；display_name 兜底是防御分支（改名前的旧链接）。
     const document = byName.get(focusDocument) ?? catalog.find((item) => docName(item) === focusDocument);
     if (!document) return;
     consumedFocus.current = focusDocument;

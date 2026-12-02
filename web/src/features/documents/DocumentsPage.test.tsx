@@ -327,6 +327,11 @@ test("focusDocument opens the named document's preview; unknown names are ignore
     expect(host.querySelector('.document-name[aria-pressed="true"]')!.getAttribute("aria-label")).toBe("预览 notes/product-b.md");
     expect(calls.filter(({ path }) => path.endsWith("/chunks"))).toHaveLength(1);
   } finally { await cleanup(); }
+  // 防御兜底：display_name 也能命中（Dashboard 今天只发 relative_path）。
+  const byDisplay = await setup({}, "产品笔记.md");
+  try {
+    expect(byDisplay.host.querySelector('.document-name[aria-pressed="true"]')!.getAttribute("aria-label")).toBe("预览 notes/product-b.md");
+  } finally { await byDisplay.cleanup(); }
   const quiet = await setup({}, "不存在的资料.md");
   try {
     expect(quiet.host.querySelector('.document-name[aria-pressed="true"]')).toBeNull();
