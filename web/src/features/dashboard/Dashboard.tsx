@@ -15,7 +15,7 @@ import { workspaceHealthState, type WorkspaceHealth } from "@/features/workspace
 import { exampleChatSessions, exampleDocuments, exampleTasks, type Brief } from "@/features/workspace/examples";
 import type { Handoff } from "@/features/workspace/handoff";
 
-type Source = { name: string; format: string; updated_at?: number };
+type Source = { name: string; updated_at?: number };
 const when = (date: string | number) => new Date(date).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 // 预览下点开的示例编辑器视图：静态空草稿，零请求。
@@ -49,6 +49,7 @@ function useActivityList<T>(load: () => Promise<T[]>, enabled: boolean) {
       },
     );
     return () => { cancelled = true; };
+    // 刻意只依赖 [enabled, attempt]：load 是模块级 api 的稳定闭包，retry 用 attempt 重放。
   }, [enabled, attempt]);
   return { ...state, retry: () => setAttempt((value) => value + 1) };
 }
@@ -123,6 +124,7 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
     setDrafts((current) => ({ ...current, [mode]: { ...current[mode], ...patch } }));
   // 输入法组字标记（与 ChatPage 相同的 composition 事件 + isComposing/keyCode 229 双保险）。
   const composing = useRef(false);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
 
   // 活动页签：切换时重置搜索（搜索只作用于当前分类）。
   const [tab, setTab] = useState<TabKey>("chats");
@@ -219,20 +221,27 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
 
   function renderTabList() {
     const rows = rowsByTab[tab].filter(matches);
+    const banner = (error: string, retry: () => void) =>
+      <p role="alert" className="activity-state">{error}<button type="button" className="activity-retry" onClick={retry}>重试</button></p>;
     if (tab === "chats" && sessions.loading) return <p role="status" className="activity-state">{activeTab.loading}</p>;
     if (tab === "tasks" && tasks.loading) return <p role="status" className="activity-state">{activeTab.loading}</p>;
     if (tab === "docs" && !preview && !sources.error && !sources.data) return <p role="status" className="activity-state">{activeTab.loading}</p>;
     if (tab === "briefs" && !preview && briefHistory?.loading) return <p role="status" className="activity-state">{activeTab.loading}</p>;
-    if (tab === "chats" && sessions.error) return <p role="alert" className="activity-state">{sessions.error}<button type="button" className="activity-retry" onClick={sessions.retry}>重试</button></p>;
-    if (tab === "tasks" && tasks.error) return <p role="alert" className="activity-state">{tasks.error}<button type="button" className="activity-retry" onClick={tasks.retry}>重试</button></p>;
-    if (tab === "docs" && sources.error) return <p role="alert" className="activity-state">{sources.error}<button type="button" className="activity-retry" onClick={() => { sources.refresh(); catalog.refresh(); }}>重试</button></p>;
-    if (tab === "briefs" && !preview && briefHistory?.listError) return <p role="alert" className="activity-state">{briefHistory.listError}<button type="button" className="activity-retry" onClick={briefHistory.retry}>重试</button></p>;
-    if (!rows.length) return <p className={`activity-state${queryValue ? " activity-empty" : ""}`}>{queryValue ? "没有匹配的记录" : activeTab.empty}</p>;
-    return rows.map((row) => row.href
+    // 错误横幅叠加在可用数据上：资料页签失败时仍渲染目录兜底行，其余页签列表已清空只剩横幅。
+    const errorNode =
+      tab === "chats" && sessions.error ? banner(sessions.error, sessions.retry)
+      : tab === "tasks" && tasks.error ? banner(tasks.error, tasks.retry)
+      : tab === "docs" && sources.error ? banner(sources.error, () => { sources.refresh(); catalog.refresh(); })
+      : tab === "briefs" && !preview && briefHistory?.listError ? banner(briefHistory.listError, briefHistory.retry)
+      : null;
+    if (errorNode && !rows.length) return errorNode;
+    const list = rows.map((row) => row.href
       ? <a key={row.key} className="record" href={row.href}><strong>{row.title}</strong>{row.detail && <span>{row.detail}</span>}<small>{row.meta}</small></a>
       : <button key={row.key} type="button" className="record" onClick={() => row.handoff && start(row.handoff, row.hash!)}>
           <strong>{row.title}</strong>{row.detail && <span>{row.detail}</span>}<small>{row.meta}</small>
         </button>);
+    return errorNode ? <>{errorNode}{list}</> : rows.length ? list
+      : <p className={`activity-state${queryValue ? " activity-empty" : ""}`}>{queryValue ? "没有匹配的记录" : activeTab.empty}</p>;
   }
 
   return (
@@ -249,7 +258,7 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
             <p className="home-lead">聊聊你的想法，或选几份资料一起梳理。</p>
           </div>
           <div className="home-actions">
-            <button type="button" className="home-action" onClick={() => { setMode("agent"); document.getElementById("home-input")?.focus(); }}>
+            <button type="button" className="home-action" onClick={() => { setMode("agent"); composerRef.current?.focus(); }}>
               <span className="tile-icon" aria-hidden="true"><Bot /></span>
               <span><b>开始 Agent</b><small>先审阅计划，再执行任务</small></span>
             </button>
@@ -266,10 +275,10 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
           </div>
           <form className="home-composer" onSubmit={(event) => { event.preventDefault(); submitComposer(); }}>
             <div className="composer-modes" role="group" aria-label="工作方式">
-              <button type="button" aria-pressed={mode === "chat"} onClick={() => { setMode("chat"); document.getElementById("home-input")?.focus(); }}>Chat</button>
-              <button type="button" aria-pressed={mode === "agent"} onClick={() => { setMode("agent"); document.getElementById("home-input")?.focus(); }}>Agent</button>
+              <button type="button" aria-pressed={mode === "chat"} onClick={() => { setMode("chat"); composerRef.current?.focus(); }}>Chat</button>
+              <button type="button" aria-pressed={mode === "agent"} onClick={() => { setMode("agent"); composerRef.current?.focus(); }}>Agent</button>
             </div>
-            <Textarea id="home-input" aria-label="输入要和助手讨论的问题" rows={3} maxLength={4000}
+            <Textarea ref={composerRef} id="home-input" aria-label="输入要和助手讨论的问题" rows={3} maxLength={4000}
               value={draft.text} disabled={preview}
               placeholder={mode === "chat" ? "例如，帮我梳理这几份资料里的决策和待确认事项" : "例如，根据访谈纪要整理待办和交付清单"}
               onChange={(event) => updateDraft({ text: event.target.value })}

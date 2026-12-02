@@ -232,6 +232,34 @@ test("an empty composer cannot submit", async () => {
   expect(handoffs).toEqual([]);
 });
 
+test("the documents tab falls back to the catalog on failure and retry refreshes both feeds", async () => {
+  fetchMock.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url === "/api/sources") throw new Error("资料读取失败");
+    return defaultFetch(input);
+  });
+  await render();
+  await openTab("资料");
+  // 兜底：目录数据仍驱动行渲染（含归档标注），错误横幅提供重试。
+  expect(activityList().textContent).toContain("访谈纪要.pdf");
+  expect(activityList().textContent).toContain("已归档 · 可用");
+  expect(host.textContent).toContain("资料读取失败");
+  let documentsFetches = 0;
+  fetchMock.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url === "/api/sources") return Promise.resolve(Response.json(sourcesPayload));
+    if (url === "/api/documents") documentsFetches += 1;
+    return defaultFetch(input);
+  });
+  await click([...activityList().querySelectorAll("button")].find((button) => button.textContent === "重试")!);
+  await act(async () => { await Promise.resolve(); });
+  await act(async () => { await Promise.resolve(); });
+  // 恢复：sources 回归驱动行（带更新时间），sources + catalog 双刷新。
+  expect(documentsFetches).toBe(1);
+  expect(activityList().textContent).not.toContain("资料读取失败");
+  expect(activityList().textContent).toContain("计划.md");
+});
+
 test("the chats tab lists sessions and clicking one resumes that session", async () => {
   await render();
   expect(activityList().textContent).toContain("整理访谈要点");

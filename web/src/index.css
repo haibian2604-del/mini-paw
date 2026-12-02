@@ -335,10 +335,9 @@ body {
 
 /* ===== 三栏首页：画布 + 最近工作（Demo 终态令牌，Task 5 推广到其余页面）===== */
 .dashboard-surface {
-  /* 令牌作用域限定在首页表面：--base/--ink/--line/--wash 与 Demo 终态一致；
+  /* 令牌作用域限定在首页表面：只定义当前真正消费的令牌（--line/--wash/--home-muted/--home-accent）。
+     --base/--ink 等 Demo 终态基色待 Task 5 统一推广时再落，避免先写不生效的值；
      --muted-foreground 只影响文字色，shadcn 的 --muted/--accent（背景语义）不覆盖。 */
-  --base: #faf8f6;
-  --ink: #26252b;
   --line: #e8e0e2;
   --wash: #f2eaf6;
   --home-muted: #69636c;
@@ -417,10 +416,6 @@ body {
 
 .dashboard-status { display: flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; background: white; }
 .dashboard-status > span { width: 6px; height: 6px; border-radius: 50%; background: #8296b4; }
-.dashboard-status.is-ready { color: #15803D; }
-.dashboard-status.is-ready > span { background: #15803D; animation: service-pulse 3s ease-in-out infinite; }
-@keyframes service-pulse { 50% { box-shadow: 0 0 0 4px #15803d14; } }
-@media (prefers-reduced-motion: reduce) { .dashboard-status.is-ready > span { animation: none; } }
 
 .dashboard-empty { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 14px 8px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted-foreground); }
 .dashboard-empty:disabled { opacity: .55; }
