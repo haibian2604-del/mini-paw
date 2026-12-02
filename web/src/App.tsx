@@ -47,7 +47,8 @@ export default function App() {
   const assistant = assistantBase(route);
   const [chatSources, setChatSources] = useState<ConfirmedSource[]>();
   const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
-  const history = useBriefHistory(path, preview);
+  // 传 route（查询已剥离）：#/documents?doc=… 深链刷新时简报历史也要照常加载。
+  const history = useBriefHistory(route, preview);
   const { briefs } = history;
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);

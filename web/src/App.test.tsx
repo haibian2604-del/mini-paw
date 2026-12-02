@@ -80,6 +80,10 @@ test("the documents route keeps mounting the documents page even with an in-page
     // DocumentsPage 挂载（懒加载 + 数据加载后出现「添加文件」入口）。
     expect(host.textContent).toContain("添加文件");
     expect(host.textContent).not.toContain("功能已下线");
+    // 简报历史在查询路由下也要加载：请求发出并越过 loading 态。
+    expect(fetchSpy.mock.calls.some(([input]) => String(input) === "/api/briefs")).toBe(true);
+    expect(host.textContent).not.toContain("正在读取简报历史");
+    expect(host.textContent).toContain("还没有简报");
   } finally {
     await act(async () => root.unmount());
     host.remove();
