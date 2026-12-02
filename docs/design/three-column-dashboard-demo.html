@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>mini-paw · 工作台演示</title>
+<style>
+:root{color-scheme:light;--ink:#292622;--muted:#686158;--line:#ded8cd;--paper:#fff;--base:#faf8f3;--accent:#943c20;--wash:#f4e5d9;--heading:"PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif}button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #ae4a27;outline-offset:3px}button{background:none;border:0}h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--heading)}[hidden]{display:none!important}
+.shell{display:grid;grid-template-columns:208px minmax(0,1fr);min-height:100vh}.rail{background:#f4f1ea;border-right:1px solid var(--line);padding:26px 18px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}.brand{display:flex;align-items:center;gap:10px;padding:0 7px;text-decoration:none;color:var(--ink);font-size:23px;font-weight:750;letter-spacing:-1px}.brand img{width:34px;height:34px;border-radius:9px}.nav{display:grid;gap:5px;margin-top:44px}.nav button{display:flex;gap:12px;align-items:center;text-align:left;border-radius:10px;padding:10px 12px;color:var(--muted);min-height:44px}.nav button:hover,.text-button:hover,.row:hover,.action:hover{background:#f1ece3}.nav [aria-current="page"]{color:#84341b;background:#efdfd3;font-weight:700}.nav .ico{width:20px;text-align:center;font-size:18px;line-height:1}.rail-foot{margin-top:auto;padding:16px 10px 0;border-top:1px solid var(--line);color:var(--muted);font-size:12px;display:flex;align-items:center;gap:8px}.dot{width:7px;height:7px;background:#5d8272;border-radius:50%;display:inline-block;flex:none}
+main{min-width:0}.top{min-height:74px;padding:15px clamp(20px,4vw,58px);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);gap:16px}.top strong{font-size:16px}.demo{border:1px solid #ded8cd;color:var(--accent);border-radius:99px;padding:3px 10px;font-size:12px;white-space:nowrap}.wrap{width:min(1100px,100% - 72px);margin:0 auto;padding:28px 0 40px}
+.stage{overflow:hidden;position:relative;border:1px solid #e7e0ef;border-radius:24px;background:radial-gradient(ellipse at 48% 22%,#fff 4%,transparent 54%),linear-gradient(110deg,#f1edf9 0%,#f7f3fb 52%,#fbf1ed 100%);padding:29px 28px 31px;text-align:center}.emblem{height:84px;width:132px;margin:0 auto 9px;position:relative}.sheet{position:absolute;width:49px;height:62px;top:11px;left:41px;border:1px solid #fff;border-radius:7px 13px 8px 8px;box-shadow:0 8px 18px #55407525}.sheet:nth-child(1){background:linear-gradient(145deg,#e7d9fb,#b8a4de);transform:translateX(-21px) rotate(-23deg)}.sheet:nth-child(2){background:linear-gradient(135deg,#fff0ea,#edbdaf);transform:translateX(20px) rotate(22deg)}.sheet:nth-child(3){background:linear-gradient(145deg,#fff,#f0e9fd);transform:translateY(-5px) rotate(-5deg)}.sheet:nth-child(3)::after{content:"";position:absolute;inset:22px 11px 15px;background:repeating-linear-gradient(to bottom,#ac9ac7 0 2px,transparent 2px 8px)}.glint{position:absolute;right:5px;top:0;color:#776298;font-size:22px}.stage h1{font-weight:750;font-size:clamp(27px,4vw,47px);letter-spacing:-.045em;line-height:1.25}.lead{color:var(--muted);margin:10px 0 23px;font-size:15px}
+.composer{margin:auto;width:min(620px,100%);background:var(--paper);border:1px solid #d7cec0;border-radius:16px;box-shadow:0 12px 26px #65513a12;text-align:left;padding:11px}.composer textarea{resize:vertical;min-height:61px;width:100%;padding:9px 10px;border:0;background:transparent;display:block}.composer textarea:focus-visible{outline-offset:-2px}.composer-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}.text-button{border-radius:8px;color:var(--accent);padding:7px 10px;min-height:37px}.primary{background:#a04222;color:white;border-radius:9px;padding:9px 15px;font-weight:650;min-height:40px}.primary:hover{background:#83331b}.selection{display:block;padding:0 10px 5px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}.actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:15px}.action{min-width:0;display:flex;align-items:center;gap:11px;text-align:left;min-height:67px;padding:10px 14px;border:1px solid var(--line);border-radius:13px;background:var(--paper)}.action b,.action small{display:block}.action small{color:var(--muted);font-size:12px}.tile-icon{flex:none;width:33px;height:33px;display:grid;place-items:center;border-radius:9px;background:#eee9f7;color:#614982;font-size:18px}.tile-icon.peach{background:#f8eae6;color:#845a4b}.tile-icon.green{background:#eaf0ed;color:#456d5d}
+.recent{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin-top:22px}.panel{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:13px 15px 9px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}.panel h2{font-size:16px}.row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 5px;min-height:47px;border-bottom:1px solid #e7e2d9}.row:last-child{border-bottom:0}.row .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row small{color:var(--muted);font-size:11px;white-space:nowrap}.file-type{flex:none;font-size:10px;font-weight:750;min-width:29px;text-align:center;border-radius:4px;background:#edeae2;color:#575247;padding:3px}.brief-type{background:#f5ede7;color:#765744}
+.subpage{max-width:810px;margin:auto}.subhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.subhead h1{font-size:28px}.switcher{display:flex;gap:5px;margin-bottom:16px}.switcher button[aria-pressed="true"]{background:var(--wash);font-weight:700}.surface{border:1px solid var(--line);background:#fff;border-radius:16px;padding:20px}.surface p+p{margin-top:12px}.form-stack{display:grid;gap:14px}.form-stack textarea{display:block;min-height:90px;width:100%;padding:11px;border:1px solid #d7cec0;border-radius:10px;resize:vertical}.form-stack label{font-weight:650}.form-stack .primary{justify-self:start}.notice{margin-top:13px;color:#655443;overflow-wrap:anywhere}.output{margin-top:16px;border-left:3px solid #c5a895;padding:10px 13px;background:#f6f1e9;overflow-wrap:anywhere}.output ol{margin:6px 0;padding-left:24px}
+dialog{width:min(510px,100% - 34px);border:1px solid var(--line);border-radius:18px;padding:21px;box-shadow:0 15px 60px #30204130;color:var(--ink)}dialog::backdrop{background:#25213958}.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}.dialog-head h2{font-size:19px;overflow-wrap:anywhere}.dialog-body{color:var(--muted);overflow-wrap:anywhere}.dialog-body p+p{margin-top:10px}.dialog-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.pick{display:flex;align-items:center;gap:9px;padding:8px 0;font-weight:500}.toast{position:fixed;bottom:15px;right:15px;max-width:calc(100% - 30px);background:#332d26;color:#fff;border-radius:10px;padding:10px 14px;z-index:2}
+@media(max-width:980px){.shell{grid-template-columns:164px minmax(0,1fr)}.rail{padding-inline:12px}.wrap{width:calc(100% - 40px)}.action{padding-inline:9px;gap:7px}}
+@media(max-width:690px){.shell{display:block}.rail{position:static;height:auto;padding:12px 14px;border-right:0;border-bottom:1px solid var(--line)}.brand{font-size:19px}.brand img{width:29px;height:29px}.nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin-top:10px}.nav button{justify-content:center;gap:4px;padding:5px 2px;font-size:12px;white-space:nowrap}.nav .ico,.rail-foot{display:none}.top{padding:8px 15px;min-height:47px}.wrap{width:calc(100% - 28px);padding-top:14px}.stage{padding:20px 12px}.emblem{margin-bottom:4px}.lead{font-size:13px;margin-bottom:15px}.actions,.recent{grid-template-columns:1fr;gap:8px;margin-top:11px}.action{min-height:52px}.panel{padding-inline:11px}.subhead h1{font-size:22px}}
+
+.stage{border:0;border-radius:0;background:transparent;padding:34px 12px 0;overflow:visible}
+.stage h1{font-size:clamp(32px,4vw,52px);letter-spacing:-.055em}
+.emblem{margin-bottom:16px}.sheet:nth-child(1){background:#ded8c9}.sheet:nth-child(2){background:linear-gradient(140deg,#efcfb8,#c57750)}.sheet:nth-child(3){background:linear-gradient(145deg,#fff,#f8f3e8)}.sheet:nth-child(3)::after{background:repeating-linear-gradient(to bottom,#a39b8b 0 2px,transparent 2px 8px)}.glint{color:#a04222}
+.composer{width:min(670px,100%);box-shadow:0 6px 20px #54432a0c}
+.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 22px;margin:12px auto 0}
+.action{min-height:44px;border:0;background:transparent;padding:5px 8px;gap:7px}
+.action small{display:none}.action b{font-weight:550}.tile-icon,.tile-icon.peach,.tile-icon.green{background:transparent;color:#685e52;width:20px}
+.recent{margin:clamp(36px,6vh,64px) auto 0;border-top:1px solid var(--line);padding-top:20px;gap:36px}
+.recent .panel{background:transparent;border:0;border-radius:0;padding:0}
+.recent .panel-head{margin-bottom:9px}.recent h2{font-size:18px}.recent .row{min-height:54px}.recent .row small{font-size:12px}.demo{color:var(--muted)}
+@media(max-width:690px){.stage{padding-top:16px}.actions{gap:2px}.action{padding:4px;font-size:13px}.recent{gap:21px;margin-top:26px}.recent .panel+.panel{border-top:1px solid var(--line);padding-top:14px}}
+
+:root {
+  --base: #faf8f6;
+  --ink: #26252b;
+  --muted: #69636c;
+  --line: #e8e0e2;
+  --accent: #5b496b;
+  --wash: #f2eaf6;
+}
+.shell { grid-template-columns: 192px minmax(0, 1fr); }
+.rail { background: #fcfaf8; }
+.nav [aria-current="page"] { background: #292630; color: white; }
+.primary { background: #292630; }
+.primary:hover { background: #493e50; }
+.top .demo { margin-left: auto; }
+#recent-toggle { display: none; }
+.wrap:has(#home:not([hidden])) { width: auto; max-width: 1510px; padding: 18px 24px 26px; }
+#home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 306px;
+  gap: 20px;
+  align-items: stretch;
+}
+.canvas {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: min(755px, calc(100dvh - 118px));
+  padding: clamp(18px, 3.5vw, 42px);
+  border: 1px solid #eee5e7;
+  border-radius: 27px;
+  background:
+    radial-gradient(ellipse at 11% 91%, #ffe1d1 0%, transparent 52%),
+    radial-gradient(ellipse at 88% 14%, #ece2fc 0%, transparent 54%),
+    radial-gradient(ellipse at 93% 99%, #f8dfe9 0%, transparent 45%),
+    #fcfaf8;
+}
+.stage { padding: 0; margin: auto 0 0; }
+.stage h1 { font-size: clamp(28px, 3.5vw, 52px); }
+.prism {
+  width: clamp(78px, 9vw, 128px);
+  aspect-ratio: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 20px;
+  filter: drop-shadow(0 9px 16px #b386a44d);
+}
+.prism::before, .prism::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 0, 62% 35%, 100% 50%, 65% 63%, 50% 100%, 37% 65%, 0 50%, 35% 37%);
+  background: conic-gradient(from 42deg, #ffd9c0, #c5ade1, #f9d4e1, #c5b9ec, #ffd9c0);
+}
+.prism::after { inset: 21%; background: linear-gradient(133deg, #fff7e8, #e5bcdc 57%, #baa7df); transform: rotate(32deg); }
+.canvas .actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 10px 0 28px; }
+.canvas .action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px;
+  background: #ffffffb8;
+  border: 1px solid #fff;
+  border-radius: 17px;
+  box-shadow: 0 4px 15px #62466208;
+}
+.canvas .action:hover { background: white; }
+.canvas .action small { display: block; }
+.canvas .tile-icon {
+  width: 34px;
+  background: linear-gradient(145deg, #f8eafd, #dac6ed);
+  color: #674783;
+  box-shadow: inset 0 1px 1px white, 0 3px 6px #6d537421;
+}
+.canvas .tile-icon.peach { background: linear-gradient(145deg, #fff0de, #f1cbbe); color: #83513d; }
+.canvas .tile-icon.green { background: linear-gradient(145deg, #fcecf0, #ebcedf); color: #774d68; }
+.canvas .composer { width: 100%; margin: auto 0 0; background: #fffdfbbf; border-color: #dcd0d6; }
+.composer-foot .text-button { border-radius: 99px; background: #fff; }
+.send { width: 42px; height: 42px; padding: 0; border-radius: 50%; font-size: 21px; }
+.activity {
+  min-width: 0;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border: 1px solid #eee7ea;
+  border-radius: 24px;
+}
+.activity h2 { font-size: 21px; }
+.activity-head { display: flex; align-items: center; justify-content: space-between; }
+#recent-close { display: none; }
+.activity-tabs { display: flex; flex-wrap: wrap; gap: 3px; margin: 10px 0; }
+.activity-tabs button[aria-pressed="true"] { background: var(--wash); font-weight: 650; }
+.activity input { width: 100%; border: 1px solid var(--line); border-radius: 99px; padding: 9px 13px; }
+.activity-list { flex: 1; margin: 10px 0 14px; }
+.record { width: 100%; display: grid; gap: 4px; text-align: left; padding: 13px 5px; border-bottom: 1px solid var(--line); }
+.record:hover { background: #faf5fa; }
+.record strong, .record span { overflow-wrap: anywhere; }
+.record span, .record small, .activity-empty { color: var(--muted); }
+.activity-empty { padding-block: 14px; }
+.activity .new-chat { border-radius: 99px; }
+@media (max-width: 1120px) {
+  .shell { grid-template-columns: 152px minmax(0, 1fr); }
+  #home { grid-template-columns: minmax(0, 1fr) 255px; gap: 14px; }
+  .activity { padding: 15px; }
+  .canvas { padding: 18px; }
+}
+@media (max-width: 940px) {
+  #home { grid-template-columns: minmax(0, 1fr); }
+  #recent-toggle:not([hidden]) { display: block; }
+  .activity:not(.is-open) { display: none; }
+  #recent-close { display: block; }
+  .canvas { min-height: 600px; }
+}
+@media (max-width: 690px) {
+  .shell { display: block; }
+  .wrap:has(#home:not([hidden])) { padding: 12px 12px 20px; }
+  .canvas { min-height: 510px; padding: 16px 12px; border-radius: 20px; }
+  .canvas .actions { gap: 6px; margin-bottom: 16px; }
+  .canvas .action { padding: 8px; font-size: 12px; }
+  .canvas .action small { font-size: 11px; line-height: 1.35; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="rail">
+  <a class="brand" href="#home"><img alt="" src="data:image/png;base64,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">mini-paw</a>
+  <nav class="nav" aria-label="主导航">
+    <button data-page="home" aria-current="page"><span class="ico" aria-hidden="true">⌂</span>工作台</button>
+    <button data-page="assistant"><span class="ico" aria-hidden="true">✦</span>AI 助手</button>
+    <button data-page="documents"><span class="ico" aria-hidden="true">▤</span>文档资料</button>
+    <button data-page="notes"><span class="ico" aria-hidden="true">▱</span>随记</button>
+    <button data-page="settings"><span class="ico" aria-hidden="true">⚙</span>设置</button>
+  </nav>
+  <div class="rail-foot"><span class="dot"></span> 本地工作空间</div>
+</aside>
+<main>
+  <header class="top"><strong id="crumb">工作台</strong><span class="demo">交互演示</span><button type="button" class="text-button" id="recent-toggle" aria-controls="activity" aria-expanded="false">最近</button></header>
+  <div class="wrap">
+    <section id="home" class="page" aria-label="工作台">
+      <div class="canvas">
+        <section class="stage" aria-labelledby="welcome">
+          <div class="prism" aria-hidden="true"></div>
+          <h1 id="welcome">今天想处理什么？</h1>
+          <p class="lead">聊聊你的想法，或选几份资料一起梳理。</p>
+        </section>
+      <div class="actions">
+        <button class="action" id="agent"><span class="tile-icon" aria-hidden="true">✧</span><span><b>开始 Agent</b><small>先审阅计划，再执行任务</small></span></button>
+        <button class="action" data-import><span class="tile-icon peach" aria-hidden="true">↑</span><span><b>导入资料</b><small>添加 PDF 或 Markdown</small></span></button>
+        <button class="action" data-note><span class="tile-icon green" aria-hidden="true">＋</span><span><b>快速记录</b><small>保存一条随记</small></span></button>
+      </div>
+        <form class="composer" id="start-form">
+          <textarea id="home-input" aria-label="输入要和助手讨论的问题" placeholder="例如，帮我梳理这几份资料里的决策和待确认事项"></textarea>
+          <span class="selection" id="selection" hidden></span>
+          <div class="composer-foot"><button class="text-button" type="button" id="choose">＋ 选择资料</button><button class="primary send" type="submit" aria-label="开始 Chat">↑</button></div>
+        </form>
+      </div>
+      <aside class="activity" id="activity" aria-labelledby="activity-title">
+        <header class="activity-head">
+          <h2 id="activity-title">最近工作</h2>
+          <button type="button" class="text-button" id="recent-close">收起</button>
+        </header>
+        <div class="activity-tabs" role="group" aria-label="记录类型">
+          <button type="button" class="text-button" data-activity="chats" aria-pressed="true">对话历史</button>
+          <button type="button" class="text-button" data-activity="docs" aria-pressed="false">资料</button>
+          <button type="button" class="text-button" data-activity="briefs" aria-pressed="false">简报</button>
+        </div>
+        <input id="activity-search" type="search" aria-label="搜索当前记录" placeholder="搜索对话历史">
+        <div class="activity-list" id="activity-list"></div>
+        <button type="button" class="primary new-chat" id="new-chat">新建对话</button>
+      </aside>
+    </section>
+    <section id="assistant" class="page subpage" hidden>
+      <header class="subhead"><h1>AI 助手</h1><button class="text-button" id="history">查看历史</button></header>
+      <div class="switcher"><button class="text-button" data-mode="chat" aria-pressed="true">Chat</button><button class="text-button" data-mode="agent" aria-pressed="false">Agent</button></div>
+      <form class="surface form-stack" id="assistant-form">
+        <label id="assistant-label" for="assistant-input">对话草稿</label>
+        <textarea id="assistant-input" placeholder="输入问题或任务目标" required></textarea>
+        <span id="assistant-sources" class="notice" hidden></span>
+        <button class="primary" type="submit" id="assistant-submit">发送演示消息</button>
+      </form>
+      <div id="assistant-result" class="output" role="status" hidden></div>
+    </section>
+    <section id="documents" class="page subpage" hidden>
+      <header class="subhead"><h1>文档资料</h1><button class="primary" data-import>导入资料</button></header>
+      <div class="switcher"><button class="text-button" data-library="docs" aria-pressed="true">全部资料</button><button class="text-button" data-library="briefs" aria-pressed="false">简报历史</button></div>
+      <div class="panel" id="library"></div>
+    </section>
+    <section id="notes" class="page subpage" hidden>
+      <header class="subhead"><h1>随记</h1><button class="primary" data-note>快速记录</button></header>
+      <div class="panel" id="note-list"></div>
+    </section>
+    <section id="settings" class="page subpage" hidden>
+      <header class="subhead"><h1>设置</h1></header>
+      <div class="surface"><h2>工作空间</h2><p>此原型使用示例资料。导入只演示文件名，随记与交互状态在刷新后重置。</p></div>
+    </section>
+  </div>
+</main>
+</div>
+<input id="file-input" type="file" accept=".pdf,.md" multiple hidden>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <form method="dialog" id="dialog-form">
+    <div class="dialog-head"><h2 id="dialog-title"></h2><button class="text-button" type="submit" value="cancel" formnovalidate aria-label="关闭">关闭</button></div>
+    <div class="dialog-body" id="dialog-body"></div>
+    <div class="dialog-foot"><button class="primary" type="submit" id="dialog-action" value="apply" hidden>确认</button></div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+const byId = id => document.getElementById(id);
+const docs = [
+  { title: "项目需求评审.pdf", type: "PDF", meta: "今天", detail: "评审记录了当前版本的主要目标、范围和两项待确认的决策。" },
+  { title: "访谈纪要.md", type: "MD", meta: "昨天", detail: "访谈主要涉及资料查找、上下文确认和结果回查。" }
+];
+const briefs = [
+  { title: "本周项目进展", type: "简报", meta: "2 份来源 · 今天", detail: "已完成需求评审与访谈梳理。下周优先确认资料管理范围和验收安排。", sources: "项目需求评审.pdf、访谈纪要.md" },
+  { title: "访谈要点整理", type: "简报", meta: "1 份来源 · 昨天", detail: "优先改善资料查找和长文档阅读，并保留可回查的来源。", sources: "访谈纪要.md" }
+];
+const chats = [
+  { title: "整理访谈要点", detail: "归纳资料检索和长文档阅读的反馈。", meta: "今天" },
+  { title: "梳理下周计划", detail: "提取评审后待确认的事项。", meta: "昨天" },
+  { title: "核对简报结构", detail: "检查摘要、结论和来源引用。", meta: "周一" }
+];
+let activityMode = "chats";
+const notes = [{ title: "下次评审前确认资料归档规则", type: "随记", meta: "示例", detail: "准备两份示例文件，检查归档以及后续回查。" }];
+const pageNames = { home: "工作台", assistant: "AI 助手", documents: "文档资料", notes: "随记", settings: "设置" };
+const dialog = byId("dialog");
+let selected = [], libraryMode = "docs", mode = "chat", toastTimer, onApply;
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+function notify(message) {
+  const toast = byId("toast");
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 3400);
+}
+function openDialog(title, content, actionLabel, apply) {
+  byId("dialog-title").textContent = title;
+  byId("dialog-body").replaceChildren(...content);
+  const action = byId("dialog-action");
+  action.hidden = !actionLabel;
+  action.textContent = actionLabel || "";
+  onApply = apply;
+  dialog.showModal();
+}
+byId("dialog-form").addEventListener("submit", event => {
+  if (event.submitter?.value !== "apply") return;
+  event.preventDefault();
+  if (onApply?.() !== false) dialog.close();
+});
+function showDetail(item) {
+  const content = [el("p", "", item.detail)];
+  if (item.sources) content.push(el("p", "", "来源 · " + item.sources));
+  openDialog(item.title, content);
+}
+function renderRows(target, items) {
+  byId(target).replaceChildren(...items.map(item => {
+    const row = el("button", "row", "");
+    row.type = "button";
+    row.append(el("span", "file-type" + (item.type === "简报" ? " brief-type" : ""), item.type),
+      el("span", "name", item.title), el("small", "", item.meta));
+    row.addEventListener("click", () => showDetail(item));
+    return row;
+  }));
+}
+function renderLists() {
+  renderActivity();
+  renderRows("library", libraryMode === "docs" ? docs : briefs);
+  renderRows("note-list", notes);
+}
+function renderPage() {
+  const route = location.hash.slice(1);
+  const page = Object.hasOwn(pageNames, route) ? route : "home";
+  document.querySelectorAll(".page").forEach(section => { section.hidden = section.id !== page; });
+  document.querySelectorAll(".nav [data-page]").forEach(button => {
+    if (button.dataset.page === page) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  byId("crumb").textContent = pageNames[page];
+  byId("recent-toggle").hidden = page !== "home";
+  if (page !== "home") setActivityOpen(false);
+}
+function go(page) { location.hash = page; renderPage(); }
+function setLibrary(next) {
+  libraryMode = next;
+  document.querySelectorAll("[data-library]").forEach(button => button.setAttribute("aria-pressed", button.dataset.library === next));
+  renderLists();
+}
+function setMode(next) {
+  mode = next;
+  document.querySelectorAll("[data-mode]").forEach(button => button.setAttribute("aria-pressed", button.dataset.mode === next));
+  byId("assistant-label").textContent = next === "chat" ? "对话草稿" : "任务目标";
+  byId("assistant-submit").textContent = next === "chat" ? "发送演示消息" : "查看演示计划";
+  byId("assistant-result").hidden = true;
+}
+function updateSources() {
+  for (const id of ["selection", "assistant-sources"]) {
+    const label = byId(id);
+    label.hidden = selected.length === 0;
+    label.textContent = selected.length ? "已选资料 · " + selected.join("、") : "";
+  }
+}
+function openAssistant(next) {
+  setMode(next);
+  byId("assistant-input").value = byId("home-input").value.trim();
+  updateSources();
+  go("assistant");
+  byId("assistant-input").focus();
+}
+window.addEventListener("hashchange", renderPage);
+document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => {
+  if (button.dataset.page === "documents") setLibrary("docs");
+  go(button.dataset.page);
+}));
+document.querySelectorAll("[data-library]").forEach(button => button.addEventListener("click", () => setLibrary(button.dataset.library)));
+document.querySelectorAll("[data-mode]").forEach(button => button.addEventListener("click", () => setMode(button.dataset.mode)));
+document.querySelectorAll("[data-import]").forEach(button => button.addEventListener("click", () => byId("file-input").click()));
+document.querySelectorAll("[data-note]").forEach(button => button.addEventListener("click", () => {
+  const input = el("textarea", "", "");
+  input.required = true;
+  input.maxLength = 2000;
+  input.placeholder = "记下要保留的内容";
+  input.addEventListener("input", () => input.setCustomValidity(""));
+  const wrapper = el("label", "form-stack", "随记内容");
+  wrapper.append(input);
+  openDialog("快速记录", [wrapper], "保存随记", () => {
+    const detail = input.value.trim();
+    if (!detail) { input.setCustomValidity("请输入随记内容"); input.reportValidity(); return false; }
+    notes.unshift({ title: detail.split("\n")[0], type: "随记", meta: "刚刚", detail });
+    renderLists();
+    notify("随记已加入本次演示");
+  });
+  input.focus();
+}));
+byId("file-input").addEventListener("change", event => {
+  const files = Array.from(event.target.files).filter(file => /\.(pdf|md)$/i.test(file.name));
+  files.reverse().forEach(file => docs.unshift({ title: file.name, type: file.name.split(".").pop().toUpperCase(), meta: "刚刚", detail: "已添加文件名。演示页面未读取文件内容。" }));
+  event.target.value = "";
+  renderLists();
+  notify(files.length ? "已加入 " + files.length + " 份演示资料" : "请选择 PDF 或 Markdown 文件");
+});
+byId("choose").addEventListener("click", () => {
+  const options = docs.map(doc => {
+    const label = el("label", "pick", "");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = selected.includes(doc.title);
+    label.append(checkbox, el("span", "", doc.title));
+    return { label, checkbox, title: doc.title };
+  });
+  openDialog("选择资料", options.map(option => option.label), "确认选择", () => {
+    selected = [...new Set(options.filter(option => option.checkbox.checked).map(option => option.title))];
+    updateSources();
+  });
+});
+byId("start-form").addEventListener("submit", event => { event.preventDefault(); openAssistant("chat"); });
+byId("agent").addEventListener("click", () => openAssistant("agent"));
+function setActivityOpen(open) {
+  byId("activity").classList.toggle("is-open", open);
+  byId("recent-toggle").setAttribute("aria-expanded", String(open));
+}
+function renderActivity() {
+  const query = byId("activity-search").value.trim().toLowerCase();
+  const items = { chats, docs, briefs }[activityMode];
+  const rows = items.filter(item => [item.title, item.detail].some(text => text.toLowerCase().includes(query)))
+    .map(item => {
+      const row = el("button", "record", "");
+      row.type = "button";
+      row.append(el("strong", "", item.title), el("span", "", item.detail), el("small", "", item.meta));
+      row.addEventListener("click", () => showDetail(item));
+      return row;
+    });
+  byId("activity-list").replaceChildren(...(rows.length ? rows : [el("p", "activity-empty", "没有匹配的记录")]));
+}
+document.querySelectorAll("[data-activity]").forEach(button => button.addEventListener("click", () => {
+  activityMode = button.dataset.activity;
+  document.querySelectorAll("[data-activity]").forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
+  byId("activity-search").value = "";
+  byId("activity-search").placeholder = "搜索" + button.textContent;
+  renderActivity();
+}));
+byId("activity-search").addEventListener("input", renderActivity);
+byId("recent-toggle").addEventListener("click", () => {
+  const open = byId("recent-toggle").getAttribute("aria-expanded") === "false";
+  setActivityOpen(open);
+  if (open) byId("activity-search").focus();
+});
+byId("recent-close").addEventListener("click", () => {
+  setActivityOpen(false);
+  byId("recent-toggle").focus();
+});
+byId("new-chat").addEventListener("click", () => {
+  setMode("chat");
+  byId("assistant-input").value = "";
+  byId("assistant-sources").hidden = true;
+  go("assistant");
+  byId("assistant-input").focus();
+});
+byId("history").addEventListener("click", () => openDialog(mode === "chat" ? "会话历史" : "任务历史", [
+  el("p", "", mode === "chat" ? "示例会话 · 整理访谈要点" : "示例任务 · 核对评审材料")
+]));
+byId("assistant-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = byId("assistant-input").value.trim();
+  if (!input) return;
+  const result = byId("assistant-result");
+  result.replaceChildren(el("strong", "", mode === "chat" ? "演示消息" : "演示计划"), el("p", "", input));
+  if (mode === "agent") {
+    const steps = el("ol", "", "");
+    ["核对目标和资料范围", "整理结论与待确认事项"].forEach(step => steps.append(el("li", "", step)));
+    result.append(steps);
+  }
+  if (mode === "chat") {
+    chats.unshift({ title: input, detail: "刚发送的演示消息", meta: "刚刚" });
+    renderActivity();
+  }
+  result.hidden = false;
+});
+renderLists();
+renderPage();
+</script>
+</body>
+</html>
