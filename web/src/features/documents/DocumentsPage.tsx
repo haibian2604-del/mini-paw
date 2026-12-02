@@ -358,7 +358,7 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
           </div>
         </div>
         {/* 窄屏用目录选择器替代左栏。 */}
-        <select className="flex h-9 w-full rounded-md border border-input bg-white px-3 text-sm lg:hidden" aria-label="选择文件夹"
+        <select className="field flex h-9 w-full rounded-md border border-input px-3 text-sm lg:hidden" aria-label="选择文件夹"
           value={current} onChange={(event) => setCurrent(event.currentTarget.value)}>
           {entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} {entry.count}</option>)}
         </select>
@@ -369,7 +369,7 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
               disabled={preview || blocked} onClick={() => setShowTrash((value) => !value)}>回收站</Button>
           </div>
           {!showTrash && <div className="documents-search-row">
-            <div className="relative min-w-40 flex-1"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="bg-white pl-9" aria-label="搜索文件名" placeholder="搜索文件名或标签..." value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+            <div className="relative min-w-40 flex-1"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="field pr-10 pl-9" aria-label="搜索文件名" placeholder="搜索文件名或标签..." value={query} onChange={(event) => setQuery(event.target.value)} /></div>
             {!!tags.length && <div className="flex flex-wrap gap-1.5">{tags.map((value) => <Button key={value} size="sm" className="max-w-full rounded-full" variant={tag === value ? "default" : "ghost"} aria-pressed={tag === value} onClick={() => setTag(tag === value ? "" : value)}><span className="truncate">#{value}</span></Button>)}</div>}
           </div>}
         </div>

@@ -92,7 +92,7 @@ export default function App() {
   return (
     <div className="work-shell">
       <WorkspaceNavigation path={path} recentOpen={recentOpen} onRecentToggle={setRecentOpen} />
-      <div className={route === "/" ? "work-surface dashboard-surface" : route === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (offline || route === "/settings" || route === "/documents" || route === "/assets/prompts") ? `work-surface ${route === "/settings" ? "settings-surface" : "prompt-surface"}` : assistant ? `work-surface assistant-surface ${route === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
+      <div className={route === "/" ? "work-surface dashboard-surface" : route === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (offline || route === "/settings" || route === "/documents" || route === "/assets/prompts") ? `work-surface ${route === "/settings" ? "settings-surface" : route === "/documents" ? "prompt-surface documents-surface" : "prompt-surface"}` : assistant ? `work-surface assistant-surface ${route === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
           <div className={(route === "/" || route === "/documents" || route === "/assets/prompts" || route === "/assets/skills" || route === "/notes" || briefWorkspace) ? "sr-only" : "work-intro"}>
             <div className="min-w-0">

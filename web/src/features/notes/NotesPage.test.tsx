@@ -110,8 +110,9 @@ test("main panels carry the shared subpage language: panel classes, field input,
   const css = readFileSync(new URL("../../../src/index.css", import.meta.url), "utf8");
   expect(css).toMatch(/\.notes-surface \.prompt-card[\s\S]{0,120}?border-radius: 20px/);
   // 焦点轮廓规则必须带 .work-shell 前缀并镜像 :not() 形状，特异性 (0,4,1) 才能压过前面 (0,3,1) 的 :focus 规则（否则是死 CSS）。
+  // 三 surface 组：随记/设置/文档资料（briefs 详情随 notes-surface）。
   expect(css).toMatch(
-    /\.work-shell :is\(\.notes-surface, \.settings-surface\) :is\(input:not\(\[type="checkbox"\], \[type="radio"\], \[type="range"\]\), textarea\):focus-visible[\s\S]{0,80}{[^}]*outline: 2px solid var\(--ring\)/,
+    /\.work-shell :is\(\.notes-surface, \.settings-surface, \.documents-surface\) :is\(input:not\(\[type="checkbox"\], \[type="radio"\], \[type="range"\]\), textarea\):focus-visible[\s\S]{0,80}{[^}]*outline: 2px solid var\(--ring\)/,
   );
 });
 

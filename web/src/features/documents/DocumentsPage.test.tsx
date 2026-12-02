@@ -447,3 +447,16 @@ test("file-list format badges keep the resume-format pill classes", () => {
   expect(markup).toContain("resume-format resume-format-md");
   expect(markup).toContain("resume-format-pdf");
 });
+
+test("search input and narrow folder select carry the shared field language; surface joins the focus/690px rules", () => {
+  const markup = renderToStaticMarkup(<DocumentsPage preview onContinue={() => undefined} history={briefHistoryStub} />);
+  // base-ui 输入把 aria-label 渲染在 class 之前，原生 select 则相反——两处各自按实际属性顺序断言。
+  expect(markup).toMatch(/<input[^>]*aria-label="搜索文件名"[^>]*class="[^"]*\bfield\b/);
+  expect(markup).toMatch(/<select[^>]*class="[^"]*\bfield\b[^>]*aria-label="选择文件夹"/);
+  const css = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
+  // 与 NotesPage/SettingsPage 的审计同形：documents-surface 进同一组 focus/690px 选择器。
+  expect(css).toMatch(
+    /\.work-shell :is\(\.notes-surface, \.settings-surface, \.documents-surface\) :is\(input:not\(\[type="checkbox"\], \[type="radio"\], \[type="range"\]\), textarea\):focus-visible[\s\S]{0,80}{[^}]*outline: 2px solid var\(--ring\)/,
+  );
+  expect(css).toMatch(/@media \(max-width: 690px\)[^{]*{[^}]*\.documents-surface :is\(input, textarea, \.field\)[^}]*font-size: 16px/);
+});

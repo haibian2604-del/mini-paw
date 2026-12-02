@@ -153,11 +153,12 @@ test("layout columns are min-width-safe and collapse below xl", () => {
 test("settings inputs share the notes-page focus and 690px input rules", () => {
   const css = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../src/index.css"), "utf8");
   // 与 NotesPage 的审计同形：焦点规则必须带 .work-shell 前缀，特异性 (0,4,1) 才能压过全局 :focus 规则。
+  // 三 surface 组：随记/设置/文档资料（briefs 详情随 notes-surface）。
   expect(css).toMatch(
-    /\.work-shell :is\(\.notes-surface, \.settings-surface\) :is\(input:not\(\[type="checkbox"\], \[type="radio"\], \[type="range"\]\), textarea\):focus-visible[\s\S]{0,80}{[^}]*outline: 2px solid var\(--ring\)/,
+    /\.work-shell :is\(\.notes-surface, \.settings-surface, \.documents-surface\) :is\(input:not\(\[type="checkbox"\], \[type="radio"\], \[type="range"\]\), textarea\):focus-visible[\s\S]{0,80}{[^}]*outline: 2px solid var\(--ring\)/,
   );
   expect(css).toMatch(/@media \(max-width: 690px\)[^{]*{[^}]*\.settings-surface :is\(input, textarea, \.field\)[^}]*font-size: 16px/);
-  expect(css).toMatch(/@media \(forced-colors: active\)[^{]*{[^}]*\.work-shell :is\(\.notes-surface, \.settings-surface\)[^}]*Highlight/);
+  expect(css).toMatch(/@media \(forced-colors: active\)[^{]*{[^}]*\.work-shell :is\(\.notes-surface, \.settings-surface, \.documents-surface\)[^}]*Highlight/);
 });
 
 test("a successful save confirms with a status announcement", async () => {

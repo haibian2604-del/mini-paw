@@ -164,7 +164,7 @@ export function BriefHistoryList({ history, path, onOpen, emptyHint, className =
     <div className="prompt-filter space-y-3">
       <div className="relative">
         <Search className="pointer-events-none absolute top-2 left-3 size-4 text-muted-foreground" aria-hidden="true" />
-        <Input className="bg-white pr-10 pl-9" aria-label="搜索简报" placeholder="搜索简报名称或来源" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <Input className="field pr-10 pl-9" aria-label="搜索简报" placeholder="搜索简报名称或来源" value={query} onChange={(event) => setQuery(event.target.value)} />
         {query && <Button size="icon-sm" variant="ghost" aria-label="清空搜索" className="absolute top-0.5 right-1" onClick={() => setQuery("")}><X /></Button>}
       </div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="简报状态">
