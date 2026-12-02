@@ -376,7 +376,7 @@ body {
 .home-composer { width: 100%; margin: auto 0 0; padding: 13px; border: 1px solid #ded6d6; border-radius: 20px; background: rgb(255 255 255 / .53); text-align: left; box-shadow: none; }
 .home-composer textarea { min-height: 70px; border: 0; background: transparent; box-shadow: none; }
 .composer-modes { display: flex; gap: 4px; margin-bottom: 4px; }
-.composer-modes button { padding: 6px 12px; border-radius: 99px; color: var(--home-muted); font-size: 13px; }
+.composer-modes button { min-height: 44px; padding: 6px 12px; border-radius: 99px; color: var(--home-muted); font-size: 13px; }
 .composer-modes button:hover { background: var(--wash); }
 .composer-modes button[aria-pressed="true"] { background: var(--wash); color: var(--home-accent); font-weight: 650; }
 .composer-selection { display: block; padding: 0 6px 6px; color: var(--home-muted); font-size: 12px; overflow-wrap: anywhere; }
@@ -389,10 +389,10 @@ body {
 .activity { display: flex; flex-direction: column; min-width: 0; padding: 20px; background: white; border: 1px solid #ffffffa6; border-radius: 25px; box-shadow: 0 8px 25px #5f4b5407; }
 .activity h2 { font-size: 21px; font-weight: 650; letter-spacing: -.025em; }
 .activity-head { display: flex; align-items: center; justify-content: space-between; }
-.activity-close { display: none; padding: 6px 10px; border-radius: 99px; color: var(--home-muted); font-size: 13px; }
+.activity-close { display: none; min-height: 44px; padding: 6px 10px; border-radius: 99px; color: var(--home-muted); font-size: 13px; }
 .activity-close:hover { background: var(--wash); }
 .activity-tabs { display: flex; flex-wrap: wrap; gap: 3px; margin: 10px 0; }
-.activity-tabs button { padding: 6px 10px; border-radius: 99px; color: var(--home-muted); font-size: 13px; }
+.activity-tabs button { min-height: 44px; padding: 6px 10px; border-radius: 99px; color: var(--home-muted); font-size: 13px; }
 .activity-tabs button:hover { background: var(--wash); }
 .activity-tabs button[aria-pressed="true"] { background: var(--wash); color: var(--home-accent); font-weight: 650; }
 .activity-search { position: relative; }

@@ -44,7 +44,7 @@ export default function App() {
   const current = getPage(path);
   const health = useLoad<{ status: string }>(preview ? undefined : "/api/health");
   const refreshHealth = health.refresh;
-  const assistant = assistantBase(path);
+  const assistant = assistantBase(route);
   const [chatSources, setChatSources] = useState<ConfirmedSource[]>();
   const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
   const history = useBriefHistory(path, preview);
@@ -93,26 +93,26 @@ export default function App() {
   return (
     <div className="work-shell">
       <WorkspaceNavigation path={path} recentOpen={recentOpen} onRecentToggle={setRecentOpen} />
-      <div className={path === "/" ? "work-surface dashboard-surface" : path === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (offline || route === "/settings" || path === "/documents" || path === "/assets/prompts") ? `work-surface ${route === "/settings" ? "settings-surface" : "prompt-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
+      <div className={route === "/" ? "work-surface dashboard-surface" : route === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (offline || route === "/settings" || route === "/documents" || route === "/assets/prompts") ? `work-surface ${route === "/settings" ? "settings-surface" : "prompt-surface"}` : assistant ? `work-surface assistant-surface ${route === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
-          <div className={(path === "/" || path === "/documents" || path === "/assets/prompts" || path === "/assets/skills" || path === "/notes" || briefWorkspace) ? "sr-only" : "work-intro"}>
+          <div className={(route === "/" || route === "/documents" || route === "/assets/prompts" || route === "/assets/skills" || route === "/notes" || briefWorkspace) ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
-              {path === "/" && <p>整理本机资料，回查近期简报。</p>}
+              {route === "/" && <p>整理本机资料，回查近期简报。</p>}
               {route === "/settings" && <p>管理模型接口、本地存储路径与界面偏好</p>}
-              {path === "/documents" && <p>选择要用于简报的本机文件。</p>}
-              {path === "/chat" && <p>结合会话上下文、确认的资料与工作流讨论问题。</p>}
-              {path === "/task" && <p>输入目标，审阅助手给出的步骤，确认材料后开始执行。</p>}
-              {path === "/assets/prompts" && <p>保存常用指令，按名称和标签查找并复用。</p>}
+              {route === "/documents" && <p>选择要用于简报的本机文件。</p>}
+              {route === "/chat" && <p>结合会话上下文、确认的资料与工作流讨论问题。</p>}
+              {route === "/task" && <p>输入目标，审阅助手给出的步骤，确认材料后开始执行。</p>}
+              {route === "/assets/prompts" && <p>保存常用指令，按名称和标签查找并复用。</p>}
             </div>
-            {path === "/" && <span className="work-date">
+            {route === "/" && <span className="work-date">
               {new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date())}
             </span>}
           </div>
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
-          {path === "/" && <Dashboard briefs={briefs} preview={preview} health={health} briefHistory={history}
+          {route === "/" && <Dashboard briefs={briefs} preview={preview} health={health} briefHistory={history}
             recentOpen={recentOpen} onHandoff={handleHandoff} onRecentClose={() => setRecentOpen(false)} />}
-          {path === "/documents" && <>
+          {route === "/documents" && <>
             <DocumentsPage preview={preview} onContinue={(target, sources) => {
               if (target === "brief") setConfirmed(sources);
               else setChatSources(sources);
@@ -120,13 +120,13 @@ export default function App() {
             }} />
             <BriefHistory history={history} preview={preview} />
           </>}
-          {path === "/chat" && <ChatPage preview={preview} initialSources={chatSources} />}
-          {path === "/task" && <TaskPage preview={preview} />}
-          {path === "/assets/prompts" && <PromptPage preview={preview} />}
-          {path === "/notes" && <NotesPage preview={preview} />}
+          {route === "/chat" && <ChatPage preview={preview} initialSources={chatSources} />}
+          {route === "/task" && <TaskPage preview={preview} />}
+          {route === "/assets/prompts" && <PromptPage preview={preview} />}
+          {route === "/notes" && <NotesPage preview={preview} />}
           {briefWorkspace && !briefsRedirect && <BriefWorkspace path={path} history={history} sources={confirmed} preview={preview} />}
           {route === "/settings" && <SettingsPage preview={preview} />}
-          {path === "/assets/skills" && <SkillsPage preview={preview} />}
+          {route === "/assets/skills" && <SkillsPage preview={preview} />}
           {offline && <section className="work-pane space-y-3" aria-label="功能已下线提示">
             <p className="text-muted-foreground">该功能已在本版本中下线。相关记录仍完整保留在本机，可从备份中恢复查看，并没有被删除。</p>
             <a className={buttonVariants()} href="#/">返回工作台</a>

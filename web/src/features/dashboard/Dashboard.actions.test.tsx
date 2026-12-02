@@ -325,12 +325,7 @@ test("session loading failures offer a per-tab retry", async () => {
 });
 
 test("the new-chat action starts a blank chat handoff", async () => {
-  try {
-    await act(async () => root.render(<Dashboard briefs={[]} preview={false} recentOpen={false}
-      onHandoff={(h) => handoffs.push(h)} onRecentClose={() => { closeCalls += 1; }}
-      briefHistory={{ loading: false, listError: "", retry: () => {} }} />));
-  } catch (error) { console.log("DIAG render error:", error); }
-  console.log("DIAG buttons:", host.querySelectorAll("button").length, "host children:", host.children.length, "body children:", document.body.children.length, "hash:", location.hash);
+  await render();
   await click([...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "新建对话")!);
   expect(location.hash).toBe("#/chat");
   expect(handoffs).toContainEqual({ kind: "composer", mode: "chat", goal: "", sources: [] });

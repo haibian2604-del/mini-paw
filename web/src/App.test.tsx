@@ -65,6 +65,29 @@ test("the top bar offers a 最近 toggle on the dashboard only, expanded state a
   }
 });
 
+test("the documents route keeps mounting the documents page even with an in-page query", async () => {
+  // 「最近工作 · 资料」落到 #/documents?doc=<name>：路由匹配必须剥掉查询参数。
+  window.location.hash = "#/documents?doc=%E8%AE%BF%E8%B0%88%E7%BA%AA%E8%A6%81.pdf";
+  const fetchSpy = vi.fn<typeof fetch>(async (input) => Response.json(String(input).includes("/api/briefs") || String(input).includes("/api/documents") || String(input).includes("/api/sources") || String(input).includes("/api/document-folders") ? { items: [] } : {}));
+  vi.stubGlobal("fetch", fetchSpy);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await act(async () => { await Promise.resolve(); });
+    // DocumentsPage 挂载（懒加载 + 数据加载后出现「添加文件」入口）。
+    expect(host.textContent).toContain("添加文件");
+    expect(host.textContent).not.toContain("功能已下线");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.location.hash = "";
+    vi.unstubAllGlobals();
+  }
+});
+
 test("submitting the home composer hands the goal off to a fresh chat", async () => {
   window.location.hash = "";
   const chatSession = { id: "s-new", title: "新对话", created_at: "2026-11-30T10:00:00", updated_at: "2026-11-30T10:00:00", turns: [] };
