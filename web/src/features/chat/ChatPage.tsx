@@ -152,7 +152,14 @@ function ReplyActions({ turn }: { turn: ChatTurn }) {
 
 type StopConfirm = { kind: "open"; id: string } | { kind: "leave"; hash: string };
 
-export function ChatPage({ preview, initialSources }: { preview: boolean; initialSources?: ChatSource[] }) {
+export function ChatPage({ preview, initialGoal, initialSources, initialSessionId }: {
+  preview: boolean;
+  // 首页/资料页一次性交接（App 层 handoff 注入）：goal 与已确认片段进入当前会话草稿；
+  // initialSessionId 来自「最近工作」的旧会话点击。挂载时消费一次，之后 props 不再变化。
+  initialGoal?: string;
+  initialSources?: ChatSource[];
+  initialSessionId?: string;
+}) {
   const { data: modelSettings } = useLoad<ModelSettings>(preview ? undefined : "/api/settings");
   const [effort, setEffort] = useState<ReasoningEffort>("default");
   const [modelProfileId, setModelProfileId] = useState("default");
@@ -170,10 +177,12 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
       takeHandoffDraft: () => handoff,
     };
     const session = createChatSession(deps, force);
-    if (handoff) session.setDraft(handoff);
+    if (initialGoal) session.setDraft(initialGoal);
     if (initialSources?.length) session.setSources(initialSources);
+    // 存储草稿通道（Prompt/随记/简报「带入 Chat」）与 props 交接并存时 props 优先。
+    if (!initialGoal && handoff) session.setDraft(handoff);
     return { session, handoff };
-  }, [preview, initialSources]);
+  }, [preview]);
   const view = chat?.session.view();
   const [previewSources, setPreviewSources] = useState<ChatSource[]>([]);
   const [sourceOpen, setSourceOpen] = useState(false);
@@ -209,11 +218,22 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
         }
       } catch { /* storage unavailable */ }
     }
+    const reloadList = () => chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
+    // 旧会话交接：按 id 打开详情（会话不存在/失败时提示并退回普通加载）。
+    // 存储草稿通道（Prompt/随记/简报「带入 Chat」）仍走 create：建会话后 props 交接值重新就位。
     const boot = chat.handoff
-      ? chat.session.create().then(() => { if (initialSources?.length) chat.session.setSources(initialSources); }).catch(() => setNotice("无法新建会话，请重试。"))
-      : chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
+      ? chat.session.create().then(() => {
+          if (initialGoal) chat.session.setDraft(initialGoal);
+          if (initialSources?.length) chat.session.setSources(initialSources);
+        }).catch(() => setNotice("无法新建会话，请重试。"))
+      : initialSessionId
+        ? chat.session.open(initialSessionId)
+          .catch(() => setNotice("无法打开会话，请重试。"))
+          .then(reloadList)
+        : reloadList();
     void boot.finally(() => setLoaded(true));
     return () => chat.session.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handoff props 只在挂载时消费一次
   }, [chat]);
 
   useEffect(() => {
@@ -326,7 +346,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
     return (
       <div className="chat-layout assistant-grid">
         <AssistantHeader title={exampleChatSessions[0]?.title ?? "新对话"} preview>
-          <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建会话</Button>
+          <Button variant="outline" size="sm" disabled><Plus aria-hidden="true" />新建对话</Button>
           <HistoryDrawer title="历史会话">
             <ChatSessionList sessions={exampleChatSessions} activeId={exampleChatSessions[0]?.id} onOpen={() => {}} />
           </HistoryDrawer>
@@ -357,7 +377,7 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
         <Button variant="outline" size="sm" disabled={view.running} onClick={() => {
           setNotice("");
           chat.session.create().catch(() => setNotice("无法新建会话，请重试。"));
-        }}><Plus aria-hidden="true" />新建会话</Button>
+        }}><Plus aria-hidden="true" />新建对话</Button>
         <HistoryDrawer title="历史会话">
         {view.sessionId && (
           <Input key={view.sessionId} defaultValue={view.detail?.title ?? ""} aria-label="会话名称" maxLength={120}
@@ -417,7 +437,10 @@ export function ChatPage({ preview, initialSources }: { preview: boolean; initia
                 onCompositionStart={() => { composing.current = true; }}
                 onCompositionEnd={() => { composing.current = false; }}
                 onKeyDown={(event) => {
-                  if (event.key !== "Enter" || event.shiftKey || composing.current) return;
+                  if (event.key !== "Enter" || event.shiftKey) return;
+                  // 输入法组字三重保险：ref 标记 + 原生 isComposing + keyCode 229。
+                  const native = event.nativeEvent;
+                  if (composing.current || native.isComposing || native.keyCode === 229) return;
                   event.preventDefault();
                   beginSend();
                 }}

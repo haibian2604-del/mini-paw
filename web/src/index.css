@@ -213,10 +213,22 @@ body {
 .workspace-tabs a:hover, .workspace-tabs a[aria-current="page"] { background: #fff; color: var(--primary); box-shadow: var(--glass-shadow); }
 .workspace-tabs a[aria-current="page"] { font-weight: 650; }
 
+/* 子视图头部（subhead）：返回首页链接叠在页内标题上方，右侧为切换器与新建/历史动作。 */
+.assistant-header .back-home {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 8px 4px 0;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.assistant-header .back-home:hover { color: var(--primary); }
+
 .assistant-mode-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 9999px; background: var(--muted); }
-.assistant-mode-tabs a { padding: 4px 12px; border-radius: 9999px; font-size: 13px; white-space: nowrap; color: var(--muted-foreground); }
-.assistant-mode-tabs a:hover { color: var(--primary); }
-.assistant-mode-tabs a[aria-current="page"] { background: var(--card); color: var(--primary); font-weight: 650; box-shadow: var(--glass-shadow); }
+.assistant-mode-tabs button { min-height: 44px; padding: 6px 14px; border-radius: 9999px; font-size: 13px; white-space: nowrap; color: var(--muted-foreground); }
+.assistant-mode-tabs button:hover { color: var(--primary); background: var(--card); }
+.assistant-mode-tabs button[aria-pressed="true"] { background: var(--card); color: var(--primary); font-weight: 650; box-shadow: var(--glass-shadow); }
 
 
 .work-surface { grid-column: 2; min-width: 0; background: transparent; }
@@ -302,7 +314,7 @@ body {
 .work-main-assistant > .work-intro { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .chat-stage { --chat-content-width: 54rem; --chat-gutter: clamp(12px, 2.5vw, 32px); display: flex; flex-direction: column; }
 .assistant-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 64px; padding: 10px clamp(12px, 2.5vw, 32px); border-bottom: 1px solid var(--border); }
-.assistant-heading { display: flex; align-items: baseline; gap: 8px; flex: 1 1 11rem; min-width: 0; }
+.assistant-heading { display: flex; flex-direction: column; align-items: flex-start; gap: 0; flex: 1 1 11rem; min-width: 0; }
 .assistant-header input { max-width: min(10rem, 100%); }
 
 .chat-messages { flex: 1; min-width: 0; padding: 16px var(--chat-gutter); }
@@ -535,7 +547,6 @@ body {
 }
 
 .assistant-surface .assistant-header { gap: 8px; }
-.assistant-surface .assistant-header .assistant-heading { align-items: center; }
 .assistant-surface .assistant-header button[data-slot="button"] { height: 32px; }
 .chat-stage .chat-composer { padding: 14px 16px 12px; border-radius: 20px; box-shadow: 0 10px 30px -20px rgb(33 52 80 / .35); transition: border-color 160ms ease, box-shadow 160ms ease; }
 .chat-stage .chat-composer:focus-within { border-color: #aabbd0; box-shadow: 0 0 0 2px rgb(75 103 142 / .12), 0 10px 30px -20px rgb(33 52 80 / .35); }

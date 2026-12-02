@@ -2,7 +2,7 @@
 // 会被 Vite 解析成同一个文件（`./AssistantTabs` 命中 `assistantTabs.ts`），因此不拆分。
 import type { ReactNode } from "react";
 
-export const ASSISTANT_TABS = [{ path: "/chat", label: "AI 对话" }, { path: "/task", label: "Agent 任务流" }] as const;
+export const ASSISTANT_TABS = [{ path: "/chat", label: "Chat" }, { path: "/task", label: "Agent" }] as const;
 
 export function assistantBase(path: string): "/chat" | "/task" | null {
   return ASSISTANT_TABS.find(({ path: tab }) => tab === path)?.path ?? null;
@@ -12,15 +12,17 @@ export function isAssistantPath(path: string): boolean {
   return assistantBase(path) !== null;
 }
 
+// 子视图头部（subhead）：返回首页链接 + 页内标题，右侧留给新建/历史等动作；
+// 不再出现「AI 助手」字样，页面标题由 App 的 work-intro 承担（子视图下视觉隐藏）。
 export function AssistantHeader({ title, preview, children }: {
   title: string;
   preview: boolean;
   children: ReactNode;
 }) {
   return (
-    <header className="assistant-header">
+    <header className="assistant-header subhead">
       <div className="assistant-heading">
-        <span className="whitespace-nowrap text-xs text-muted-foreground">AI 助手 <span aria-hidden="true">/</span></span>
+        <a className="back-home" href="#/">← 返回工作台首页</a>
         <h2 className="pane-title min-w-0 wrap-anywhere">{title}</h2>
       </div>
       <AssistantModeTabs />
@@ -30,7 +32,8 @@ export function AssistantHeader({ title, preview, children }: {
   );
 }
 
-// 页内模式切换：AI 助手入口默认打开 Chat，这里在同一页头切换 Agent。
+// 子视图模式切换：沿用现有路由切换机制（/chat ↔ /task 两个子视图，各自状态保留在页面），
+// 按 Demo 用 aria-pressed 标出当前模式。
 export function AssistantModeTabs() {
   const current = typeof window === "undefined"
     ? "/chat"
@@ -38,7 +41,8 @@ export function AssistantModeTabs() {
   return (
     <nav className="assistant-mode-tabs" aria-label="助手模式">
       {ASSISTANT_TABS.map(({ path, label }) => (
-        <a key={path} href={`#${path}`} aria-current={current === path ? "page" : undefined}>{label}</a>
+        <button key={path} type="button" aria-pressed={current === path}
+          onClick={() => { window.location.hash = path; }}>{label}</button>
       ))}
     </nav>
   );

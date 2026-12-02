@@ -11,6 +11,7 @@ import { SkillsPage } from "@/features/skills/SkillsPage";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { TaskPage } from "@/features/tasks/TaskPage";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
+import { emptyHomeComposer, type HomeComposer } from "@/features/dashboard/Dashboard";
 import { assistantBase } from "@/features/workspace/assistantTabs";
 import { getPage, offlineNoticeRoute, resolveWorkspaceRoute } from "@/features/workspace/navigation";
 import { WorkspaceNavigation } from "@/features/workspace/WorkspaceNavigation";
@@ -45,7 +46,6 @@ export default function App() {
   const health = useLoad<{ status: string }>(preview ? undefined : "/api/health");
   const refreshHealth = health.refresh;
   const assistant = assistantBase(route);
-  const [chatSources, setChatSources] = useState<ConfirmedSource[]>();
   const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
   // 传 route（查询已剥离）：#/documents?doc=… 深链刷新时简报历史也要照常加载。
   const history = useBriefHistory(route, preview);
@@ -54,15 +54,14 @@ export default function App() {
   const previousPath = useRef(path);
   // 「最近工作」面板开合状态（顶栏开关 + 首页面板本体）。
   const [recentOpen, setRecentOpen] = useState(false);
-  // 一次性交接：首页提交 /「最近工作」点击写入后跳转；子视图消费接线在 Task 3，
-  // 在那之前 sources 走 Chat 的 initialSources 通道、goal 走 CHAT_DRAFT_KEY；
+  // 首页 composer 的模式与分模式草稿：App 持有，进入子视图再返回后原样恢复。
+  const [homeComposer, setHomeComposer] = useState<HomeComposer>(emptyHomeComposer);
+  // 一次性交接：首页提交 /「最近工作」点击写入后跳转，目标子视图挂载时经 props 消费；
   // 未被消费就离开目标页时在这里丢弃，避免串到下一次进入。
   const [handoff, setHandoff] = useState<Handoff>();
 
   function handleHandoff(next: Handoff) {
     setHandoff(next);
-    // Chat 走现有 initialSources 通道（Task 3 统一由 handoff 消费）。
-    if (next.kind === "composer" && next.mode === "chat") setChatSources(next.sources);
   }
 
   // 简报入口并入资料页：旧列表链接与未带选材的新建链接都回到 /documents。
@@ -77,12 +76,11 @@ export default function App() {
   useEffect(() => {
     if (previousPath.current !== path) {
       if (path === "/" && !preview) refreshHealth();
-      if (previousPath.current === "/chat") setChatSources(undefined);
       if (previousPath.current === "/briefs/new") setConfirmed([]);
       // 回到首页时「最近」面板回到收起态。
       setRecentOpen(false);
-      // 交接未被目标子视图消费（Task 3 接线）就离开目标页时丢弃。
-      if (handoff && handoffTarget(handoff) !== path.split("?")[0]) setHandoff(undefined);
+      // 交接未被目标子视图消费就离开目标页时丢弃（按路由段比对，忽略 ?doc= 查询）。
+      if (handoff && handoffTarget(handoff).split("?")[0] !== path.split("?")[0]) setHandoff(undefined);
       heading.current?.focus();
       previousPath.current = path;
     }
@@ -102,8 +100,8 @@ export default function App() {
               {route === "/" && <p>整理本机资料，回查近期简报。</p>}
               {route === "/settings" && <p>管理模型接口、本地存储路径与界面偏好</p>}
               {route === "/documents" && <p>选择要用于简报的本机文件。</p>}
-              {route === "/chat" && <p>结合会话上下文、确认的资料与工作流讨论问题。</p>}
-              {route === "/task" && <p>输入目标，审阅助手给出的步骤，确认材料后开始执行。</p>}
+              {/* Chat / Agent 的文案与导航条目同源，避免两处各写一份。 */}
+              {(route === "/chat" || route === "/task") && <p>{current?.description}</p>}
               {route === "/assets/prompts" && <p>保存常用指令，按名称和标签查找并复用。</p>}
             </div>
             {route === "/" && <span className="work-date">
@@ -112,17 +110,25 @@ export default function App() {
           </div>
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
           {route === "/" && <Dashboard briefs={briefs} preview={preview} health={health} briefHistory={history}
-            recentOpen={recentOpen} onHandoff={handleHandoff} onRecentClose={() => setRecentOpen(false)} />}
+            recentOpen={recentOpen} onHandoff={handleHandoff} onRecentClose={() => setRecentOpen(false)}
+            homeComposer={homeComposer} onHomeComposerChange={setHomeComposer} />}
           {route === "/documents" && <>
             <DocumentsPage preview={preview} onContinue={(target, sources) => {
-              if (target === "brief") setConfirmed(sources);
-              else setChatSources(sources);
-              location.hash = target === "brief" ? "/briefs/new" : "/chat";
+              if (target === "brief") { setConfirmed(sources); location.hash = "/briefs/new"; }
+              // 带入 Chat 与首页 composer 走同一条 handoff 通道（片段已确认，goal 留空）。
+              else { handleHandoff({ kind: "composer", mode: "chat", goal: "", sources }); location.hash = "/chat"; }
             }} />
             <BriefHistory history={history} preview={preview} />
           </>}
-          {route === "/chat" && <ChatPage preview={preview} initialSources={chatSources} />}
-          {route === "/task" && <TaskPage preview={preview} />}
+          {/* handoff 挂载时经 props 注入目标子视图，离开目标路由时已在上面丢弃。 */}
+          {route === "/chat" && <ChatPage preview={preview}
+            initialGoal={handoff?.kind === "composer" && handoff.mode === "chat" && handoff.goal ? handoff.goal : undefined}
+            initialSources={handoff?.kind === "composer" && handoff.mode === "chat" ? handoff.sources : undefined}
+            initialSessionId={handoff?.kind === "chat" ? handoff.sessionId : undefined} />}
+          {route === "/task" && <TaskPage preview={preview}
+            initialGoal={handoff?.kind === "composer" && handoff.mode === "agent" ? handoff.goal : undefined}
+            initialSources={handoff?.kind === "composer" && handoff.mode === "agent" && handoff.sources.length ? handoff.sources : undefined}
+            initialTaskId={handoff?.kind === "task" ? handoff.taskId : undefined} />}
           {route === "/assets/prompts" && <PromptPage preview={preview} />}
           {route === "/notes" && <NotesPage preview={preview} />}
           {briefWorkspace && !briefsRedirect && <BriefWorkspace path={path} history={history} sources={confirmed} preview={preview} />}

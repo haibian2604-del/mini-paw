@@ -9,14 +9,25 @@ import { listTasks, type Task } from "@/features/tasks/api";
 import { NoteEditor, type NoteEditorActions } from "@/features/notes/NoteEditor";
 import * as notesApi from "@/features/notes/api";
 import { createNotesFlow, type NoteDraft, type NotesView } from "@/features/notes/notesFlow";
-import { bringToChat } from "@/features/prompts/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { workspaceHealthState, type WorkspaceHealth } from "@/features/workspace/health";
 import { exampleChatSessions, exampleDocuments, exampleTasks, type Brief } from "@/features/workspace/examples";
-import type { Handoff } from "@/features/workspace/handoff";
+import { handoffTarget, type Handoff } from "@/features/workspace/handoff";
 
 type Source = { name: string; updated_at?: number };
 const when = (date: string | number) => new Date(date).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+// 首页 composer 的分模式草稿（文本 + 已确认片段）与当前模式。
+// 状态由 App 持有：进入 Chat / Agent 子视图再返回后，原模式草稿仍在首页 composer 恢复。
+export type HomeComposer = {
+  mode: "chat" | "agent";
+  drafts: Record<"chat" | "agent", { text: string; sources: ConfirmedSource[] }>;
+};
+
+export const emptyHomeComposer = (): HomeComposer => ({
+  mode: "chat",
+  drafts: { chat: { text: "", sources: [] }, agent: { text: "", sources: [] } },
+});
 
 // 预览下点开的示例编辑器视图：静态空草稿，零请求。
 const exampleNoteView: NotesView = {
@@ -59,13 +70,12 @@ type ActivityRow = {
   title: string;
   detail?: string;
   meta: string;
-  // href 记录用普通链接（简报详情路由今天就能用）；其余记录经 handoff + hash 跳转。
+  // href 记录用普通链接（简报详情路由今天就能用）；其余记录经 handoff 跳转（目标 hash 统一由 handoffTarget 给出）。
   href?: string;
   handoff?: Handoff;
-  hash?: string;
 };
 
-export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory, recentOpen = false, onHandoff, onRecentClose }: {
+export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory, recentOpen = false, onHandoff, onRecentClose, homeComposer, onHomeComposerChange }: {
   briefs: Brief[];
   preview: boolean;
   health?: WorkspaceHealth;
@@ -74,6 +84,9 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
   recentOpen?: boolean;
   onHandoff?: (handoff: Handoff) => void;
   onRecentClose?: () => void;
+  // 首页 composer 的模式与草稿快照（App 持有，跨子视图往返保留）；缺省时组件内自持。
+  homeComposer?: HomeComposer;
+  onHomeComposerChange?: (next: HomeComposer) => void;
 }) {
   const sources = useLoad<{ items: Source[] }>(preview ? undefined : "/api/sources");
   const catalog = useLoad<{ items: Document[] }>(preview ? undefined : "/api/documents");
@@ -114,14 +127,15 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
   );
 
   // 首页 composer：Chat / Agent 各自保有一份草稿（文本 + 已确认片段），切换互不串扰。
-  const [mode, setMode] = useState<"chat" | "agent">("chat");
-  const [drafts, setDrafts] = useState<Record<"chat" | "agent", { text: string; sources: ConfirmedSource[] }>>({
-    chat: { text: "", sources: [] },
-    agent: { text: "", sources: [] },
-  });
+  // 模式与草稿的快照由 App 持有：本组件卸载（进入子视图）后，返回首页时从这里原样恢复；
+  // 每次提交后的最新值经 effect 镜像回 App。props 未传（局部/SSR 使用）时退化为组件内自持。
+  const [composer, setComposer] = useState<HomeComposer>(homeComposer ?? emptyHomeComposer());
+  const { mode, drafts } = composer;
   const draft = drafts[mode];
+  useEffect(() => { onHomeComposerChange?.(composer); }, [composer]);
+  const setMode = (next: "chat" | "agent") => setComposer((current) => ({ ...current, mode: next }));
   const updateDraft = (patch: Partial<{ text: string; sources: ConfirmedSource[] }>) =>
-    setDrafts((current) => ({ ...current, [mode]: { ...current[mode], ...patch } }));
+    setComposer((current) => ({ ...current, drafts: { ...current.drafts, [current.mode]: { ...current.drafts[current.mode], ...patch } } }));
   // 输入法组字标记（与 ChatPage 相同的 composition 事件 + isComposing/keyCode 229 双保险）。
   const composing = useRef(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -162,9 +176,7 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
   function submitComposer() {
     const goal = draft.text.trim();
     if (preview || !goal) return;
-    // 交接：goal + 已确认片段交 App 层；Chat 的 goal 同时走现有草稿通道，
-    // sources 走现有 initialSources 通道（Task 3 改为统一消费 handoff）。
-    if (mode === "chat") bringToChat(goal);
+    // 交接：goal + 已确认片段交 App 层，目标子视图挂载时消费。
     start({ kind: "composer", mode, goal, sources: draft.sources }, mode === "chat" ? "/chat" : "/task");
   }
 
@@ -178,7 +190,6 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
     detail: session.turns?.length ? session.turns[session.turns.length - 1].user_text : undefined,
     meta: when(session.updated_at),
     handoff: { kind: "chat", sessionId: session.id },
-    hash: "/chat",
   }));
   const taskRows: ActivityRow[] = (preview ? exampleTasks : tasks.items).map((task: Task) => ({
     key: task.id,
@@ -186,7 +197,6 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
     detail: TASK_STATUS[task.status],
     meta: when(task.finished_at ?? task.started_at ?? task.created_at),
     handoff: { kind: "task", taskId: task.id },
-    hash: "/task",
   }));
   const index = new Map((preview ? [] : catalog.data?.items ?? []).map((document) => [document.relative_path, document.available]));
   const sourceItems = preview ? [] : sources.data?.items ?? [];
@@ -205,7 +215,6 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
           detail: available === undefined ? "待归档" : available ? "已归档 · 可用" : "原文件不可用",
           meta: "relative_path" in item ? "本机资料" : item.updated_at !== undefined ? when(item.updated_at * 1000) : "本机资料",
           handoff: { kind: "document", name },
-          hash: `/documents?doc=${encodeURIComponent(name)}`,
         };
       });
   const briefRows: ActivityRow[] = [...briefs]
@@ -227,7 +236,8 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
     if (tab === "tasks" && tasks.loading) return <p role="status" className="activity-state">{activeTab.loading}</p>;
     if (tab === "docs" && !preview && !sources.error && !sources.data) return <p role="status" className="activity-state">{activeTab.loading}</p>;
     if (tab === "briefs" && !preview && briefHistory?.loading) return <p role="status" className="activity-state">{activeTab.loading}</p>;
-    // 错误横幅叠加在可用数据上：资料页签失败时仍渲染目录兜底行，其余页签列表已清空只剩横幅。
+    // 错误横幅叠加在可用数据上：chats/tasks/briefs 失败时列表清空只剩横幅；
+    // 资料页签失败仍渲染目录兜底行，简报失败时 App 会保留旧列表继续展示旧数据。
     const errorNode =
       tab === "chats" && sessions.error ? banner(sessions.error, sessions.retry)
       : tab === "tasks" && tasks.error ? banner(tasks.error, tasks.retry)
@@ -237,7 +247,8 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
     if (errorNode && !rows.length) return errorNode;
     const list = rows.map((row) => row.href
       ? <a key={row.key} className="record" href={row.href}><strong>{row.title}</strong>{row.detail && <span>{row.detail}</span>}<small>{row.meta}</small></a>
-      : <button key={row.key} type="button" className="record" onClick={() => row.handoff && start(row.handoff, row.hash!)}>
+      : <button key={row.key} type="button" className="record"
+          onClick={() => { if (row.handoff) start(row.handoff, handoffTarget(row.handoff)); }}>
           <strong>{row.title}</strong>{row.detail && <span>{row.detail}</span>}<small>{row.meta}</small>
         </button>);
     return errorNode ? <>{errorNode}{list}</> : rows.length ? list

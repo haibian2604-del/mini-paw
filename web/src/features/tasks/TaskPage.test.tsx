@@ -91,6 +91,43 @@ test("real mode builds the flow once, offers the role and skill selectors and th
   expect(html).toContain('id="task-goal"');
   expect(html).toContain("生成计划");
   expect(html).toContain("历史记录");
+  expect(html).toContain("新建任务");
+});
+
+test("handoff props prefill the goal and carried sources without a folder takeover", () => {
+  const html = renderToStaticMarkup(<TaskPage preview={false}
+    initialGoal="盘点归档流程"
+    initialSources={[{ source_id: "S1", name: "访谈纪要.pdf", text: "片段" }]} />);
+  // 目标像用户输入一样就位（可编辑、可清空）；来源进入右侧已确认面板（手选资料通路）。
+  expect(html).toContain("盘点归档流程");
+  expect(html).toContain("访谈纪要.pdf");
+});
+
+test("an initialTaskId opens that task instead of the blank planner", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const requested: string[] = [];
+  const reviewed = detail({ id: "t9", goal: "旧任务目标", skill_name: null, skill_snapshot: null, role_name: null });
+  vi.stubGlobal("fetch", vi.fn(async (input) => {
+    const url = String(input);
+    requested.push(url);
+    if (url === "/api/tasks/t9") return Response.json(reviewed);
+    return { items: [] } as unknown;
+  }));
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<TaskPage preview={false} initialTaskId="t9" />));
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    // 最近面板点击旧任务：按 id 打开任务详情（flow.open 通路），不再停在新建表单。
+    expect(requested.some((url) => url === "/api/tasks/t9")).toBe(true);
+    expect(host.textContent).toContain("旧任务目标");
+    expect(host.textContent).toContain("执行计划");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
 });
 
 test("the disclosure names the selected role and skill and degrades gracefully", () => {

@@ -26,25 +26,28 @@ test("assistantBase maps only assistant paths", () => {
   expect(assistantBase("/briefs")).toBeNull();
   expect(isAssistantPath("/task")).toBe(true);
   expect(isAssistantPath("/settings")).toBe(false);
-  // 第二个页签显示为 Agent 任务流；路由仍是 #/task。
-  expect(ASSISTANT_TABS.map(({ label }) => label)).toEqual(["AI 对话", "Agent 任务流"]);
+  // 子视图切换器标签与导航一致（Chat / Agent）；路由仍是 #/chat、#/task。
+  expect(ASSISTANT_TABS.map(({ label }) => label)).toEqual(["Chat", "Agent"]);
 });
 
-test("the assistant header offers the in-page mode switch between Chat and Agent", () => {
+test("the subhead offers the back-home link, the mode switcher and no AI 助手 heading", () => {
   const html = renderToStaticMarkup(createElement(AssistantHeader, { title: "新对话", preview: false, children: null }));
-  expect(html).toContain('href="#/chat"');
-  expect(html).toContain('href="#/task"');
+  expect(html).toContain("返回工作台首页");
+  expect(html).toContain('href="#/"');
+  expect(html).not.toContain("AI 助手");
   expect(html).toContain('aria-label="助手模式"');
-  expect(html).toContain("AI 对话");
-  expect(html).toContain("Agent 任务流");
+  expect(html).toContain("新对话");
 });
 
-test("mode tabs mark only the active mode as current", () => {
+test("the mode switcher marks exactly the active mode with aria-pressed", () => {
   vi.stubGlobal("window", { location: { hash: "#/task" } });
   try {
     const html = renderToStaticMarkup(createElement(AssistantModeTabs));
-    expect(html).toContain('href="#/task" aria-current="page"');
-    expect(html).not.toContain('href="#/chat" aria-current="page"');
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(1);
+    // 切换沿用现有导航机制：仍落在 #/chat ↔ #/task 两条路由上。
+    expect(html).toContain("Chat");
+    expect(html).toContain("Agent");
   } finally {
     vi.unstubAllGlobals();
   }

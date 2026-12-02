@@ -574,7 +574,15 @@ type StopConfirm = { kind: "open"; id?: string } | { kind: "leave"; hash: string
 
 const exampleReview = exampleTasks.find(({ status }) => status === "awaiting_confirmation")!;
 
-export function TaskPage({ preview }: { preview: boolean }) {
+export function TaskPage({ preview, initialGoal, initialTaskId, initialSources }: {
+  preview: boolean;
+  // 首页一次性交接（App 层 handoff 注入）：goal 预填目标输入（像用户输入一样，可编辑可清空）；
+  // initialSources 是首页片段确认后的 ConfirmedSource[]，进入手选资料通路（不绕过目录片段确认）；
+  // initialTaskId 来自「最近工作」的旧任务点击。挂载时消费一次，之后 props 不再变化。
+  initialGoal?: string;
+  initialTaskId?: string;
+  initialSources?: ConfirmedSource[];
+}) {
   const { data: modelSettings } = useLoad<ModelSettings>(preview ? undefined : "/api/settings");
   const [, force] = useReducer((count: number) => count + 1, 0);
   const flow = useMemo(() => preview ? null : createTaskFlow({
@@ -595,12 +603,14 @@ export function TaskPage({ preview }: { preview: boolean }) {
     readEvents: readTaskEvents,
   } satisfies TaskDeps, force), [preview]);
   const view = flow?.view();
-  const [goal, setGoal] = useState("");
+  const [goal, setGoal] = useState(initialGoal ?? "");
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   useEffect(() => { setSelectedSkills(view?.roles.find((role) => role.id === view.roleId)?.skill_ids ?? []); }, [view?.roleId]);
   const [edits, setEdits] = useState<Record<string, StepEdit>>({});
   const [excluded, setExcluded] = useState<string[]>([]);
-  const [selection, setSelection] = useState<{ taskId: string; sources: ConfirmedSource[] }>();
+  // 交接片段走手选资料通路（taskId "draft" = 当前新建任务）；用户可再编辑或移除。
+  const [selection, setSelection] = useState<{ taskId: string; sources: ConfirmedSource[] } | undefined>(
+    initialSources?.length ? { taskId: "draft", sources: initialSources } : undefined);
   const taskId = view?.task?.id ?? (preview ? exampleReview.id : "draft");
   const sources = selection && selection.taskId === taskId ? selection.sources : [];
   const setSources = (next: ConfirmedSource[]) => {
@@ -626,16 +636,25 @@ export function TaskPage({ preview }: { preview: boolean }) {
     let draft: TaskDraft | null = null;
     try {
       // 启动时还原跨页草稿（目标 + 角色）；工作流卡片已经就地写入表单，不再走存储交接。
-      draft = bootTaskDraft();
+      // 首页 handoff 的 goal 优先：不还原旧草稿，避免覆盖交接目标。
+      draft = initialGoal ? null : bootTaskDraft();
       if (draft?.goal) setGoal(draft.goal);
       // 跨页交接：只拿到待选 ID，写入后立即从存储中消费掉。
       pendingSkill.current = takePendingSkill(sessionStorage);
     } catch { /* storage unavailable */ }
     const draftRole = draft ? { id: draft.roleId, chosen: draft.roleChosen } : undefined;
     void loadTasks()?.finally(() => setLoaded(true));
-    // 上次使用的工作目录先回填，列表到达后校准（目录已删除则回退到不使用目录）。
-    const lastFolder = readLastFolder();
-    if (lastFolder) flow.selectFolder(lastFolder);
+    if (initialTaskId) {
+      // 「最近工作」点击旧任务：按 id 打开详情；打开后不再是未提交草稿。
+      void flow.open(initialTaskId)
+        .then(() => { clearTaskDraft(); setGoal(""); })
+        .catch(() => setNotice("无法打开任务，请重试。"));
+    } else if (!initialSources?.length) {
+      // 上次使用的工作目录先回填，列表到达后校准（目录已删除则回退到不使用目录）。
+      // 带着交接片段进入时不回填目录：目录流程用勾选片段，交接片段走手选资料通路。
+      const lastFolder = readLastFolder();
+      if (lastFolder) flow.selectFolder(lastFolder);
+    }
     void flow.loadFolders();
     // 角色列表到了再还原：草稿里的角色已被删除就退回默认，不选中不存在的记录。
     void flow.loadRoles().then(() => {
@@ -645,6 +664,7 @@ export function TaskPage({ preview }: { preview: boolean }) {
     });
     void flow.loadSkills();
     return () => flow.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handoff props 只在挂载时消费一次
   }, [flow]);
 
   // 表单闲置时把目标与角色写回草稿；首次渲染只还原不回写。

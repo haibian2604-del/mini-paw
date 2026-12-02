@@ -121,9 +121,86 @@ test("chat uses a welcome canvas, collapsed history and a dedicated composer", (
   const html = renderToStaticMarkup(<ChatPage preview={false} />);
   expect(html).toContain('class="chat-layout assistant-grid"');
   expect(html).toContain("历史记录");
+  expect(html).toContain("新建对话");
   expect(html).toContain("今天，有什么想一起解决？");
   expect(html).toContain('id="chat-question"');
   expect(html).toContain("选择本轮资料");
+});
+
+test("handoff props prefill the draft and confirmed sources without fetching", () => {
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  try {
+    const html = renderToStaticMarkup(<ChatPage preview={false}
+      initialGoal="整理本周重点"
+      initialSources={[{ source_id: "S1", name: "访谈纪要.pdf", text: "片段" }]} />);
+    // 首页 composer 交接：草稿就位、已确认片段直接进入右侧面板。
+    expect(html).toContain("整理本周重点");
+    expect(html).toContain("访谈纪要.pdf");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});
+
+test("an initialSessionId opens that session instead of the welcome state", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const requested: string[] = [];
+  const current = session("s9", "旧会话标题");
+  vi.stubGlobal("fetch", vi.fn(async (input) => {
+    const url = String(input);
+    requested.push(url);
+    if (url.endsWith("/api/chat/sessions/s9")) return Response.json({ ...current, turns: [turn({ session_id: "s9" })] });
+    if (url === "/api/chat/sessions") return Response.json({ items: [current] });
+    return Response.json({});
+  }));
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ChatPage preview={false} initialSessionId="s9" />));
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    // 最近面板点击旧会话：按 id 拉取详情，不再停在欢迎页。
+    expect(requested.some((url) => url.endsWith("/api/chat/sessions/s9"))).toBe(true);
+    expect(host.textContent).toContain("旧会话标题");
+    expect(host.textContent).toContain("这个问题怎么处理？");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("IME composition keeps Enter inert; plain Enter submits", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fetchSpy = vi.fn<typeof fetch>(async () => Response.json({ items: [] }));
+  vi.stubGlobal("fetch", fetchSpy);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ChatPage preview={false} />));
+    const input = host.querySelector<HTMLTextAreaElement>("textarea#chat-question")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "组字中的问题");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // 输入法组字：keyCode 229 / isComposing 的 Enter 不提交。
+    const composing = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    Object.defineProperty(composing, "keyCode", { value: 229 });
+    Object.defineProperty(composing, "isComposing", { value: true });
+    input.dispatchEvent(composing);
+    expect(composing.defaultPrevented).toBe(false);
+    expect(fetchSpy.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    // 普通 Enter：提交（发送按钮同路径，先建会话）。
+    const plain = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    input.dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(true);
+    await act(async () => { await Promise.resolve(); });
+    expect(fetchSpy.mock.calls.some(([url, init]) => String(url) === "/api/chat/sessions" && init?.method === "POST")).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
 });
 
 

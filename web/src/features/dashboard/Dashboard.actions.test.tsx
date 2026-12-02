@@ -195,9 +195,10 @@ test("Cmd/Ctrl+Enter submits and hands the goal off to the chat route", async ()
   const event = enterKeydown({ ctrlKey: true });
   expect(event.defaultPrevented).toBe(true);
   expect(location.hash).toBe("#/chat");
+  // 交接只走 App 层 handoff：goal + sources 一次写入，子视图挂载时消费。
   expect(handoffs).toEqual([{ kind: "composer", mode: "chat", goal: "整理本周重点", sources: [] }]);
-  // 现有草稿通道：goal 通过 CHAT_DRAFT_KEY 带入 Chat（Task 3 改由 handoff 消费）。
-  expect(sessionStorage.getItem(CHAT_DRAFT_KEY)).toBe("整理本周重点");
+  // 草稿不再另写 sessionStorage 通道（那是 Prompt/随记/简报「带入 Chat」的通路）。
+  expect(sessionStorage.getItem(CHAT_DRAFT_KEY)).toBeNull();
 });
 
 test("agent mode submits to the task route", async () => {
