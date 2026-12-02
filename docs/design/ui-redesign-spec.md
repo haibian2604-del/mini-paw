@@ -1,5 +1,7 @@
 # mini-paw UI 重构设计文档
 
+> 2026-12-02 起，工作台、导航和相关页面的后续重构以 [工作台重构设计方案](workspace-redesign-spec.md) 为准。以下内容保留为上一版设计记录。
+
 状态：UI 设计定稿（未改动业务代码）  
 交互预览：[redesign-preview.html](redesign-preview.html)  
 参考基准：旧版设计 [frontend-design.md](frontend-design.md)
