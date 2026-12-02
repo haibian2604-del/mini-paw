@@ -15,7 +15,7 @@ main{min-width:0}.top{min-height:74px;padding:15px clamp(20px,4vw,58px);display:
 .subpage{max-width:810px;margin:auto}.subhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.subhead h1{font-size:28px}.switcher{display:flex;gap:5px;margin-bottom:16px}.switcher button[aria-pressed="true"]{background:var(--wash);font-weight:700}.surface{border:1px solid var(--line);background:#fff;border-radius:16px;padding:20px}.surface p+p{margin-top:12px}.form-stack{display:grid;gap:14px}.form-stack textarea{display:block;min-height:90px;width:100%;padding:11px;border:1px solid #d7cec0;border-radius:10px;resize:vertical}.form-stack label{font-weight:650}.form-stack .primary{justify-self:start}.notice{margin-top:13px;color:#655443;overflow-wrap:anywhere}.output{margin-top:16px;border-left:3px solid #c5a895;padding:10px 13px;background:#f6f1e9;overflow-wrap:anywhere}.output ol{margin:6px 0;padding-left:24px}
 dialog{width:min(510px,100% - 34px);border:1px solid var(--line);border-radius:18px;padding:21px;box-shadow:0 15px 60px #30204130;color:var(--ink)}dialog::backdrop{background:#25213958}.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}.dialog-head h2{font-size:19px;overflow-wrap:anywhere}.dialog-body{color:var(--muted);overflow-wrap:anywhere}.dialog-body p+p{margin-top:10px}.dialog-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.pick{display:flex;align-items:center;gap:9px;padding:8px 0;font-weight:500}.toast{position:fixed;bottom:15px;right:15px;max-width:calc(100% - 30px);background:#332d26;color:#fff;border-radius:10px;padding:10px 14px;z-index:2}
 @media(max-width:980px){.shell{grid-template-columns:164px minmax(0,1fr)}.rail{padding-inline:12px}.wrap{width:calc(100% - 40px)}.action{padding-inline:9px;gap:7px}}
-@media(max-width:690px){.shell{display:block}.rail{position:static;height:auto;padding:12px 14px;border-right:0;border-bottom:1px solid var(--line)}.brand{font-size:19px}.brand img{width:29px;height:29px}.nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin-top:10px}.nav button{justify-content:center;gap:4px;padding:5px 2px;font-size:12px;white-space:nowrap}.nav .ico,.rail-foot{display:none}.top{padding:8px 15px;min-height:47px}.wrap{width:calc(100% - 28px);padding-top:14px}.stage{padding:20px 12px}.emblem{margin-bottom:4px}.lead{font-size:13px;margin-bottom:15px}.actions,.recent{grid-template-columns:1fr;gap:8px;margin-top:11px}.action{min-height:52px}.panel{padding-inline:11px}.subhead h1{font-size:22px}}
+@media(max-width:690px){.shell{display:block}.rail{position:static;height:auto;padding:12px 14px;border-right:0;border-bottom:1px solid var(--line)}.brand{font-size:19px}.brand img{width:29px;height:29px}.nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:10px}.nav button{justify-content:center;gap:4px;padding:5px 2px;font-size:12px;white-space:nowrap}.nav .ico,.rail-foot{display:none}.top{padding:8px 15px;min-height:47px}.wrap{width:calc(100% - 28px);padding-top:14px}.stage{padding:20px 12px}.emblem{margin-bottom:4px}.lead{font-size:13px;margin-bottom:15px}.actions,.recent{grid-template-columns:1fr;gap:8px;margin-top:11px}.action{min-height:52px}.panel{padding-inline:11px}.subhead h1{font-size:22px}}
 
 .stage{border:0;border-radius:0;background:transparent;padding:34px 12px 0;overflow:visible}
 .stage h1{font-size:clamp(32px,4vw,52px);letter-spacing:-.055em}
@@ -308,6 +308,7 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
   .subhead p { font-size: 14px; }
   .field, .subpage textarea { font-size: 16px; }
 }
+#home.is-assisting { grid-template-columns: minmax(0, 1fr); }
 </style>
 </head>
 <body>
@@ -316,7 +317,6 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
   <a class="brand" href="#home"><img alt="" src="data:image/png;base64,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">mini-paw</a>
   <nav class="nav" aria-label="主导航">
     <button data-page="home" aria-current="page"><span class="ico" aria-hidden="true">⌂</span>工作台</button>
-    <button data-page="assistant"><span class="ico" aria-hidden="true">✦</span>AI 助手</button>
     <button data-page="documents"><span class="ico" aria-hidden="true">▤</span>文档资料</button>
     <button data-page="notes"><span class="ico" aria-hidden="true">▱</span>随记</button>
     <button data-page="settings"><span class="ico" aria-hidden="true">⚙</span>设置</button>
@@ -327,7 +327,7 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
   <header class="top"><strong id="crumb">工作台</strong><span class="demo">交互演示</span><button type="button" class="text-button" id="recent-toggle" aria-controls="activity" aria-expanded="false">最近</button></header>
   <div class="wrap">
     <section id="home" class="page" aria-label="工作台">
-      <div class="canvas">
+      <div class="canvas" id="home-canvas">
         <section class="stage" aria-labelledby="welcome">
           <div class="prism" aria-hidden="true"></div>
           <h1 id="welcome">今天想处理什么？</h1>
@@ -358,27 +358,27 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
         <div class="activity-list" id="activity-list"></div>
         <button type="button" class="primary new-chat" id="new-chat">新建对话</button>
       </aside>
-    </section>
-    <section id="assistant" class="page subpage" hidden>
-      <header class="subhead">
-        <div><h1>AI 助手</h1><p>围绕资料对话，或交给 Agent 按计划执行。</p></div>
-        <div class="view-actions"><button class="text-button" id="history">历史记录</button><button class="text-button" id="assistant-new">新建对话</button></div>
-      </header>
-      <div class="switcher" role="group" aria-label="助手模式">
-        <button class="text-button" data-mode="chat" aria-pressed="true">Chat</button>
-        <button class="text-button" data-mode="agent" aria-pressed="false">Agent</button>
-      </div>
-      <div id="assistant-result" class="conversation" aria-live="polite"></div>
-      <form class="surface form-stack" id="assistant-form">
-        <label id="assistant-label" for="assistant-input">对话消息</label>
-        <textarea id="assistant-input" placeholder="输入问题或任务目标" required></textarea>
-        <span id="assistant-sources" hidden></span>
-        <div class="view-actions">
-          <button class="text-button" type="button" id="assistant-choose">＋ 选择资料</button>
-          <span id="assistant-model" class="muted"></span>
-          <button class="primary" type="submit" id="assistant-submit">发送消息</button>
+      <section id="assistant" class="subpage" hidden>
+        <header class="subhead">
+          <div><button class="text-button" id="back-home">← 返回工作台首页</button><h1>Chat 与 Agent</h1></div>
+          <div class="view-actions"><button class="text-button" id="history">历史记录</button><button class="text-button" id="assistant-new">新建对话</button></div>
+        </header>
+        <div class="switcher" role="group" aria-label="助手模式">
+          <button class="text-button" data-mode="chat" aria-pressed="true">Chat</button>
+          <button class="text-button" data-mode="agent" aria-pressed="false">Agent</button>
         </div>
-      </form>
+        <div id="assistant-result" class="conversation" aria-live="polite"></div>
+        <form class="surface form-stack" id="assistant-form">
+          <label id="assistant-label" for="assistant-input">对话消息</label>
+          <textarea id="assistant-input" placeholder="输入问题或任务目标" required></textarea>
+          <span id="assistant-sources" hidden></span>
+          <div class="view-actions">
+            <button class="text-button" type="button" id="assistant-choose">＋ 选择资料</button>
+            <span id="assistant-model" class="muted"></span>
+            <button class="primary" type="submit" id="assistant-submit">发送消息</button>
+          </div>
+        </form>
+      </section>
     </section>
     <section id="documents" class="page subpage" hidden>
       <header class="subhead"><div><h1>文档资料</h1><p>查阅资料和从中整理出的简报。</p></div><button class="primary" data-import>导入资料</button></header>
@@ -441,7 +441,7 @@ const chats = [
 ];
 let activityMode = "chats";
 const notes = [{ title: "下次评审前确认资料归档规则", type: "随记", meta: "示例", detail: "准备两份示例文件，检查归档以及后续回查。" }];
-const pageNames = { home: "工作台", assistant: "AI 助手", documents: "文档资料", notes: "随记", settings: "设置" };
+const pageNames = { home: "工作台", documents: "文档资料", notes: "随记", settings: "设置" };
 const dialog = byId("dialog");
 let selected = [], libraryMode = "docs", mode = "chat", toastTimer, onApply;
 let previewedDocument = null;
@@ -543,20 +543,26 @@ function renderLists() {
 }
 function renderPage() {
   const route = location.hash.slice(1);
+  const assisting = route === "home/assistant" || route === "assistant";
   const page = Object.hasOwn(pageNames, route) ? route : "home";
+  byId("home").classList.toggle("is-assisting", assisting);
+  byId("home-canvas").hidden = assisting;
+  byId("activity").hidden = assisting;
+  byId("assistant").hidden = !assisting;
   document.querySelectorAll(".page").forEach(section => { section.hidden = section.id !== page; });
   document.querySelectorAll(".nav [data-page]").forEach(button => {
     if (button.dataset.page === page) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   });
   byId("crumb").textContent = pageNames[page];
-  byId("recent-toggle").hidden = page !== "home";
-  if (page !== "home") setActivityOpen(false);
+  const showRecent = page === "home" && !assisting;
+  byId("recent-toggle").hidden = !showRecent;
+  if (!showRecent) setActivityOpen(false);
 }
-function go(page) {
-  location.hash = page;
+function go(route) {
+  location.hash = route;
   renderPage();
-  const heading = byId(page).querySelector("h1");
+  const heading = byId(route === "home/assistant" ? "assistant" : route).querySelector("h1");
   heading.tabIndex = -1;
   heading.focus();
 }
@@ -587,7 +593,7 @@ function openAssistant(next, draft = "", sources = []) {
   setMode(next);
   byId("assistant-input").value = draft;
   updateSources();
-  go("assistant");
+  go("home/assistant");
   byId("assistant-input").focus();
 }
 window.addEventListener("hashchange", renderPage);
@@ -735,8 +741,9 @@ function resumeChat(chat) {
   updateSources();
   byId("assistant-input").value = "";
   setMode("chat");
-  go("assistant");
+  go("home/assistant");
 }
+byId("back-home").addEventListener("click", () => go("home"));
 byId("new-chat").addEventListener("click", () => openAssistant("chat"));
 byId("assistant-new").addEventListener("click", () => openAssistant(mode));
 byId("history").addEventListener("click", () => {
