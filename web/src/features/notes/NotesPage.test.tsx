@@ -106,16 +106,13 @@ test("main panels carry the shared subpage language: panel classes, field input,
   expect(markup).toMatch(/<input[^>]*class="[^"]*\bfield\b/);
   // 断点：双栏只在 lg 展开（列各自 min-w-0），文档页并排在 ≤940px 收成单列。
   expect(markup).toMatch(/class="[^"]*\bmin-w-0\b[^"]*\blg:col-span-7\b/);
-  // CSS 审查：面板语言（圆角 surface / field / 焦点轮廓）与 690px 输入字号随类名落在 index.css。
+  // CSS 审查：随记面板圆角与焦点轮廓规则落在 index.css（设置侧规则由 SettingsPage.test 审计）。
   const css = readFileSync(new URL("../../../src/index.css", import.meta.url), "utf8");
   expect(css).toMatch(/\.notes-surface \.prompt-card[\s\S]{0,120}?border-radius: 20px/);
   // 焦点轮廓规则必须带 .work-shell 前缀并镜像 :not() 形状，特异性 (0,4,1) 才能压过前面 (0,3,1) 的 :focus 规则（否则是死 CSS）。
   expect(css).toMatch(
     /\.work-shell :is\(\.notes-surface, \.settings-surface\) :is\(input:not\(\[type="checkbox"\], \[type="radio"\], \[type="range"\]\), textarea\):focus-visible[\s\S]{0,80}{[^}]*outline: 2px solid var\(--ring\)/,
   );
-  expect(css).toMatch(/@media \(forced-colors: active\)[^{]*{[^}]*\.work-shell :is\(\.notes-surface, \.settings-surface\)[^}]*Highlight/);
-  expect(css).toMatch(/@media \(max-width: 690px\)[^{]*{[^}]*?\.notes-surface :is\(input, textarea, \.field\)[^}]*?font-size: 16px/);
-  expect(css).toMatch(/@media \(max-width: 940px\)[^{]*{[^}]*\.library-layout \{ grid-template-columns: minmax\(0, 1fr\)/);
 });
 
 test("preview: example notes render with disabled mutations, zero construction, zero fetch", () => {

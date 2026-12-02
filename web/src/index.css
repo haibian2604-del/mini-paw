@@ -479,7 +479,9 @@ body {
 @media (max-width: 1023px) { .prompt-panel { position: static; max-height: none; } }
 @media (max-width: 767px) { .prompt-surface > .work-main { padding: 16px; } .prompt-card { padding: 16px; } }
 
-/* ===== 子页面板语言统一（Task 5）：随记/设置（notes-surface 同组还承载简报详情）与文档页共用 Demo 子页语言 ===== */
+/* ===== 子页面板语言统一（Task 5）：随记/设置（notes-surface 同组还承载简报详情）落地 Demo 子页语言 ===== */
+/* 文档资料页只共用切换器/主按钮语言；其搜索输入与目录下拉尚未加 .field，focus/690px 规则也未覆盖
+   documents/briefs surface——统一为 Task 6 验收的遗留项（见计划文档 Task 6 清单）。 */
 /* 圆角 surface：Demo 终态 20px 圆角 + 自适应内边距，落在随记/设置的主要面板类上（小屏由 clamp 收窄，替代固定 16px）。 */
 .notes-surface .prompt-filter,
 .notes-surface .prompt-card,
@@ -488,7 +490,9 @@ body {
   padding: clamp(16px, 2.4vw, 26px);
 }
 
-/* field 输入：白底 + --line 描边 + 10px 圆角（Demo 子页语言；只覆盖外观，不覆盖内边距/高度等行为样式）。 */
+/* field 输入：白底 + --line 描边 + 10px 圆角（Demo 子页语言；只覆盖外观，不覆盖内边距/高度等行为样式）。
+   作用域策略：外观按 .work-main 内的 .field 类全局生效（加类即得）；focus/690px 行为按 surface 限定，
+   surface 未进那些选择器前不共享。prompt-surface（prompts/skills）有意未迁移本面板语言。 */
 .work-main .field {
   border-color: var(--line);
   border-radius: 10px;
@@ -742,14 +746,16 @@ html:has(.library-layout) { scrollbar-gutter: stable; }
 }
 
 /* ===== 子页焦点与 690px 输入字号（随记/设置，Demo 子页语言；与全局 :focus 阴影方案同一令牌）===== */
-/* 键盘聚焦统一为 2px focus-visible 轮廓（覆盖上面 :focus 的 border+box-shadow 方案，鼠标聚焦不受影响）。
+/* 键盘聚焦统一为 2px focus-visible 轮廓：outline 与 box-shadow 被本规则覆盖，
+   :focus 规则染上 ring 色的 border 有意保留（鼠标聚焦仍走 border+阴影方案）。
    选择器带 .work-shell 前缀并镜像 :not() 形状：特异性 (0,4,1)，必须压过前面 (0,3,1) 的 :focus 规则，否则 outline 落空。 */
 .work-shell :is(.notes-surface, .settings-surface) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
   box-shadow: none;
 }
-/* ≤690px 输入字号 16px：避免 iOS 聚焦自动放大。 */
+/* ≤690px 输入字号 16px：避免 iOS 聚焦自动放大。shadcn 输入在 md 以下已是 text-base，
+   本条实际兜住的是保留 text-sm 的非 shadcn 输入（如随记内联编辑器的原生控件）。 */
 @media (max-width: 690px) {
   .notes-surface :is(input, textarea, .field),
   .settings-surface :is(input, textarea, .field) { font-size: 16px; }

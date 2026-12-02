@@ -95,6 +95,7 @@
 - [ ] 自动化门禁：`uv run pytest -q`、`pnpm --dir web exec vitest run`、`pnpm --dir web build` 全绿，数字记入验收记录。
 - [ ] 用临时实例（隔离端口与数据目录，参照 `docs/testing/2026-11-29-document-folders-acceptance.md` 的做法，零写入真实库）走五条路径：首页发起 Chat、首页发起 Agent、打开最近对话、打开最近任务、从文档带入资料；核对 Chat/Agent 中侧栏高亮工作台、模式草稿互保、返回首页草稿恢复、新建进入空白流程、刷新与前进/后退落对视图。假模型或可用真实模型证据记入记录；浏览器细节（375px、横屏、键盘、焦点、横向溢出、空态）无法自动化的列入待人工。
 - [ ] 用旧会话、旧任务、已有简报验证历史回查与简报来源核对/下载；确认目录管理与回收站不受影响。
+- [ ] 随记/设置与文档、简报搜索输入的 field/focus/690px 面板语言统一（Task 5 遗留：documents/briefs surface 的搜索输入与目录下拉未加 `.field`，focus/690px 规则未覆盖该 surface）。
 - [ ] 提交验收记录与小修。
 
 实施取值：目录功能保留、首页选材复用 SourcePicker 片段确认、交接经 App 层一次性 handoff、「最近」按钮挂顶栏。这些约定用于让现有数据流不被重构破坏、行为可核对。

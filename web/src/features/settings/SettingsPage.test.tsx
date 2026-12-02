@@ -1,4 +1,8 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import path from "node:path";
+// 经 fileURLToPath 定位 index.css：Vite 会改写 new URL(静态串, import.meta.url) 的资源解析。
+import { fileURLToPath } from "node:url";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -144,6 +148,16 @@ test("layout columns are min-width-safe and collapse below xl", () => {
   const html = renderToStaticMarkup(<SettingsPage preview />);
   expect(html).toContain("xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]");
   expect(html).toContain('class="work-pane min-w-0 space-y-5"');
+});
+
+test("settings inputs share the notes-page focus and 690px input rules", () => {
+  const css = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../src/index.css"), "utf8");
+  // 与 NotesPage 的审计同形：焦点规则必须带 .work-shell 前缀，特异性 (0,4,1) 才能压过全局 :focus 规则。
+  expect(css).toMatch(
+    /\.work-shell :is\(\.notes-surface, \.settings-surface\) :is\(input:not\(\[type="checkbox"\], \[type="radio"\], \[type="range"\]\), textarea\):focus-visible[\s\S]{0,80}{[^}]*outline: 2px solid var\(--ring\)/,
+  );
+  expect(css).toMatch(/@media \(max-width: 690px\)[^{]*{[^}]*\.settings-surface :is\(input, textarea, \.field\)[^}]*font-size: 16px/);
+  expect(css).toMatch(/@media \(forced-colors: active\)[^{]*{[^}]*\.work-shell :is\(\.notes-surface, \.settings-surface\)[^}]*Highlight/);
 });
 
 test("a successful save confirms with a status announcement", async () => {
