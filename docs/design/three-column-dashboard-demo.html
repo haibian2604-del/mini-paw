@@ -152,6 +152,135 @@ dialog{width:min(510px,100% - 34px);border:1px solid var(--line);border-radius:1
   .canvas .action { padding: 8px; font-size: 12px; }
   .canvas .action small { font-size: 11px; line-height: 1.35; }
 }
+
+body {
+  background: linear-gradient(152deg, #dddedd 0%, #f3ede8 65%, #efb69f 100%);
+  padding: 9px;
+}
+.shell {
+  border: 1px solid #ffffffb8;
+  border-radius: 25px;
+  min-height: calc(100dvh - 18px);
+  background:
+    radial-gradient(ellipse at 82% 104%, #ffe8e2, transparent 39%),
+    radial-gradient(ellipse at 35% 106%, #f8eee5, transparent 48%),
+    #f3f3f2;
+}
+.rail {
+  background: transparent;
+  border-radius: 24px 0 0 24px;
+  border-color: #dededd;
+  height: calc(100dvh - 20px);
+}
+.nav [aria-current="page"] {
+  background: #ffffffcf;
+  color: #24262b;
+  border-radius: 99px;
+  box-shadow: inset 0 1px 0 white;
+}
+.rail-foot {
+  background: #e6e8e7;
+  border: 1px solid #ffffff9e;
+  border-radius: 14px;
+  padding: 12px 10px;
+}
+.top { border-color: #e5e3e2; background: transparent; }
+.canvas {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: clamp(16px, 2.6vw, 36px);
+  min-height: clamp(630px, calc(100dvh - 144px), 900px);
+}
+.stage { margin-top: clamp(24px, 6vh, 76px); }
+.stage h1 { letter-spacing: -.045em; }
+.stage .lead { margin-bottom: 14px; }
+.prism { margin-bottom: clamp(24px, 5vh, 54px); filter: drop-shadow(0 8px 17px #bfa8bd47); }
+.prism::before {
+  clip-path: polygon(50% 0, 54% 24%, 62% 38%, 76% 46%, 100% 50%, 76% 54%, 62% 62%, 54% 76%, 50% 100%, 46% 76%, 38% 62%, 24% 54%, 0 50%, 24% 46%, 38% 38%, 46% 24%);
+  background: radial-gradient(circle at 50% 51%, #ffd4a4, transparent 40%),
+    conic-gradient(from 45deg, #c6bccf, #e6ccd7, #a8a7c8, #efd7d5, #c6bccf);
+}
+.prism::after {
+  inset: 16%;
+  background: linear-gradient(140deg, #ffffffb3, #d1c4e13b 52%, #fff2d7a1);
+  transform: rotate(45deg);
+}
+.canvas .actions {
+  width: min(100%, 720px);
+  margin: clamp(22px, 5vh, 54px) auto 24px;
+}
+.canvas .action { min-height: 132px; gap: 14px; padding: 15px; background: #ffffffeb; }
+.canvas .action b { font-weight: 680; }
+.canvas .tile-icon { border-radius: 13px; }
+.canvas .composer {
+  padding: 13px;
+  border-radius: 20px;
+  background: #fff8;
+  border-color: #ded6d6;
+  box-shadow: none;
+}
+.canvas .composer textarea { min-height: 70px; }
+.composer-foot .text-button { color: #4f5055; }
+.primary { background: #182127; box-shadow: inset 0 1px 2px #ffffff35; }
+.primary:hover { background: #333c43; }
+.activity { border-color: #ffffffa6; border-radius: 25px; box-shadow: 0 8px 25px #5f4b5407; }
+.activity h2 { letter-spacing: -.025em; }
+.activity-search { position: relative; }
+.activity-search::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 14px;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid #77777c;
+  border-radius: 100%;
+  pointer-events: none;
+}
+.activity-search::after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  width: 6px;
+  height: 1.5px;
+  background: #77777c;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.activity-search input { padding-left: 37px; }
+.activity-list { margin-top: 14px; }
+.record {
+  grid-template-columns: 27px minmax(0, 1fr);
+  gap: 3px 10px;
+  padding: 14px 3px;
+}
+.record::before {
+  content: "";
+  grid-row: span 3;
+  width: 26px;
+  height: 26px;
+  margin-top: 1px;
+  border-radius: 9px;
+  background: radial-gradient(circle at 35% 30%, #fff, transparent 67%), #eee3f3;
+}
+.record:nth-child(3n+2)::before { background-color: #f6e2d9; }
+.record:nth-child(3n+3)::before { background-color: #e5e9e9; }
+.record small { text-align: right; }
+@media (max-width: 940px) {
+  .stage { margin-top: 26px; }
+  .canvas { min-height: 560px; }
+}
+@media (max-width: 690px) {
+  body { padding: 0; }
+  .shell { border: 0; border-radius: 0; }
+  .rail { height: auto; border-radius: 0; }
+  .canvas { min-height: 470px; padding: 10px 4px; }
+  .stage { margin-top: 10px; }
+  .canvas .actions { margin: 12px 0 20px; }
+  .canvas .action { min-height: 100px; gap: 6px; padding: 7px; }
+}
 </style>
 </head>
 <body>
@@ -198,7 +327,7 @@ dialog{width:min(510px,100% - 34px);border:1px solid var(--line);border-radius:1
           <button type="button" class="text-button" data-activity="docs" aria-pressed="false">资料</button>
           <button type="button" class="text-button" data-activity="briefs" aria-pressed="false">简报</button>
         </div>
-        <input id="activity-search" type="search" aria-label="搜索当前记录" placeholder="搜索对话历史">
+        <div class="activity-search"><input id="activity-search" type="search" aria-label="搜索当前记录" placeholder="搜索对话历史"></div>
         <div class="activity-list" id="activity-list"></div>
         <button type="button" class="primary new-chat" id="new-chat">新建对话</button>
       </aside>
