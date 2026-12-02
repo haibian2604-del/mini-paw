@@ -42,10 +42,10 @@
 
 **接口**　`navigation` 变为四组；工作台组 `pages: [/, /chat, /task]`；`getPage` 对 `/chat`、`/task` 直接命中工作台组；`entryForPath` 其余映射不变；`offlineNoticeRoute` 不变。顶栏在工作台组渲染三个页签；侧栏仍每组建一项。
 
-- [ ] 增加用例：侧栏恰四项（工作台/文档资料/随记/设置）；访问 `/chat`、`/task` 时侧栏高亮工作台、顶栏出现「工作台 / Chat / Agent」三页签且当前页签 `aria-current="page"`；`/assets/prompts`、`/assets/skills`、`/briefs/:id`、下线路径的高亮与提示行为不变。先跑 `pnpm --dir web exec vitest run src/features/workspace src/App.test.tsx` 确认新断言失败。
-- [ ] 重写 `navigation.ts` 四组结构；更新 `WorkspaceNavigation.tsx`（无 AI 助手组；topbar 页签来自当前组 pages）；`App.tsx` 的 surface class、`work-intro` 标题与文案按新归属调整（`/chat` 显示 Chat 文案、`/task` 显示 Agent 文案，均不显示「AI 助手」字样）。
-- [ ] 「最近」按钮接线：App 持有 `recentOpen` state，顶栏右侧渲染「最近」按钮（仅 `path === "/"` 时，`aria-controls`/`aria-expanded`，桌面断点隐藏——CSS 在 Task 2 落地，本任务先挂 DOM），点击切换并回焦。
-- [ ] 重跑工作区与 App 测试、`pnpm --dir web exec vitest run`、`pnpm --dir web build`、`uv run pytest -q`，通过后提交。
+- [x] 增加用例：侧栏恰四项（工作台/文档资料/随记/设置）；访问 `/chat`、`/task` 时侧栏高亮工作台、顶栏出现「工作台 / Chat / Agent」三页签且当前页签 `aria-current="page"`；`/assets/prompts`、`/assets/skills`、`/briefs/:id`、下线路径的高亮与提示行为不变。先跑 `pnpm --dir web exec vitest run src/features/workspace src/App.test.tsx` 确认新断言失败。
+- [x] 重写 `navigation.ts` 四组结构；更新 `WorkspaceNavigation.tsx`（无 AI 助手组；topbar 页签来自当前组 pages）；`App.tsx` 的 surface class、`work-intro` 标题与文案按新归属调整（`/chat` 显示 Chat 文案、`/task` 显示 Agent 文案，均不显示「AI 助手」字样）。
+- [x] 「最近」按钮接线：App 持有 `recentOpen` state，顶栏右侧渲染「最近」按钮（仅 `path === "/"` 时，`aria-controls`/`aria-expanded`，桌面断点隐藏——CSS 在 Task 2 落地，本任务先挂 DOM），点击切换并回焦。
+- [x] 重跑工作区与 App 测试、`pnpm --dir web exec vitest run`、`pnpm --dir web build`、`uv run pytest -q`，通过后提交。
 
 ## Task 2 · 三栏首页：画布与最近工作
 
@@ -53,10 +53,10 @@
 
 **接口**　首页 `grid: minmax(0,1fr) + 306px`；画布含 prism 装饰、`今天想处理什么？` 标题、三张行动卡（开始 Agent／导入资料／快速记录）、composer（Chat/Agent 模式切换、textarea、已选资料行、「＋ 选择资料」、「开始 Chat / 开始 Agent ↑」主按钮）；右栏「最近工作」含四页签（对话历史/任务/资料/简报）、每页签独立搜索、记录行（标题/摘要/时间）、底部「新建对话」。数据复用：`api.listSessions`、`api.listTasks`、`/api/documents` + `/api/sources`（现有 useLoad）、App 传入的 briefs history。
 
-- [ ] 增加用例（先失败）：composer 模式切换互保草稿并更换占位文案与主按钮；`⌘/Ctrl+Enter` 提交、Enter 换行、IME 组字（`isComposing`）不提交；选择资料打开 SourcePicker 并回填已选行；提交后跳转 `/chat`/`/task` 且 App 交接 goal+sources；四页签各自空态/加载/失败+重试、搜索只作用于当前分类；四类记录点击分别落到 `/chat`（带 sessionId）、`/task`（带 taskId）、`/documents`（定位预览）、`/briefs/:id`；≤940px「最近」按钮展开面板（`aria-expanded`）；导入资料与快速记录复用现有 upload/notesFlow。
-- [ ] 实现 App 层 `handoff`（写入后跳转、子视图消费后清空——子视图接线在 Task 3，本任务先落 App state 与跳转）。
-- [ ] 重写 Dashboard：删除命令卡/KPI/近期区块，保留 health 失败横幅、upload、notesFlow、NoteEditor；按 Demo 终态写画布与 activity 样式及设计令牌。
-- [ ] 重跑 dashboard/workspace 测试、全量 vitest、build、`uv run pytest -q`，通过后提交。
+- [x] 增加用例（先失败）：composer 模式切换互保草稿并更换占位文案与主按钮；`⌘/Ctrl+Enter` 提交、Enter 换行、IME 组字（`isComposing`）不提交；选择资料打开 SourcePicker 并回填已选行；提交后跳转 `/chat`/`/task` 且 App 交接 goal+sources；四页签各自空态/加载/失败+重试、搜索只作用于当前分类；四类记录点击分别落到 `/chat`（带 sessionId）、`/task`（带 taskId）、`/documents`（定位预览）、`/briefs/:id`；≤940px「最近」按钮展开面板（`aria-expanded`）；导入资料与快速记录复用现有 upload/notesFlow。
+- [x] 实现 App 层 `handoff`（写入后跳转、子视图消费后清空——子视图接线在 Task 3，本任务先落 App state 与跳转）。
+- [x] 重写 Dashboard：删除命令卡/KPI/近期区块，保留 health 失败横幅、upload、notesFlow、NoteEditor；按 Demo 终态写画布与 activity 样式及设计令牌。
+- [x] 重跑 dashboard/workspace 测试、全量 vitest、build、`uv run pytest -q`，通过后提交。
 
 ## Task 3 · Chat / Agent 子视图接入
 
@@ -64,9 +64,9 @@
 
 **接口**　子视图头部：`← 返回工作台首页`、Chat/Agent 切换（`aria-pressed`，沿用现有切换机制）、「历史记录」（现有 ChatSessionList / HistoryDrawer）、「新建对话 / 新建任务」。ChatPage 新增可选 `initialGoal`、`initialSessionId`；TaskPage 新增可选 `initialGoal`、`initialTaskId`、`initialSources`；App 挂载时传入 handoff 并清空。
 
-- [ ] 增加用例（先失败）：从首页交接进入 Chat 后草稿与已选资料就位、进入 Agent 后目标预填；最近面板点击旧会话/旧任务进入对应详情（现有 session.load / flow.open 通路）；返回首页后原模式草稿仍在首页 composer 恢复；新建对话/任务进入空白流程；子视图不渲染右栏（activity 不存在）；输入法组字期间 `⌘/Ctrl+Enter` 不提交（`keyCode === 229` / `isComposing`）、普通 Enter 换行。
-- [ ] 接入 handoff 与 subhead；移除「AI 助手」字样的页内标题（AssistantModeTabs 改造为 subhead switcher）；现有流式、失败恢复、停止确认、文件变更预览与提交流程不动，跑相关回归。
-- [ ] 重跑 chat/tasks 测试、全量 vitest、build、`uv run pytest -q`，通过后提交。
+- [x] 增加用例（先失败）：从首页交接进入 Chat 后草稿与已选资料就位、进入 Agent 后目标预填；最近面板点击旧会话/旧任务进入对应详情（现有 session.load / flow.open 通路）；返回首页后原模式草稿仍在首页 composer 恢复；新建对话/任务进入空白流程；子视图不渲染右栏（activity 不存在）；输入法组字期间 `⌘/Ctrl+Enter` 不提交（`keyCode === 229` / `isComposing`）、普通 Enter 换行。
+- [x] 接入 handoff 与 subhead；移除「AI 助手」字样的页内标题（AssistantModeTabs 改造为 subhead switcher）；现有流式、失败恢复、停止确认、文件变更预览与提交流程不动，跑相关回归。
+- [x] 重跑 chat/tasks 测试、全量 vitest、build、`uv run pytest -q`，通过后提交。
 
 ## Task 4 · 文档资料：切换、并列布局与目录保留
 
@@ -74,9 +74,9 @@
 
 **接口**　页头下「全部资料 / 简报历史」切换（`aria-pressed`）；桌面 `grid-template-columns: minmax(0,1fr) minmax(0,1.25fr)`——列表列 = 目录栏 + 搜索 + 资料行（简报切换时为简报列表），预览列 = 资料 chunks 预览或 BriefReader（正文/来源/下载/带入 Chat/生成简报）；行点击切换预览、`aria-pressed` 高亮、预览标题聚焦；≤940px 单列纵向（列表上、预览下）。目录管理（新建/改名/删除、回收站）行为不变；`/briefs/:id` 详情路由不变。
 
-- [ ] 增加用例（先失败）：切换器两态列表正确且搜索互不影响；行点击右栏预览更新并高亮；简报切换下行点击右栏显示正文、来源、下载；带入 Chat / 生成简报仍走现有确认边界；目录栏新建/改名/删除回归；预览标题可聚焦（键盘）；窄屏断言纵向布局类。
-- [ ] 实现：DocumentsPage 拆列表/预览两列并接切换器；BriefHistory 改为输出列表+阅读器组合（移除独立 section 包装）；App 中 documents surface 的结构相应调整。
-- [ ] 重跑 documents/briefs 测试、全量 vitest、build、`uv run pytest -q`，通过后提交。
+- [x] 增加用例（先失败）：切换器两态列表正确且搜索互不影响；行点击右栏预览更新并高亮；简报切换下行点击右栏显示正文、来源、下载；带入 Chat / 生成简报仍走现有确认边界；目录栏新建/改名/删除回归；预览标题可聚焦（键盘）；窄屏断言纵向布局类。
+- [x] 实现：DocumentsPage 拆列表/预览两列并接切换器；BriefHistory 改为输出列表+阅读器组合（移除独立 section 包装）；App 中 documents surface 的结构相应调整。
+- [x] 重跑 documents/briefs 测试、全量 vitest、build、`uv run pytest -q`，通过后提交。
 
 ## Task 5 · 随记与设置面板统一
 
@@ -84,18 +84,20 @@
 
 **接口**　三页复用同一面板语言：圆角 surface、`.field` 输入、深色 primary、`focus-visible` 轮廓；设置保存成功与失败均有明确反馈（现有机制保留，补齐文案与角色 `role="status"`）；随记搜索/编辑行为不变；690px 断点侧栏横向、375px 无横向溢出。
 
-- [ ] 增加用例（先失败）：设置保存成功显示反馈、失败显示错误；随记页主要面板类名与焦点样式存在（className 断言）。
-- [ ] 按令牌统一两页面板样式；核对 940/690/375 断点的布局类与横向溢出（CSS 审查 + 测试断言）。
-- [ ] 重跑 notes/settings 测试、全量 vitest、build、`uv run pytest -q`，通过后提交。
+- [x] 增加用例（先失败）：设置保存成功显示反馈、失败显示错误；随记页主要面板类名与焦点样式存在（className 断言）。
+- [x] 按令牌统一两页面板样式；核对 940/690/375 断点的布局类与横向溢出（CSS 审查 + 测试断言）。
+- [x] 重跑 notes/settings 测试、全量 vitest、build、`uv run pytest -q`，通过后提交。
 
 ## Task 6 · 验收与记录
 
 **文件**　新增 `docs/testing/2026-12-02-workspace-redesign-acceptance.md`；如有小修一并提交。
 
-- [ ] 自动化门禁：`uv run pytest -q`、`pnpm --dir web exec vitest run`、`pnpm --dir web build` 全绿，数字记入验收记录。
-- [ ] 用临时实例（隔离端口与数据目录，参照 `docs/testing/2026-11-29-document-folders-acceptance.md` 的做法，零写入真实库）走五条路径：首页发起 Chat、首页发起 Agent、打开最近对话、打开最近任务、从文档带入资料；核对 Chat/Agent 中侧栏高亮工作台、模式草稿互保、返回首页草稿恢复、新建进入空白流程、刷新与前进/后退落对视图。假模型或可用真实模型证据记入记录；浏览器细节（375px、横屏、键盘、焦点、横向溢出、空态）无法自动化的列入待人工。
-- [ ] 用旧会话、旧任务、已有简报验证历史回查与简报来源核对/下载；确认目录管理与回收站不受影响。
-- [ ] 随记/设置与文档、简报搜索输入的 field/focus/690px 面板语言统一（Task 5 遗留：documents/briefs surface 的搜索输入与目录下拉未加 `.field`，focus/690px 规则未覆盖该 surface）。
-- [ ] 提交验收记录与小修。
+- [x] 自动化门禁：`uv run pytest -q`、`pnpm --dir web exec vitest run`、`pnpm --dir web build` 全绿，数字记入验收记录。
+- [x] 用临时实例（隔离端口与数据目录，参照 `docs/testing/2026-11-29-document-folders-acceptance.md` 的做法，零写入真实库）走五条路径：首页发起 Chat、首页发起 Agent、打开最近对话、打开最近任务、从文档带入资料；核对 Chat/Agent 中侧栏高亮工作台、模式草稿互保、返回首页草稿恢复、新建进入空白流程、刷新与前进/后退落对视图。假模型或可用真实模型证据记入记录；浏览器细节（375px、横屏、键盘、焦点、横向溢出、空态）无法自动化的列入待人工。
+- [x] 用旧会话、旧任务、已有简报验证历史回查与简报来源核对/下载；确认目录管理与回收站不受影响。
+- [x] 随记/设置与文档、简报搜索输入的 field/focus/690px 面板语言统一（Task 5 遗留：documents/briefs surface 的搜索输入与目录下拉未加 `.field`，focus/690px 规则未覆盖该 surface）。
+- [x] 提交验收记录与小修。
 
 实施取值：目录功能保留、首页选材复用 SourcePicker 片段确认、交接经 App 层一次性 handoff、「最近」按钮挂顶栏。这些约定用于让现有数据流不被重构破坏、行为可核对。
+
+> 2026-12-02 全部任务完成：验收记录见 [docs/testing/2026-12-02-workspace-redesign-acceptance.md](../../testing/2026-12-02-workspace-redesign-acceptance.md)。浏览器侧细节（375px、横屏、键盘、焦点、横向溢出、空态、刷新/前进后退实测）与真实实例重启仍待人工，清单在验收记录「五、待人工清单」。
