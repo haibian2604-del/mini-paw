@@ -153,14 +153,8 @@ dialog{width:min(510px,100% - 34px);border:1px solid var(--line);border-radius:1
   .canvas .action small { font-size: 11px; line-height: 1.35; }
 }
 
-body {
-  background: linear-gradient(152deg, #dddedd 0%, #f3ede8 65%, #efb69f 100%);
-  padding: 9px;
-}
 .shell {
-  border: 1px solid #ffffffb8;
-  border-radius: 25px;
-  min-height: calc(100dvh - 18px);
+  min-height: 100dvh;
   background:
     radial-gradient(ellipse at 82% 104%, #ffe8e2, transparent 39%),
     radial-gradient(ellipse at 35% 106%, #f8eee5, transparent 48%),
@@ -168,9 +162,8 @@ body {
 }
 .rail {
   background: transparent;
-  border-radius: 24px 0 0 24px;
   border-color: #dededd;
-  height: calc(100dvh - 20px);
+  height: 100dvh;
 }
 .nav [aria-current="page"] {
   background: #ffffffcf;
@@ -273,9 +266,7 @@ body {
   .canvas { min-height: 560px; }
 }
 @media (max-width: 690px) {
-  body { padding: 0; }
-  .shell { border: 0; border-radius: 0; }
-  .rail { height: auto; border-radius: 0; }
+  .rail { height: auto; }
   .canvas { min-height: 470px; padding: 10px 4px; }
   .stage { margin-top: 10px; }
   .canvas .actions { margin: 12px 0 20px; }
