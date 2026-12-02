@@ -281,6 +281,33 @@ body {
   .canvas .actions { margin: 12px 0 20px; }
   .canvas .action { min-height: 100px; gap: 6px; padding: 7px; }
 }
+.subpage { max-width: 1060px; margin: 0 auto; width: 100%; }
+.subhead p, .muted { color: var(--muted); }
+.subhead { flex-wrap: wrap; gap: 12px; }
+.view-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.view-actions .primary { margin-left: auto; }
+.subpage .surface { min-width: 0; padding: clamp(14px, 2.4vw, 26px); border-radius: 20px; }
+.subpage button, .subpage input, .subpage select { min-height: 44px; }
+.field { display: block; width: 100%; background: white; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 8px 0 12px; color: inherit; font: inherit; }
+input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.library-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; }
+.document-preview p { margin: 12px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.document-preview h2 { overflow-wrap: anywhere; }
+.row[aria-pressed="true"] { background: var(--wash); border-radius: 9px; }
+.conversation { display: grid; gap: 14px; margin-bottom: 14px; min-height: 190px; align-content: start; }
+.message { padding: 14px 18px; background: #fff; border: 1px solid var(--line); border-radius: 16px; max-width: 100%; overflow-wrap: anywhere; }
+.message.user { justify-self: end; background: var(--wash); max-width: min(620px, 92%); }
+.message p { white-space: pre-wrap; margin: 4px 0; }
+.settings-form, .settings-info { max-width: 680px; }
+.settings-info { margin-top: 16px; }
+.settings-form .field { max-width: 300px; }
+.settings-form input[type="checkbox"] { min-height: 0; }
+.compact .record, .compact .row { padding-block: 7px; }
+@media (max-width: 690px) {
+  .library-layout { grid-template-columns: minmax(0, 1fr); }
+  .subhead p { font-size: 14px; }
+  .field, .subpage textarea { font-size: 16px; }
+}
 </style>
 </head>
 <body>
@@ -333,28 +360,57 @@ body {
       </aside>
     </section>
     <section id="assistant" class="page subpage" hidden>
-      <header class="subhead"><h1>AI 助手</h1><button class="text-button" id="history">查看历史</button></header>
-      <div class="switcher"><button class="text-button" data-mode="chat" aria-pressed="true">Chat</button><button class="text-button" data-mode="agent" aria-pressed="false">Agent</button></div>
+      <header class="subhead">
+        <div><h1>AI 助手</h1><p>围绕资料对话，或交给 Agent 按计划执行。</p></div>
+        <div class="view-actions"><button class="text-button" id="history">历史记录</button><button class="text-button" id="assistant-new">新建对话</button></div>
+      </header>
+      <div class="switcher" role="group" aria-label="助手模式">
+        <button class="text-button" data-mode="chat" aria-pressed="true">Chat</button>
+        <button class="text-button" data-mode="agent" aria-pressed="false">Agent</button>
+      </div>
+      <div id="assistant-result" class="conversation" aria-live="polite"></div>
       <form class="surface form-stack" id="assistant-form">
-        <label id="assistant-label" for="assistant-input">对话草稿</label>
+        <label id="assistant-label" for="assistant-input">对话消息</label>
         <textarea id="assistant-input" placeholder="输入问题或任务目标" required></textarea>
-        <span id="assistant-sources" class="notice" hidden></span>
-        <button class="primary" type="submit" id="assistant-submit">发送演示消息</button>
+        <span id="assistant-sources" hidden></span>
+        <div class="view-actions">
+          <button class="text-button" type="button" id="assistant-choose">＋ 选择资料</button>
+          <span id="assistant-model" class="muted"></span>
+          <button class="primary" type="submit" id="assistant-submit">发送消息</button>
+        </div>
       </form>
-      <div id="assistant-result" class="output" role="status" hidden></div>
     </section>
     <section id="documents" class="page subpage" hidden>
-      <header class="subhead"><h1>文档资料</h1><button class="primary" data-import>导入资料</button></header>
-      <div class="switcher"><button class="text-button" data-library="docs" aria-pressed="true">全部资料</button><button class="text-button" data-library="briefs" aria-pressed="false">简报历史</button></div>
-      <div class="panel" id="library"></div>
+      <header class="subhead"><div><h1>文档资料</h1><p>查阅资料和从中整理出的简报。</p></div><button class="primary" data-import>导入资料</button></header>
+      <div class="switcher" role="group" aria-label="资料类型"><button class="text-button" data-library="docs" aria-pressed="true">全部资料</button><button class="text-button" data-library="briefs" aria-pressed="false">简报历史</button></div>
+      <div class="library-layout">
+        <section class="surface">
+          <label for="library-search">搜索资料与简报</label>
+          <input class="field" id="library-search" type="search" placeholder="输入标题或内容关键词">
+          <div id="library"></div>
+        </section>
+        <section class="surface document-preview" id="document-preview" aria-label="资料预览"></section>
+      </div>
     </section>
     <section id="notes" class="page subpage" hidden>
-      <header class="subhead"><h1>随记</h1><button class="primary" data-note>快速记录</button></header>
-      <div class="panel" id="note-list"></div>
+      <header class="subhead"><div><h1>随记</h1><p>随手记下想法，回头可以接着编辑。</p></div><button class="primary" data-note>新建随记</button></header>
+      <section class="surface">
+        <label for="notes-search">搜索随记</label>
+        <input class="field" id="notes-search" type="search" placeholder="输入标题或正文关键词">
+        <div id="note-list"></div>
+      </section>
     </section>
     <section id="settings" class="page subpage" hidden>
-      <header class="subhead"><h1>设置</h1></header>
-      <div class="surface"><h2>工作空间</h2><p>此原型使用示例资料。导入只演示文件名，随记与交互状态在刷新后重置。</p></div>
+      <header class="subhead"><div><h1>设置</h1><p>调整助手默认选项和界面显示。</p></div></header>
+      <form class="surface form-stack settings-form" id="settings-form">
+        <h2>助手</h2>
+        <label for="model">演示模型</label>
+        <select class="field" id="model"><option>标准模式</option><option>快速模式</option></select>
+        <h2>显示</h2>
+        <label class="pick"><input type="checkbox" id="compact"> 紧凑列表</label>
+        <div class="view-actions"><button class="primary" type="submit">保存设置</button></div>
+      </form>
+      <section class="surface settings-info"><h2>演示数据</h2><p>对话、任务和简报使用本地演示结果，刷新页面后恢复示例状态。</p></section>
     </section>
   </div>
 </main>
@@ -388,6 +444,10 @@ const notes = [{ title: "下次评审前确认资料归档规则", type: "随记
 const pageNames = { home: "工作台", assistant: "AI 助手", documents: "文档资料", notes: "随记", settings: "设置" };
 const dialog = byId("dialog");
 let selected = [], libraryMode = "docs", mode = "chat", toastTimer, onApply;
+let previewedDocument = null;
+let activeChat = null;
+const tasks = [];
+let pendingTask = null;
 function el(tag, className, text) {
   const node = document.createElement(tag);
   node.className = className;
@@ -415,25 +475,71 @@ byId("dialog-form").addEventListener("submit", event => {
   event.preventDefault();
   if (onApply?.() !== false) dialog.close();
 });
-function showDetail(item) {
-  const content = [el("p", "", item.detail)];
-  if (item.sources) content.push(el("p", "", "来源 · " + item.sources));
-  openDialog(item.title, content);
+function matches(item, field) {
+  const query = byId(field).value.trim().toLowerCase();
+  return [item.title, item.detail].some(text => text.toLowerCase().includes(query));
 }
-function renderRows(target, items) {
-  byId(target).replaceChildren(...items.map(item => {
+function renderRows(target, items, open, active) {
+  const rows = items.map(item => {
     const row = el("button", "row", "");
     row.type = "button";
     row.append(el("span", "file-type" + (item.type === "简报" ? " brief-type" : ""), item.type),
       el("span", "name", item.title), el("small", "", item.meta));
-    row.addEventListener("click", () => showDetail(item));
+    if (target === "library") row.setAttribute("aria-pressed", String(item === active));
+    row.addEventListener("click", () => open(item));
     return row;
-  }));
+  });
+  byId(target).replaceChildren(...(rows.length ? rows : [el("p", "activity-empty", "没有匹配的记录")]));
+}
+function renderLibrary() {
+  const items = (libraryMode === "docs" ? docs : briefs).filter(item => matches(item, "library-search"));
+  if (!items.includes(previewedDocument)) previewedDocument = items[0] ?? null;
+  renderRows("library", items, item => {
+    previewedDocument = item;
+    renderLibrary();
+    byId("preview-heading").focus();
+  }, previewedDocument);
+  const item = previewedDocument;
+  if (!item) {
+    byId("document-preview").replaceChildren(el("p", "muted", "清除搜索条件后可查看预览。"));
+    return;
+  }
+  const title = el("h2", "", item.title);
+  title.id = "preview-heading";
+  title.tabIndex = -1;
+  const metadata = el("p", "muted", item.type + " · " + item.meta);
+  const body = el("p", "", item.detail);
+  const content = [title, metadata, body];
+  if (item.sources) content.push(el("p", "muted", "来源 · " + item.sources));
+  else {
+    const action = el("button", "primary", "带入 Chat");
+    action.addEventListener("click", () => {
+      openAssistant("chat", "", [item.title]);
+    });
+    const create = el("button", "text-button", "生成示例简报");
+    create.addEventListener("click", () => {
+      const brief = { title: item.title + " · 简报", type: "简报", meta: "1 份来源 · 刚刚",
+        detail: item.detail, sources: item.title };
+      briefs.unshift(brief);
+      previewedDocument = brief;
+      byId("library-search").value = "";
+      setLibrary("briefs");
+      byId("preview-heading").focus();
+      notify("示例简报已加入历史");
+    });
+    const actions = el("div", "view-actions", "");
+    actions.append(create, action);
+    content.push(actions);
+  }
+  byId("document-preview").replaceChildren(...content);
+}
+function renderNotes() {
+  renderRows("note-list", notes.filter(note => matches(note, "notes-search")), editNote);
 }
 function renderLists() {
   renderActivity();
-  renderRows("library", libraryMode === "docs" ? docs : briefs);
-  renderRows("note-list", notes);
+  renderLibrary();
+  renderNotes();
 }
 function renderPage() {
   const route = location.hash.slice(1);
@@ -447,7 +553,13 @@ function renderPage() {
   byId("recent-toggle").hidden = page !== "home";
   if (page !== "home") setActivityOpen(false);
 }
-function go(page) { location.hash = page; renderPage(); }
+function go(page) {
+  location.hash = page;
+  renderPage();
+  const heading = byId(page).querySelector("h1");
+  heading.tabIndex = -1;
+  heading.focus();
+}
 function setLibrary(next) {
   libraryMode = next;
   document.querySelectorAll("[data-library]").forEach(button => button.setAttribute("aria-pressed", button.dataset.library === next));
@@ -456,9 +568,10 @@ function setLibrary(next) {
 function setMode(next) {
   mode = next;
   document.querySelectorAll("[data-mode]").forEach(button => button.setAttribute("aria-pressed", button.dataset.mode === next));
-  byId("assistant-label").textContent = next === "chat" ? "对话草稿" : "任务目标";
-  byId("assistant-submit").textContent = next === "chat" ? "发送演示消息" : "查看演示计划";
-  byId("assistant-result").hidden = true;
+  byId("assistant-label").textContent = next === "chat" ? "对话消息" : "任务目标";
+  byId("assistant-submit").textContent = next === "chat" ? "发送消息" : "生成计划";
+  byId("assistant-new").textContent = next === "chat" ? "新建对话" : "新建任务";
+  renderAssistant();
 }
 function updateSources() {
   for (const id of ["selection", "assistant-sources"]) {
@@ -467,38 +580,46 @@ function updateSources() {
     label.textContent = selected.length ? "已选资料 · " + selected.join("、") : "";
   }
 }
-function openAssistant(next) {
+function openAssistant(next, draft = "", sources = []) {
+  if (next === "chat") activeChat = null;
+  else pendingTask = null;
+  selected = sources;
   setMode(next);
-  byId("assistant-input").value = byId("home-input").value.trim();
+  byId("assistant-input").value = draft;
   updateSources();
   go("assistant");
   byId("assistant-input").focus();
 }
 window.addEventListener("hashchange", renderPage);
 document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => {
-  if (button.dataset.page === "documents") setLibrary("docs");
   go(button.dataset.page);
 }));
 document.querySelectorAll("[data-library]").forEach(button => button.addEventListener("click", () => setLibrary(button.dataset.library)));
 document.querySelectorAll("[data-mode]").forEach(button => button.addEventListener("click", () => setMode(button.dataset.mode)));
 document.querySelectorAll("[data-import]").forEach(button => button.addEventListener("click", () => byId("file-input").click()));
-document.querySelectorAll("[data-note]").forEach(button => button.addEventListener("click", () => {
+function editNote(note) {
   const input = el("textarea", "", "");
+  input.value = note?.detail ?? "";
   input.required = true;
   input.maxLength = 2000;
-  input.placeholder = "记下要保留的内容";
   input.addEventListener("input", () => input.setCustomValidity(""));
   const wrapper = el("label", "form-stack", "随记内容");
   wrapper.append(input);
-  openDialog("快速记录", [wrapper], "保存随记", () => {
+  openDialog(note ? "编辑随记" : "快速记录", [wrapper], "保存随记", () => {
     const detail = input.value.trim();
     if (!detail) { input.setCustomValidity("请输入随记内容"); input.reportValidity(); return false; }
-    notes.unshift({ title: detail.split("\n")[0], type: "随记", meta: "刚刚", detail });
-    renderLists();
-    notify("随记已加入本次演示");
+    const savedNote = { title: detail.split("\n")[0], type: "随记", meta: "刚刚", detail };
+    if (note) Object.assign(note, savedNote);
+    else notes.unshift(savedNote);
+    byId("notes-search").value = "";
+    renderNotes();
+    notify("随记已保存");
   });
   input.focus();
-}));
+}
+document.querySelectorAll("[data-note]").forEach(button => button.addEventListener("click", () => editNote()));
+byId("notes-search").addEventListener("input", renderNotes);
+byId("library-search").addEventListener("input", renderLibrary);
 byId("file-input").addEventListener("change", event => {
   const files = Array.from(event.target.files).filter(file => /\.(pdf|md)$/i.test(file.name));
   files.reverse().forEach(file => docs.unshift({ title: file.name, type: file.name.split(".").pop().toUpperCase(), meta: "刚刚", detail: "已添加文件名。演示页面未读取文件内容。" }));
@@ -506,7 +627,7 @@ byId("file-input").addEventListener("change", event => {
   renderLists();
   notify(files.length ? "已加入 " + files.length + " 份演示资料" : "请选择 PDF 或 Markdown 文件");
 });
-byId("choose").addEventListener("click", () => {
+function chooseSources() {
   const options = docs.map(doc => {
     const label = el("label", "pick", "");
     const checkbox = document.createElement("input");
@@ -519,9 +640,15 @@ byId("choose").addEventListener("click", () => {
     selected = [...new Set(options.filter(option => option.checkbox.checked).map(option => option.title))];
     updateSources();
   });
+}
+
+byId("choose").addEventListener("click", chooseSources);
+byId("assistant-choose").addEventListener("click", chooseSources);
+byId("start-form").addEventListener("submit", event => {
+  event.preventDefault();
+  openAssistant("chat", byId("home-input").value.trim(), selected);
 });
-byId("start-form").addEventListener("submit", event => { event.preventDefault(); openAssistant("chat"); });
-byId("agent").addEventListener("click", () => openAssistant("agent"));
+byId("agent").addEventListener("click", () => openAssistant("agent", byId("home-input").value.trim(), selected));
 function setActivityOpen(open) {
   byId("activity").classList.toggle("is-open", open);
   byId("recent-toggle").setAttribute("aria-expanded", String(open));
@@ -534,7 +661,15 @@ function renderActivity() {
       const row = el("button", "record", "");
       row.type = "button";
       row.append(el("strong", "", item.title), el("span", "", item.detail), el("small", "", item.meta));
-      row.addEventListener("click", () => showDetail(item));
+      row.addEventListener("click", () => {
+        if (activityMode === "chats") resumeChat(item);
+        else {
+          previewedDocument = item;
+          byId("library-search").value = "";
+          setLibrary(activityMode);
+          go("documents");
+        }
+      });
       return row;
     });
   byId("activity-list").replaceChildren(...(rows.length ? rows : [el("p", "activity-empty", "没有匹配的记录")]));
@@ -556,33 +691,115 @@ byId("recent-close").addEventListener("click", () => {
   setActivityOpen(false);
   byId("recent-toggle").focus();
 });
-byId("new-chat").addEventListener("click", () => {
-  setMode("chat");
+function message(author, text, style = "") {
+  const block = el("article", "message " + style, "");
+  block.append(el("strong", "", author), el("p", "", text));
+  return block;
+}
+function renderAssistant() {
+  const result = byId("assistant-result");
+  result.replaceChildren();
+  if (mode === "chat" && activeChat) {
+    const turns = activeChat.turns ?? [{ question: activeChat.title, answer: activeChat.detail }];
+    for (const turn of turns) result.append(message("你", turn.question, "user"), message("mini-paw · 示例回复", turn.answer));
+    return;
+  }
+  if (mode === "agent" && pendingTask) {
+    const task = pendingTask;
+    const block = message(task.completed ? "任务已完成" : "审阅执行计划", task.title);
+    if (task.sources.length) block.append(el("p", "muted", "资料 · " + task.sources.join("、")));
+    const steps = el("ol", "", "");
+    for (const step of ["核对任务目标和资料范围", "整理要点与待确认事项", "汇总结果和下一步"]) steps.append(el("li", "", step));
+    block.append(steps);
+    if (task.completed) block.append(el("p", "", task.detail));
+    else {
+      const run = el("button", "primary", "确认并执行");
+      run.addEventListener("click", () => {
+        task.completed = true;
+        tasks.unshift(task);
+        renderAssistant();
+        notify("演示任务已完成");
+      });
+      block.append(run);
+    }
+    result.append(block);
+    return;
+  }
+  result.append(message(mode === "chat" ? "开始一段对话" : "创建 Agent 任务",
+    mode === "chat" ? "在下方输入问题，也可以先选择要参考的资料。" : "描述任务目标，生成计划后可以审阅并确认执行。"));
+}
+function resumeChat(chat) {
+  if (dialog.open) dialog.close();
+  activeChat = chat;
+  selected = chat.sources ?? [];
+  updateSources();
   byId("assistant-input").value = "";
-  byId("assistant-sources").hidden = true;
+  setMode("chat");
   go("assistant");
-  byId("assistant-input").focus();
+}
+byId("new-chat").addEventListener("click", () => openAssistant("chat"));
+byId("assistant-new").addEventListener("click", () => openAssistant(mode));
+byId("history").addEventListener("click", () => {
+  const historyMode = mode;
+  const records = historyMode === "chat" ? chats : tasks;
+  const rows = records.map(item => {
+    const row = el("button", "record", "");
+    row.type = "button";
+    row.append(el("strong", "", item.title), el("span", "", item.detail), el("small", "", item.meta));
+    row.addEventListener("click", () => {
+      if (historyMode === "chat") resumeChat(item);
+      else {
+        dialog.close();
+        pendingTask = item;
+        selected = [...item.sources];
+        updateSources();
+        byId("assistant-input").value = "";
+        renderAssistant();
+      }
+    });
+    return row;
+  });
+  openDialog(historyMode === "chat" ? "对话历史" : "任务历史", rows.length ? rows : [el("p", "", "完成一次演示任务后，记录会出现在这里。")]);
 });
-byId("history").addEventListener("click", () => openDialog(mode === "chat" ? "会话历史" : "任务历史", [
-  el("p", "", mode === "chat" ? "示例会话 · 整理访谈要点" : "示例任务 · 核对评审材料")
-]));
 byId("assistant-form").addEventListener("submit", event => {
   event.preventDefault();
-  const input = byId("assistant-input").value.trim();
-  if (!input) return;
-  const result = byId("assistant-result");
-  result.replaceChildren(el("strong", "", mode === "chat" ? "演示消息" : "演示计划"), el("p", "", input));
+  const field = byId("assistant-input");
+  const input = field.value.trim();
+  if (!input) {
+    field.setCustomValidity("请输入问题或任务目标");
+    field.reportValidity();
+    return;
+  }
   if (mode === "agent") {
-    const steps = el("ol", "", "");
-    ["核对目标和资料范围", "整理结论与待确认事项"].forEach(step => steps.append(el("li", "", step)));
-    result.append(steps);
-  }
-  if (mode === "chat") {
-    chats.unshift({ title: input, detail: "刚发送的演示消息", meta: "刚刚" });
+    pendingTask = { title: input, sources: [...selected], meta: "刚刚", detail: "已完成资料范围核对，交付了一份要点和待确认事项清单。", completed: false };
+  } else {
+    if (!activeChat) {
+      activeChat = { title: input, turns: [], detail: "", meta: "刚刚", sources: [] };
+      chats.unshift(activeChat);
+    }
+    activeChat.turns ??= [{ question: activeChat.title, answer: activeChat.detail }];
+    activeChat.sources = [...selected];
+    activeChat.detail = selected.length
+      ? "可先按主题归纳 " + selected.join("、") + "，再把结论和待确认事项单独列出。"
+      : "可以先明确目标、梳理问题，再列出下一步行动。";
+    activeChat.turns.push({ question: input, answer: activeChat.detail });
     renderActivity();
+    field.value = "";
   }
-  result.hidden = false;
+  renderAssistant();
 });
+byId("assistant-input").addEventListener("input", event => event.target.setCustomValidity(""));
+function updateModel() {
+  byId("assistant-model").textContent = byId("model").value;
+}
+byId("settings-form").addEventListener("submit", event => {
+  event.preventDefault();
+  document.body.classList.toggle("compact", byId("compact").checked);
+  updateModel();
+  notify("设置已应用");
+});
+updateModel();
+renderAssistant();
 renderLists();
 renderPage();
 </script>
