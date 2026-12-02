@@ -233,7 +233,7 @@ export function ChatPage({ preview, initialGoal, initialSources, initialSessionI
         : reloadList();
     void boot.finally(() => setLoaded(true));
     return () => chat.session.stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- handoff props 只在挂载时消费一次
+    // handoff props（initialGoal/initialSources/initialSessionId）仅作挂载初始化，不进依赖数组。
   }, [chat]);
 
   useEffect(() => {

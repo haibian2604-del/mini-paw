@@ -121,6 +121,8 @@ export default function App() {
             <BriefHistory history={history} preview={preview} />
           </>}
           {/* handoff 挂载时经 props 注入目标子视图，离开目标路由时已在上面丢弃。 */}
+          {/* Chat 的 initialGoal 刻意按真值过滤：新建对话/资料带入是「无 goal」交接（goal 为空时不注入），
+              ChatPage 里存储草稿通道只在无 props goal 时生效，空 goal 不能把它压掉。 */}
           {route === "/chat" && <ChatPage preview={preview}
             initialGoal={handoff?.kind === "composer" && handoff.mode === "chat" && handoff.goal ? handoff.goal : undefined}
             initialSources={handoff?.kind === "composer" && handoff.mode === "chat" ? handoff.sources : undefined}

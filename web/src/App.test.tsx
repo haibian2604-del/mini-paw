@@ -231,8 +231,44 @@ test("assistant subviews render without the home activity rail", async () => {
   }
 });
 
-test("新建对话 starts a blank chat flow, not a prefilled one", async () => {
-  await renderApp();
+test("documents 带入对话 carries the confirmed sources into a fresh chat", async () => {
+  window.location.hash = "#/documents";
+  await renderApp(async (input) => {
+    const url = String(input);
+    if (url === "/api/documents") return Response.json({ items: [{ id: "d1", relative_path: "访谈纪要.pdf", tags: [], available: true }] });
+    if (url === "/api/documents/d1/chunks") return Response.json({ items: [{ index: 1, characters: 4, text: "片段内容" }], truncated: false });
+    if (url === "/api/sources") return Response.json({ items: [{ name: "访谈纪要.pdf", format: "pdf", size: 128 }] });
+    return stubDefault(input);
+  });
+  // DocumentsPage 是懒加载：多冲几轮让首屏列表就位。
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  await act(async () => { await Promise.resolve(); });
+  const clickLabel = async (label: string) => {
+    const button = [...document.querySelectorAll<HTMLElement>("button, [role=\"checkbox\"]")].find((item) =>
+      item.getAttribute("aria-label") === label
+      || item.textContent?.trim() === label
+      || (!!item.textContent && item.textContent.trim().startsWith(`${label} `)));
+    expect(button, label).toBeTruthy();
+    await click(button!);
+  };
+  await clickLabel("选取 访谈纪要.pdf");
+  await clickLabel("本轮选材");
+  await clickLabel("带入 AI 助手对话");
+  await clickLabel("确认并带入对话");
+  await act(async () => { await Promise.resolve(); });
+  await act(async () => { await Promise.resolve(); });
+  // 跳到 Chat 子视图，且片段经 handoff 就位（这是「有 sources、无 goal」的消费路径）。
+  expect(window.location.hash).toBe("#/chat");
+  const panel = host.querySelector("aside[aria-label='本轮已确认资料']");
+  expect(panel).toBeTruthy();
+  expect(panel!.textContent).toContain("访谈纪要.pdf");
+  expect(panel!.textContent).toContain("4 字符");
+  // 不带 goal：草稿留空，停在欢迎页（新对话）。
+  expect(host.querySelector<HTMLTextAreaElement>("textarea#chat-question")!.value).toBe("");
+  expect(host.textContent).toContain("今天，有什么想一起解决？");
+});
+
+test("新建对话 starts a blank chat flow, not a prefilled one", async () => {  await renderApp();
   await setTextarea(homeInput(), "这条草稿不应被带进新建对话");
   await click([...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "新建对话")!);
   await act(async () => { await Promise.resolve(); });

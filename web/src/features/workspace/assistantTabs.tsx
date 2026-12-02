@@ -14,6 +14,7 @@ export function isAssistantPath(path: string): boolean {
 
 // 子视图头部（subhead）：返回首页链接 + 页内标题，右侧留给新建/历史等动作；
 // 不再出现「AI 助手」字样，页面标题由 App 的 work-intro 承担（子视图下视觉隐藏）。
+// `.subhead` 目前没有独立样式，是给 Task 4/6 统一页头语言预留的样式钩子（与 .assistant-header 同用）。
 export function AssistantHeader({ title, preview, children }: {
   title: string;
   preview: boolean;

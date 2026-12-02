@@ -177,8 +177,11 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
     const goal = draft.text.trim();
     if (preview || !goal) return;
     // 交接：goal + 已确认片段交 App 层，目标子视图挂载时消费。
-    start({ kind: "composer", mode, goal, sources: draft.sources }, mode === "chat" ? "/chat" : "/task");
+    start({ kind: "composer", mode, goal, sources: draft.sources }, handoffTarget({ kind: "composer", mode, goal, sources: draft.sources }));
   }
+
+  // 「新建对话」：空目标的 composer 交接（空白流程），目标 hash 同样出自 handoffTarget。
+  const newChatHandoff: Handoff = { kind: "composer", mode: "chat", goal: "", sources: [] };
 
   // 记录行：标题 / 摘要 / 时间；搜索只匹配当前页签的记录。
   const queryValue = query.trim().toLowerCase();
@@ -329,7 +332,8 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
               value={query} onChange={(event) => setQuery(event.target.value)} />
           </div>
           <div className="activity-list">{renderTabList()}</div>
-          <button type="button" className="activity-new" onClick={() => start({ kind: "composer", mode: "chat", goal: "", sources: [] }, "/chat")}>
+          <button type="button" className="activity-new"
+            onClick={() => start(newChatHandoff, handoffTarget(newChatHandoff))}>
             <Plus aria-hidden="true" />新建对话
           </button>
           <input ref={fileInput} type="file" accept=".pdf,.md" multiple hidden onChange={(event) => void upload(event.target.files)} />

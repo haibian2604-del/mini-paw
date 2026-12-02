@@ -9,6 +9,5 @@ test("handoffTarget returns the full target hash, including the document query",
     [{ kind: "task", taskId: "t1" }, "/task"],
     [{ kind: "document", name: "访谈纪要.pdf" }, `/documents?doc=${encodeURIComponent("访谈纪要.pdf")}`],
   ];
-  expect(targets.map(([handoff, target]) => [handoffTarget(handoff), target] as const)
-    .every(([actual, target]) => actual === target)).toBe(true);
+  targets.forEach(([handoff, target]) => expect(handoffTarget(handoff), handoff.kind).toBe(target));
 });

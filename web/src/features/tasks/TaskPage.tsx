@@ -664,7 +664,7 @@ export function TaskPage({ preview, initialGoal, initialTaskId, initialSources }
     });
     void flow.loadSkills();
     return () => flow.stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- handoff props 只在挂载时消费一次
+    // handoff props（initialGoal/initialTaskId/initialSources）仅作挂载初始化，不进依赖数组。
   }, [flow]);
 
   // 表单闲置时把目标与角色写回草稿；首次渲染只还原不回写。
