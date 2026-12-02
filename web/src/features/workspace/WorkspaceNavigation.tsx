@@ -1,11 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getPage, navigation } from "./navigation";
 
-type Props = { path: string };
+type Props = {
+  path: string;
+  // 「最近」面板开合状态由 App 持有（Task 2 挂载面板本体），顶栏仅在首页渲染开关按钮。
+  recentOpen?: boolean;
+  onRecentToggle?: (open: boolean) => void;
+};
 
-export function WorkspaceNavigation({ path }: Props) {
+export function WorkspaceNavigation({ path, recentOpen, onRecentToggle }: Props) {
   const [tooltip, setTooltip] = useState<{ label: string; x: number; y: number; below: boolean } | null>(null);
+  const recentButton = useRef<HTMLButtonElement>(null);
+  const recentWasOpen = useRef(false);
   useEffect(() => {
     const dismiss = () => setTooltip(null);
     window.addEventListener("scroll", dismiss, true);
@@ -15,6 +22,14 @@ export function WorkspaceNavigation({ path }: Props) {
       window.removeEventListener("resize", dismiss);
     };
   }, []);
+  // 面板收起时把焦点还给「最近」按钮。
+  useEffect(() => {
+    if (recentOpen) recentWasOpen.current = true;
+    else if (recentWasOpen.current) {
+      recentWasOpen.current = false;
+      recentButton.current?.focus();
+    }
+  }, [recentOpen]);
   function showTooltip(element: HTMLElement, label: string) {
     const rect = element.getBoundingClientRect();
     const below = window.innerWidth <= 1024;
@@ -58,6 +73,12 @@ export function WorkspaceNavigation({ path }: Props) {
               </a>
             ))}
           </nav>}
+        {path === "/" &&
+          <button ref={recentButton} type="button" className="workspace-recent-toggle"
+            aria-controls="recent-panel" aria-expanded={recentOpen ?? false}
+            onClick={() => onRecentToggle?.(!recentOpen)}>
+            最近
+          </button>}
       </header>
     </>
   );

@@ -4,16 +4,20 @@ import { expect, test, vi } from "vitest";
 import { getPage, navigation } from "./navigation";
 import { ASSISTANT_TABS, AssistantHeader, AssistantModeTabs, assistantBase, isAssistantPath } from "./assistantTabs";
 
-test("the AI 助手 nav entry opens Chat by default", () => {
-  const entries = navigation.flatMap(({ pages }) => pages);
-  expect(entries.find(({ path }) => path === "/chat")?.name).toBe("AI 助手");
-  expect(entries.find(({ path }) => path === "/task")).toBeUndefined();
+test("the workspace group opens Chat by default and lists Agent as the second page", () => {
+  const workspace = navigation.find(({ name }) => name === "工作台");
+  expect(workspace?.pages.map(({ path, name }) => ({ path, name }))).toEqual([
+    { path: "/", name: "工作台" },
+    { path: "/chat", name: "Chat" },
+    { path: "/task", name: "Agent" },
+  ]);
+  // 助手入口默认打开 Chat。
   expect(ASSISTANT_TABS[0]?.path).toBe("/chat");
 });
 
-test("assistant paths resolve to the shared AI 助手 entry", () => {
-  expect(getPage("/chat")).toMatchObject({ path: "/chat", name: "AI 助手" });
-  expect(getPage("/task")).toMatchObject({ path: "/chat", name: "AI 助手" });
+test("assistant paths are real workspace-group pages", () => {
+  expect(getPage("/chat")).toMatchObject({ path: "/chat", group: "工作台" });
+  expect(getPage("/task")).toMatchObject({ path: "/task", group: "工作台" });
 });
 
 test("assistantBase maps only assistant paths", () => {

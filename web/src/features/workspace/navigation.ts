@@ -1,5 +1,5 @@
 import {
-  Files, LayoutDashboard, MessageSquare, NotebookPen, Settings,
+  Files, LayoutDashboard, ListTodo, MessageSquare, NotebookPen, Settings,
   type LucideIcon,
 } from "lucide-react";
 
@@ -7,13 +7,13 @@ type NavGroup = { name: string; icon: LucideIcon; pages: {
   path: string; name: string; icon: LucideIcon; ready?: boolean; phase?: string; description?: string;
 }[] };
 
-// 主导航收敛为五个入口；每个入口占一个分组（侧边栏按分组渲染图标，顶栏按分组渲染页面页签）。
+// 主导航收敛为四个入口；工作台组包含首页与 Chat / Agent 两个子视图
+// （侧边栏按分组渲染图标，顶栏按分组渲染页面页签）。
 export const navigation: NavGroup[] = [
   { name: "工作台", icon: LayoutDashboard, pages: [
     { path: "/", icon: LayoutDashboard, name: "工作台", ready: true },
-  ] },
-  { name: "AI 助手", icon: MessageSquare, pages: [
-    { path: "/chat", icon: MessageSquare, name: "AI 助手", ready: true, description: "与助手对话，或切换 Agent 按目标执行任务。" },
+    { path: "/chat", icon: MessageSquare, name: "Chat", ready: true, description: "结合会话上下文、确认的资料与工作流讨论问题。" },
+    { path: "/task", icon: ListTodo, name: "Agent", ready: true, description: "输入目标，审阅助手给出的步骤，确认材料后开始执行。" },
   ] },
   { name: "文档资料", icon: Files, pages: [
     { path: "/documents", icon: Files, name: "文档资料", ready: true },
@@ -30,11 +30,11 @@ export function resolveWorkspaceRoute(path: string) {
   return path;
 }
 
-// 从主导航移出的入口路由仍然可用；旧地址归入新的主入口，
-// Prompt 与 Skills 的旧管理链接继续打开各自页面，入口在 Chat / Agent 页内。
+// 从主导航移出的入口路由仍然可用；旧地址归入新的主入口。
+// /task 已是工作台组的真实页面，无需再映射到 /chat；
+// Prompt 与 Skills 的旧管理链接继续打开各自页面，入口在 Chat / Agent 子视图内。
 // 已下线的旧链接同样归属工作台入口，但由 App 渲染「功能已下线」提示页（见 offlineNoticeRoute）。
 const entryForPath: Record<string, string> = {
-  "/task": "/chat",
   "/assets/prompts": "/chat",
   "/assets/skills": "/chat",
   "/assets/collections": "/",

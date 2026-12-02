@@ -50,6 +50,8 @@ export default function App() {
   const { briefs } = history;
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
+  // 「最近工作」面板开合（面板本体由 Task 2 挂载，本期先接线顶栏开关）。
+  const [recentOpen, setRecentOpen] = useState(false);
 
   // 简报入口并入资料页：旧列表链接与未带选材的新建链接都回到 /documents。
   const briefsRedirect = preview ? undefined : briefsRedirectTarget(route, confirmed.length);
@@ -70,12 +72,12 @@ export default function App() {
     }
   }, [path, preview, refreshHealth]);
 
-  // /chat 与 /task 共用「AI 助手」标题（取 /chat 条目的名称）
-  const title = offline ? "功能已下线" : (assistant ? getPage("/chat")?.name : current?.name) ?? "找不到页面";
+  // /chat、/task 已是工作台组的真实页面，标题直接取当前条目名称（Chat / Agent）。
+  const title = offline ? "功能已下线" : current?.name ?? "找不到页面";
 
   return (
     <div className="work-shell">
-      <WorkspaceNavigation path={path} />
+      <WorkspaceNavigation path={path} recentOpen={recentOpen} onRecentToggle={setRecentOpen} />
       <div className={path === "/" ? "work-surface dashboard-surface" : path === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (offline || route === "/settings" || path === "/documents" || path === "/assets/prompts") ? `work-surface ${route === "/settings" ? "settings-surface" : "prompt-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
           <div className={(path === "/" || path === "/documents" || path === "/assets/prompts" || path === "/assets/skills" || path === "/notes" || briefWorkspace) ? "sr-only" : "work-intro"}>

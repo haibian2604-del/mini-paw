@@ -18,10 +18,43 @@ test("the app shell never polls collections for a nav badge", async () => {
     expect(host.querySelector("form[role='search']")).toBeNull();
     expect(host.querySelector("a[aria-label='通知']")).toBeNull();
     const railLinks = [...host.querySelectorAll("nav[aria-label='工作台导航'] a")].map((a) => a.getAttribute("href"));
-    expect(railLinks).toEqual(["#/", "#/chat", "#/documents", "#/notes", "#/settings"]);
+    expect(railLinks).toEqual(["#/", "#/documents", "#/notes", "#/settings"]);
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("the top bar offers a 最近 toggle on the dashboard only, expanded state and refocus on close", async () => {
+  window.location.hash = "";
+  const fetchSpy = vi.fn<typeof fetch>(async (input) => Response.json(String(input).includes("/api/briefs") ? { items: [] } : {}));
+  vi.stubGlobal("fetch", fetchSpy);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => { await Promise.resolve(); });
+    const toggle = host.querySelector<HTMLButtonElement>("button[aria-controls='recent-panel']");
+    expect(toggle).toBeTruthy();
+    expect(toggle!.textContent).toContain("最近");
+    expect(toggle!.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => toggle!.click());
+    expect(toggle!.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => toggle!.click());
+    expect(toggle!.getAttribute("aria-expanded")).toBe("false");
+    // 关闭后焦点回到按钮本身。
+    expect(document.activeElement).toBe(toggle);
+    // 离开首页后按钮不再渲染（用下线提示路由，避免牵起其它页面的请求）。
+    const oldURL = window.location.href;
+    await act(async () => { window.location.hash = "#/daily"; window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: window.location.href })); });
+    await act(async () => { await Promise.resolve(); });
+    expect(host.querySelector("button[aria-controls='recent-panel']")).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.location.hash = "";
     vi.unstubAllGlobals();
   }
 });
