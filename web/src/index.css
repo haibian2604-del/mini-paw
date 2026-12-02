@@ -742,9 +742,9 @@ html:has(.library-layout) { scrollbar-gutter: stable; }
 }
 
 /* ===== 子页焦点与 690px 输入字号（随记/设置，Demo 子页语言；与全局 :focus 阴影方案同一令牌）===== */
-/* 键盘聚焦统一为 2px focus-visible 轮廓（覆盖上面 :focus 的 border+box-shadow 方案，鼠标聚焦不受影响）。 */
-.notes-surface :is(input, textarea):focus-visible,
-.settings-surface :is(input, textarea):focus-visible {
+/* 键盘聚焦统一为 2px focus-visible 轮廓（覆盖上面 :focus 的 border+box-shadow 方案，鼠标聚焦不受影响）。
+   选择器带 .work-shell 前缀并镜像 :not() 形状：特异性 (0,4,1)，必须压过前面 (0,3,1) 的 :focus 规则，否则 outline 落空。 */
+.work-shell :is(.notes-surface, .settings-surface) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
   box-shadow: none;
@@ -755,6 +755,5 @@ html:has(.library-layout) { scrollbar-gutter: stable; }
   .settings-surface :is(input, textarea, .field) { font-size: 16px; }
 }
 @media (forced-colors: active) {
-  .notes-surface :is(input, textarea):focus-visible,
-  .settings-surface :is(input, textarea):focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  .work-shell :is(.notes-surface, .settings-surface) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
 }
