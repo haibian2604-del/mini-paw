@@ -117,6 +117,8 @@ test("the recent documents tab annotates pending and unavailable records", async
     }
     return { refresh() {}, data: { items: [] } };
   });
+  // useActivityList 走真实 fetch（jsdom 下会连 localhost 而刷 ECONNREFUSED），这里静默为空列表。
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ items: [] }));
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   try {
@@ -133,5 +135,6 @@ test("the recent documents tab annotates pending and unavailable records", async
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    fetchSpy.mockRestore();
   }
 });
