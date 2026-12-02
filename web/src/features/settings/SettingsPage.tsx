@@ -205,7 +205,7 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
       <form ref={form} onSubmit={save}>
         <fieldset className="min-w-0 space-y-4" disabled={preview || busy !== null || routingBusy}>
           <label className="grid min-w-0 gap-1.5 text-sm font-medium">API 基础地址
-            <Input type="url" name="base_url" value={draft.base_url} onChange={(event) => edit("base_url", event.target.value)} required maxLength={2000} placeholder="https://api.example.com/v1" aria-describedby="model-url-help" />
+            <Input type="url" name="base_url" className="field" value={draft.base_url} onChange={(event) => edit("base_url", event.target.value)} required maxLength={2000} placeholder="https://api.example.com/v1" aria-describedby="model-url-help" />
           </label>
           <label className="grid min-w-0 gap-1.5 text-sm font-medium">服务预设
             <ChoiceSelect aria-label="服务预设"
@@ -218,7 +218,7 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
           </p>}
           <p id="model-url-help" className="text-xs text-muted-foreground">填写基础地址，无需附加 /chat/completions。云服务使用 HTTPS，本机回环地址支持 HTTP。</p>
           <label className="grid gap-1.5 text-sm font-medium">API Key
-            <span className="relative block"><Input className="pr-10" type={visibleKey ? "text" : "password"} name="api_key" value={draft.api_key} onChange={(event) => edit("api_key", event.target.value)} required={!model.key_configured} maxLength={4096} autoComplete="off" spellCheck={false} placeholder={model.key_configured ? "留空保留已配置的密钥" : "输入此服务的 API Key"} aria-describedby="model-key-help" />
+            <span className="relative block"><Input className="field pr-10" type={visibleKey ? "text" : "password"} name="api_key" value={draft.api_key} onChange={(event) => edit("api_key", event.target.value)} required={!model.key_configured} maxLength={4096} autoComplete="off" spellCheck={false} placeholder={model.key_configured ? "留空保留已配置的密钥" : "输入此服务的 API Key"} aria-describedby="model-key-help" />
               <Button type="button" size="icon-sm" variant="ghost" className="absolute right-1 top-1/2 -translate-y-1/2"
                 aria-label={visibleKey ? "隐藏密钥" : "显示密钥"} onClick={() => setVisibleKey(!visibleKey)}>
                 {visibleKey ? <EyeOff /> : <Eye />}
@@ -261,7 +261,7 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
               value={availableModels.includes(draft.model_id) ? draft.model_id : ""}
               onValueChange={(value) => edit("model_id", value)}
               items={availableModels.map((id) => ({ value: id, label: id }))} />}
-            <Input id="settings-model-id" name="model_id" value={draft.model_id} onChange={(event) => edit("model_id", event.target.value)}
+            <Input id="settings-model-id" name="model_id" className="field" value={draft.model_id} onChange={(event) => edit("model_id", event.target.value)}
               required maxLength={200} placeholder="选择或手动填写模型标识" />
           </div>
           <div className="space-y-1">
@@ -305,7 +305,8 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
 
 function WorkspaceInfo({ workspace, preview }: { workspace: Settings["workspace"]; preview: boolean }) {
   const [copied, setCopied] = useState("");
-  const [message, setMessage] = useState("");
+  // 反馈分两路：成功走 role="status" 的中性播报，失败走 role="alert" 的打断播报。
+  const [message, setMessage] = useState<{ ok: boolean; text: string }>();
   const [busy, setBusy] = useState(false);
   const [confirmBackup, setConfirmBackup] = useState(false);
   async function backup() {
@@ -319,9 +320,9 @@ function WorkspaceInfo({ workspace, preview }: { workspace: Settings["workspace"
       link.download = `mini-paw-backup-${new Date().toISOString().slice(0,10)}.zip`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setMessage("备份快照已下载，请按敏感文件保管。");
+      setMessage({ ok: true, text: "备份快照已下载，请按敏感文件保管。" });
       setConfirmBackup(false);
-    } catch (error) { setMessage(error instanceof Error ? error.message : "备份失败"); }
+    } catch (error) { setMessage({ ok: false, text: error instanceof Error ? error.message : "备份失败" }); }
     finally { setBusy(false); }
   }
   return (
@@ -337,13 +338,13 @@ function WorkspaceInfo({ workspace, preview }: { workspace: Settings["workspace"
               <div className="flex">
                 <Button type="button" variant="ghost" size="icon-sm" disabled={preview} aria-label={`复制${label}路径`}
                   onClick={async () => {
-                    try { await navigator.clipboard.writeText(path); setCopied(key); setMessage("路径已复制。"); }
-                    catch { setMessage("复制失败，请选择下方路径手动复制。"); }
+                    try { await navigator.clipboard.writeText(path); setCopied(key); setMessage({ ok: true, text: "路径已复制。" }); }
+                    catch { setMessage({ ok: false, text: "复制失败，请选择下方路径手动复制。" }); }
                   }}>{copied === key ? <Check /> : <Copy />}</Button>
                 <Button type="button" variant="ghost" size="icon-sm" disabled={preview} aria-label={`打开${label}`}
                   onClick={async () => {
-                    try { await api("/api/settings/workspace/open", "POST", { directory: key }); setMessage("已在访达中打开目录。"); }
-                    catch (error) { setMessage(error instanceof Error ? error.message : "打开失败"); }
+                    try { await api("/api/settings/workspace/open", "POST", { directory: key }); setMessage({ ok: true, text: "已在访达中打开目录。" }); }
+                    catch (error) { setMessage({ ok: false, text: error instanceof Error ? error.message : "打开失败" }); }
                   }}><FolderOpen /></Button>
               </div>
             </div>
@@ -362,7 +363,7 @@ function WorkspaceInfo({ workspace, preview }: { workspace: Settings["workspace"
         <p>快照包含数据库、简历快照和已保存的模型配置（含密钥），请安全保管。材料原件需单独备份。</p>
         <Button type="button" size="sm" disabled={busy} onClick={() => void backup()}>{busy ? "正在导出…" : "确认下载"}</Button>
       </div>}
-      {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
+      {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>{message.text}</p>}
     </section>
   );
 }

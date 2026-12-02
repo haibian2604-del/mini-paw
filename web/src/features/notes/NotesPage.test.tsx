@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { Dialog } from "@/components/ui/dialog";
@@ -96,6 +97,21 @@ test("delete confirm names the note by title or excerpt", () => {
   expect(failing).toMatch(/role="alert"/);
   const deleting = withinDialog(<DeleteNoteConfirm view={view({ pendingDelete: item("n1"), deleting: true })} actions={actions()} />);
   expect(deleting).toContain("删除中…");
+});
+
+test("main panels carry the shared subpage language: panel classes, field input, focus and 690px rules", () => {
+  const markup = html(<NotesPageView view={view({ items: [item("n1")] })} actions={actions()} />);
+  expect(markup).toMatch(/class="[^"]*\bprompt-filter\b/);
+  expect(markup).toMatch(/class="[^"]*\bprompt-panel\b[^"]*\bprompt-card\b/);
+  expect(markup).toMatch(/<input[^>]*class="[^"]*\bfield\b/);
+  // 断点：双栏只在 lg 展开（列各自 min-w-0），文档页并排在 ≤940px 收成单列。
+  expect(markup).toMatch(/class="[^"]*\bmin-w-0\b[^"]*\blg:col-span-7\b/);
+  // CSS 审查：面板语言（圆角 surface / field / 焦点轮廓）与 690px 输入字号随类名落在 index.css。
+  const css = readFileSync(new URL("../../../src/index.css", import.meta.url), "utf8");
+  expect(css).toMatch(/\.notes-surface \.prompt-card[\s\S]{0,120}?border-radius: 20px/);
+  expect(css).toMatch(/\.notes-surface :is\(input, textarea\):focus-visible[\s\S]{0,80}{[^}]*outline: 2px solid var\(--ring\)/);
+  expect(css).toMatch(/@media \(max-width: 690px\)[^{]*{[^}]*?\.notes-surface :is\(input, textarea, \.field\)[^}]*?font-size: 16px/);
+  expect(css).toMatch(/@media \(max-width: 940px\)[^{]*{[^}]*\.library-layout \{ grid-template-columns: minmax\(0, 1fr\)/);
 });
 
 test("preview: example notes render with disabled mutations, zero construction, zero fetch", () => {

@@ -40,7 +40,7 @@ export function AssistantModeTabs() {
     ? "/chat"
     : (window.location.hash.slice(1).split("?")[0] || "/");
   return (
-    <nav className="assistant-mode-tabs" aria-label="助手模式">
+    <nav className="assistant-mode-tabs switcher-pill" aria-label="助手模式">
       {ASSISTANT_TABS.map(({ path, label }) => (
         <button key={path} type="button" aria-pressed={current === path}
           onClick={() => { window.location.hash = path; }}>{label}</button>

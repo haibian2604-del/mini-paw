@@ -134,3 +134,46 @@ test("navigation display switches are removed from the settings page", () => {
   expect(html).not.toContain("activity-nav-switch");
   expect(html).not.toContain("侧边栏与界面偏好");
 });
+
+test("model form inputs use the shared field language", () => {
+  const html = renderToStaticMarkup(<SettingsPage preview />);
+  expect(html.match(/class="[^"]*\bfield\b/g)?.length).toBeGreaterThanOrEqual(3);
+});
+
+test("layout columns are min-width-safe and collapse below xl", () => {
+  const html = renderToStaticMarkup(<SettingsPage preview />);
+  expect(html).toContain("xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]");
+  expect(html).toContain('class="work-pane min-w-0 space-y-5"');
+});
+
+test("a successful save confirms with a status announcement", async () => {
+  await act(async () => root.render(<SettingsPage />));
+  await click("保存配置");
+  const status = host.querySelector('p[role="status"]');
+  expect(status?.textContent).toContain("配置已保存");
+});
+
+test("a failed save surfaces the error with role alert", async () => {
+  fetchMock.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url === "/api/settings") return Response.json(settings);
+    if (url === "/api/settings/model") return Response.json({ error: { message: "密钥无效，保存被拒绝。" } }, { status: 400 });
+    return Response.json({});
+  });
+  await act(async () => root.render(<SettingsPage />));
+  await click("保存配置");
+  expect(host.querySelector('p[role="alert"]')?.textContent).toContain("密钥无效，保存被拒绝。");
+});
+
+test("a failed backup is announced as an alert instead of a neutral status", async () => {
+  fetchMock.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url === "/api/settings") return Response.json(settings);
+    if (url === "/api/settings/workspace/backup") return Response.json({ error: { message: "备份写入失败。" } }, { status: 500 });
+    return Response.json({});
+  });
+  await act(async () => root.render(<SettingsPage />));
+  await click("导出备份快照");
+  await click("确认下载");
+  expect(host.querySelector('p[role="alert"]')?.textContent).toContain("备份写入失败。");
+});

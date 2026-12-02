@@ -143,7 +143,7 @@ export function NotesPageView({ view, actions, preview }: { view: NotesView; act
       <div className="prompt-filter space-y-3">
         <div className="relative">
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-2 size-4 text-muted-foreground" />
-          <Input ref={searchInput} className="bg-white pr-10 pl-9" aria-label="搜索随记" placeholder="搜索标题、正文或标签"
+          <Input ref={searchInput} className="field pr-10 pl-9" aria-label="搜索随记" placeholder="搜索标题、正文或标签"
             maxLength={200} value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)}
             onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />
           {searchDraft && <Button size="icon-sm" variant="ghost" aria-label="清空搜索词"

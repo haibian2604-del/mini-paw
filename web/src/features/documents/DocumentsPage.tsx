@@ -315,7 +315,7 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
     {error && <p role="alert" className="text-sm text-destructive wrap-anywhere">{error}</p>}
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
     {/* 页头下的资料类型切换：全部资料 / 简报历史（列表列与预览列随两态切换）。 */}
-    <div className="library-switcher assistant-mode-tabs" role="group" aria-label="资料类型">
+    <div className="library-switcher switcher-pill" role="group" aria-label="资料类型">
       <button type="button" aria-pressed={library === "docs"} onClick={() => setLibrary("docs")}>全部资料</button>
       <button type="button" aria-pressed={library === "briefs"} onClick={() => setLibrary("briefs")}>简报历史</button>
     </div>

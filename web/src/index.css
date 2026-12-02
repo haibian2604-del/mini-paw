@@ -79,6 +79,12 @@
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
+    /* Demo 终态令牌（Task 5 从首页推广到全局）：供子页面板语言（surface/field/活动面板）共用。
+       命名避开 shadcn 的 --muted/--accent（背景语义），互不覆盖；--muted-foreground 仍按页覆盖。 */
+    --line: #e8e0e2;
+    --wash: #f2eaf6;
+    --home-muted: #69636c;
+    --home-accent: #5b496b;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
@@ -225,13 +231,12 @@ body {
 }
 .assistant-header .back-home:hover { color: var(--primary); }
 
-.library-switcher, .assistant-mode-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 9999px; background: var(--muted); }
-.library-switcher button,
-.assistant-mode-tabs button { min-height: 44px; padding: 6px 14px; border-radius: 9999px; font-size: 13px; white-space: nowrap; color: var(--muted-foreground); }
-.library-switcher button:hover,
-.assistant-mode-tabs button:hover { color: var(--primary); background: var(--card); }
-.library-switcher button[aria-pressed="true"],
-.assistant-mode-tabs button[aria-pressed="true"] { background: var(--card); color: var(--primary); font-weight: 650; box-shadow: var(--glass-shadow); }
+/* 切换器共用胶囊样式：样式只落在 .switcher-pill 一处；
+   .library-switcher / .assistant-mode-tabs 仅作语义钩子（Task 4 评审遗留：不再在元素上叠两个带样式的类）。 */
+.switcher-pill { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 9999px; background: var(--muted); }
+.switcher-pill button { min-height: 44px; padding: 6px 14px; border-radius: 9999px; font-size: 13px; white-space: nowrap; color: var(--muted-foreground); }
+.switcher-pill button:hover { color: var(--primary); background: var(--card); }
+.switcher-pill button[aria-pressed="true"] { background: var(--card); color: var(--primary); font-weight: 650; box-shadow: var(--glass-shadow); }
 
 
 .work-surface { grid-column: 2; min-width: 0; background: transparent; }
@@ -348,15 +353,10 @@ body {
   .chat-composer { max-height: 45dvh; overflow-y: auto; }
 }
 
-/* ===== 三栏首页：画布 + 最近工作（Demo 终态令牌，Task 5 推广到其余页面）===== */
+/* ===== 三栏首页：画布 + 最近工作（Demo 终态令牌已在 :root 全局落地，Task 5 推广完成）===== */
 .dashboard-surface {
-  /* 令牌作用域限定在首页表面：只定义当前真正消费的令牌（--line/--wash/--home-muted/--home-accent）。
-     --base/--ink 等 Demo 终态基色待 Task 5 统一推广时再落，避免先写不生效的值；
-     --muted-foreground 只影响文字色，shadcn 的 --muted/--accent（背景语义）不覆盖。 */
-  --line: #e8e0e2;
-  --wash: #f2eaf6;
-  --home-muted: #69636c;
-  --home-accent: #5b496b;
+  /* --line/--wash/--home-muted/--home-accent 已提升到 :root；
+     这里只保留首页文字色的覆盖（shadcn 的 --muted/--accent 背景语义不覆盖）。 */
   --muted-foreground: #69636c;
   background:
     radial-gradient(ellipse at 82% 104%, #ffe8e2, transparent 39%),
@@ -478,6 +478,22 @@ body {
 .prompt-panel { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
 @media (max-width: 1023px) { .prompt-panel { position: static; max-height: none; } }
 @media (max-width: 767px) { .prompt-surface > .work-main { padding: 16px; } .prompt-card { padding: 16px; } }
+
+/* ===== 子页面板语言统一（Task 5）：随记/设置（notes-surface 同组还承载简报详情）与文档页共用 Demo 子页语言 ===== */
+/* 圆角 surface：Demo 终态 20px 圆角 + 自适应内边距，落在随记/设置的主要面板类上（小屏由 clamp 收窄，替代固定 16px）。 */
+.notes-surface .prompt-filter,
+.notes-surface .prompt-card,
+.settings-surface .work-pane {
+  border-radius: 20px;
+  padding: clamp(16px, 2.4vw, 26px);
+}
+
+/* field 输入：白底 + --line 描边 + 10px 圆角（Demo 子页语言；只覆盖外观，不覆盖内边距/高度等行为样式）。 */
+.work-main .field {
+  border-color: var(--line);
+  border-radius: 10px;
+  background: white;
+}
 
 
 
@@ -723,4 +739,22 @@ html:has(.library-layout) { scrollbar-gutter: stable; }
 @media (max-width: 940px) {
   .library-layout { grid-template-columns: minmax(0, 1fr); }
   .documents-preview { position: static; min-height: 0; max-height: none; }
+}
+
+/* ===== 子页焦点与 690px 输入字号（随记/设置，Demo 子页语言；与全局 :focus 阴影方案同一令牌）===== */
+/* 键盘聚焦统一为 2px focus-visible 轮廓（覆盖上面 :focus 的 border+box-shadow 方案，鼠标聚焦不受影响）。 */
+.notes-surface :is(input, textarea):focus-visible,
+.settings-surface :is(input, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+/* ≤690px 输入字号 16px：避免 iOS 聚焦自动放大。 */
+@media (max-width: 690px) {
+  .notes-surface :is(input, textarea, .field),
+  .settings-surface :is(input, textarea, .field) { font-size: 16px; }
+}
+@media (forced-colors: active) {
+  .notes-surface :is(input, textarea):focus-visible,
+  .settings-surface :is(input, textarea):focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
 }
