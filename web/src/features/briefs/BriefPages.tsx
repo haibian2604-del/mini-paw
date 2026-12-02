@@ -52,13 +52,18 @@ function BriefList({ briefs, path, onOpen }: { briefs: Brief[]; path: string; on
   </Table>;
 }
 
-function BriefReader({ brief, preview, onRemoved }: { brief: Brief; preview: boolean; onRemoved: (id: string) => void }) {
+function BriefReader({ brief, preview, onRemoved, focusTitle }: {
+  brief: Brief; preview: boolean; onRemoved: (id: string) => void; focusTitle?: boolean;
+}) {
   const [selected, setSelected] = useState("");
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const title = useRef<HTMLHeadingElement>(null);
   const ready = status(brief) === "completed" && !!brief.markdown;
+  // 资料页内嵌时：打开简报后焦点落到预览标题（键盘可达）；详情路由不抢 App 的标题焦点。
+  useEffect(() => { if (focusTitle) title.current?.focus(); }, [focusTitle]);
   function reveal(id: string) {
     setSelected(id);
     document.getElementById(`brief-source-${id}`)?.focus();
@@ -80,7 +85,7 @@ function BriefReader({ brief, preview, onRemoved }: { brief: Brief; preview: boo
   }
   return <article className="min-w-0 space-y-4" aria-label="简报详情">
     <header className="space-y-2 border-b pb-3">
-      <h2 className="pane-title wrap-anywhere">{brief.title}</h2>
+      <h2 ref={title} tabIndex={-1} className="pane-title wrap-anywhere">{brief.title}</h2>
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span className="work-tag">{statusLabels[status(brief)]}</span>
         <time dateTime={brief.date}>{new Date(brief.date).toLocaleString("zh-CN")}</time>
@@ -146,15 +151,16 @@ function BriefReader({ brief, preview, onRemoved }: { brief: Brief; preview: boo
   </article>;
 }
 
-function HistorySection({ history, path, onOpen, emptyHint }: {
-  history: ReturnType<typeof useBriefHistory>; path: string; onOpen?: (brief: Brief) => void; emptyHint?: string;
+// 简报历史列表列（搜索 + 状态筛选 + 列表）：className 由宿主布局给（如 BriefWorkspace 的 12 栏跨列）。
+export function BriefHistoryList({ history, path, onOpen, emptyHint, className = "" }: {
+  history: ReturnType<typeof useBriefHistory>; path: string; onOpen?: (brief: Brief) => void; emptyHint?: string; className?: string;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "completed" | "running">("all");
   const needle = query.trim().toLowerCase();
   const items = history.briefs.filter((brief) => (filter === "all" || status(brief) === filter)
     && [brief.title, ...brief.sources.map(({ name }) => name)].some((value) => value.toLowerCase().includes(needle)));
-  return <section className="min-w-0 space-y-3 lg:col-span-7" aria-label="生成历史">
+  return <section className={`min-w-0 space-y-3 ${className}`} aria-label="简报历史">
     <div className="prompt-filter space-y-3">
       <div className="relative">
         <Search className="pointer-events-none absolute top-2 left-3 size-4 text-muted-foreground" aria-hidden="true" />
@@ -179,7 +185,8 @@ function HistorySection({ history, path, onOpen, emptyHint }: {
   </section>;
 }
 
-// 资料页内的简报历史：列表与阅读器都在当前页打开，不再跳转独立简报路由。
+// 资料页内嵌的简报历史：输出「列表 + 阅读器」两个并列面板，由父级 .library-layout 摆放；
+// 不再自带 section 头部包装（页头交给切换器），列表与阅读器都在当前页打开。
 export function BriefHistory({ history, preview }: {
   history: ReturnType<typeof useBriefHistory>; preview: boolean;
 }) {
@@ -201,23 +208,17 @@ export function BriefHistory({ history, preview }: {
       },
     );
   }
-  return <section className="space-y-4" aria-label="简报历史">
-    <header className="prompt-header">
-      <div><h2 className="text-[28px] font-semibold leading-tight">简报历史</h2>
-        <p className="mt-1 text-sm text-muted-foreground">查看已生成的简报正文、核对来源并下载 Markdown；选择本轮资料后即可生成新简报。</p></div>
-    </header>
-    <div className="grid items-start gap-4 lg:grid-cols-12">
-      <HistorySection history={history} path="/documents" onOpen={open} emptyHint="还没有简报。在左侧选择资料并核对片段后生成。" />
-      <aside className="prompt-card prompt-panel min-w-0 scroll-mt-3 lg:col-span-5" aria-label="简报阅读">
-        {selected?.error ? <p role="alert" className="text-sm">{selected.error} <Button size="sm" variant="ghost" onClick={history.retry}>重试</Button></p>
-          : selected && !selected.brief ? <p role="status" className="text-sm">正在读取简报…</p>
-            : selected?.brief ? <BriefReader key={selected.brief.id} brief={selected.brief} preview={preview} onRemoved={(id) => {
-              history.remove(id);
-              setSelected(undefined);
-            }} /> : <p className="py-6 text-center text-sm text-muted-foreground">选择左侧简报，查看正文与引用来源。</p>}
-      </aside>
-    </div>
-  </section>;
+  return <>
+    <BriefHistoryList history={history} path="/documents" onOpen={open} emptyHint="还没有简报。在左侧选择资料并核对片段后生成。" />
+    <aside className="prompt-card prompt-panel min-w-0 scroll-mt-3" aria-label="简报阅读">
+      {selected?.error ? <p role="alert" className="text-sm">{selected.error} <Button size="sm" variant="ghost" onClick={history.retry}>重试</Button></p>
+        : selected && !selected.brief ? <p role="status" className="text-sm">正在读取简报…</p>
+          : selected?.brief ? <BriefReader key={selected.brief.id} brief={selected.brief} preview={preview} focusTitle onRemoved={(id) => {
+            history.remove(id);
+            setSelected(undefined);
+          }} /> : <p className="py-6 text-center text-sm text-muted-foreground">选择左侧简报，查看正文与引用来源。</p>}
+    </aside>
+  </>;
 }
 
 export function BriefWorkspace({ path, history, sources, preview }: {
@@ -234,7 +235,7 @@ export function BriefWorkspace({ path, history, sources, preview }: {
       <a className={buttonVariants()} href={newHref}><Plus />新建简报</a>
     </header>
     <div className="grid items-start gap-4 lg:grid-cols-12">
-      <HistorySection history={history} path={path} />
+      <BriefHistoryList history={history} path={path} className="lg:col-span-7" />
       <aside ref={panel} className="prompt-card prompt-panel min-w-0 scroll-mt-3 lg:col-span-5" aria-label="简报阅读与新建">
         {path === "/briefs/new" ? <BriefComposer sources={sources} preview={preview} onRefresh={history.retry} onComplete={(brief) => {
           history.completed(brief);

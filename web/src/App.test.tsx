@@ -116,9 +116,12 @@ test("the documents route keeps mounting the documents page even with an in-page
   // DocumentsPage 挂载（懒加载 + 数据加载后出现「添加文件」入口）。
   expect(host.textContent).toContain("添加文件");
   expect(host.textContent).not.toContain("功能已下线");
-  // 简报历史在查询路由下也要加载：请求发出并越过 loading 态。
+  // 简报历史在查询路由下也要加载：请求发出并越过 loading 态（列表收在「简报历史」切换态里）。
   expect(fetchMock.mock.calls.some(([input]) => String(input) === "/api/briefs")).toBe(true);
   expect(host.textContent).not.toContain("正在读取简报历史");
+  const group = host.querySelector("[aria-label='资料类型']")!;
+  const briefsTab = [...group.querySelectorAll("button")].find((button) => button.textContent === "简报历史") as HTMLElement;
+  await click(briefsTab);
   expect(host.textContent).toContain("还没有简报");
 });
 
@@ -268,7 +271,8 @@ test("documents 带入对话 carries the confirmed sources into a fresh chat", a
   expect(host.textContent).toContain("今天，有什么想一起解决？");
 });
 
-test("新建对话 starts a blank chat flow, not a prefilled one", async () => {  await renderApp();
+test("新建对话 starts a blank chat flow, not a prefilled one", async () => {
+  await renderApp();
   await setTextarea(homeInput(), "这条草稿不应被带进新建对话");
   await click([...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "新建对话")!);
   await act(async () => { await Promise.resolve(); });

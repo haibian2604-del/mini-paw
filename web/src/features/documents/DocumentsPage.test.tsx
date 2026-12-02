@@ -2,8 +2,18 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, vi } from "vitest";
+import type { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { ALL_FOLDER_ID, archiveUrl, DocumentsPage, exampleFolders, folderRows, importUrl, ROOT_FOLDER_ID, trashUrl, uploadFolderId, type Folder } from "./DocumentsPage";
+
+type History = ReturnType<typeof useBriefHistory>;
+// 单测桩：只覆盖列表展示所需的字段；briefs 模式不发详情请求（未点击行）。
+const briefHistoryStub = {
+  briefs: [{ id: "b1", title: "示例简报", date: "2026-11-22T12:00:00", status: "completed" as const, sources: [], markdown: "## 正文", summary: "" }],
+  listError: "", loading: false, retry() {}, remove() {}, completed() {},
+} as unknown as History;
 
 const folders: Folder[] = [
   { id: ROOT_FOLDER_ID, parent_id: null, name: "未分类", document_count: 3 },
@@ -37,7 +47,7 @@ test("trashUrl targets the trashed listing of the current folder, aggregate uses
 
 test("preview renders flat example folders, fixed entries and the selection drawer trigger with zero requests", () => {
   // SSR 不跑 useEffect；预览分支只返回示例数据，fetch 只出现在事件回调里，静态渲染即证明零请求。
-  const markup = renderToStaticMarkup(<DocumentsPage preview onContinue={() => undefined} />);
+  const markup = renderToStaticMarkup(<DocumentsPage preview onContinue={() => undefined} history={briefHistoryStub} />);
   expect(markup).toContain("全部资料");
   expect(markup).toContain("未分类");
   expect(markup).toContain("产品设计");
@@ -61,11 +71,11 @@ const docs = [
 ];
 const chunk = { index: 1, characters: 4, text: "片段内容" };
 
-function mockFetch(calls: Array<{ path: string; init?: RequestInit }>, overrides: Record<string, () => Response | Promise<Response>> = {}) {
+function mockFetch(calls: Array<{ path: string; init?: RequestInit }>, overrides: Record<string, (path: string, init?: RequestInit) => Response | Promise<Response>> = {}) {
   return vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
     const override = overrides[path];
-    if (override) return override();
+    if (override) return override(path, init);
     if (path.startsWith("/api/documents?trash=1")) return Response.json({ items: [] });
     if (path === "/api/documents") return Response.json({ items: docs });
     if (path === "/api/sources") return Response.json({
@@ -80,13 +90,13 @@ function mockFetch(calls: Array<{ path: string; init?: RequestInit }>, overrides
   });
 }
 
-async function setup(overrides: Record<string, () => Response | Promise<Response>> = {}) {
+async function setup(overrides: Record<string, (path: string, init?: RequestInit) => Response | Promise<Response>> = {}, focusDocument?: string) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const calls: Array<{ path: string; init?: RequestInit }> = [];
   vi.stubGlobal("fetch", mockFetch(calls, overrides));
   const host = document.body.appendChild(document.createElement("div"));
   const created = createRoot(host);
-  const rendered = <DocumentsPage preview={false} onContinue={() => undefined} />;
+  const rendered = <DocumentsPage preview={false} onContinue={() => undefined} history={briefHistoryStub} focusDocument={focusDocument} />;
   await act(async () => created.render(rendered));
   // 等首轮扫描完成。
   await act(async () => {});
@@ -100,6 +110,16 @@ async function setup(overrides: Record<string, () => Response | Promise<Response
     await act(async () => button!.click());
     await act(async () => {});
   };
+  const setInput = async (selector: string, value: string, scope: ParentNode = document) => {
+    const input = scope.querySelector<HTMLInputElement>(selector)!;
+    expect(input, selector).toBeDefined();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {});
+  };
+  const setDialogInput = async (value: string) => setInput("input", value, document.querySelector("[role=\"dialog\"]")!);
   const changeSelect = async (label: string, value: string, scope: ParentNode = document) => {
     const select = [...scope.querySelectorAll("select")].find((item) => item.getAttribute("aria-label") === label);
     expect(select, label).toBeDefined();
@@ -120,7 +140,7 @@ async function setup(overrides: Record<string, () => Response | Promise<Response
     await act(async () => {});
   };
   return {
-    calls, host, click, changeSelect, upload,
+    calls, host, click, setInput, setDialogInput, changeSelect, upload,
     cleanup: async () => {
       await act(async () => created.unmount());
       host.remove();
@@ -279,21 +299,52 @@ test("selecting visible documents loads their first chunks and the bulk bar can 
   } finally { await cleanup(); }
 });
 
+test("row click drives the preview column, highlights the row and focuses the preview title", async () => {
+  const { host, click, cleanup } = await setup();
+  try {
+    await click("预览 notes/root-a.md");
+    const preview = host.querySelector('[aria-label="切片与预览"]')!;
+    expect(preview.textContent).toContain("根资料.md");
+    expect(preview.textContent).toContain("片段内容");
+    const pressed = host.querySelectorAll('.document-name[aria-pressed="true"]');
+    expect(pressed).toHaveLength(1);
+    expect(pressed[0]!.getAttribute("aria-label")).toBe("预览 notes/root-a.md");
+    // 预览标题可聚焦：行点击后焦点落在预览列标题上。
+    const title = preview.querySelector("h3[tabindex='-1']")!;
+    expect(document.activeElement).toBe(title);
+    await click("预览 notes/product-b.md");
+    expect(preview.textContent).toContain("产品笔记.md");
+    expect(host.querySelectorAll('.document-name[aria-pressed="true"]')).toHaveLength(1);
+    expect(host.querySelector('.document-name[aria-pressed="true"]')!.getAttribute("aria-label")).toBe("预览 notes/product-b.md");
+  } finally { await cleanup(); }
+});
+
+test("focusDocument opens the named document's preview; unknown names are ignored", async () => {
+  const { host, calls, cleanup } = await setup({}, "notes/product-b.md");
+  try {
+    const preview = host.querySelector('[aria-label="切片与预览"]')!;
+    expect(preview.textContent).toContain("产品笔记.md");
+    expect(host.querySelector('.document-name[aria-pressed="true"]')!.getAttribute("aria-label")).toBe("预览 notes/product-b.md");
+    expect(calls.filter(({ path }) => path.endsWith("/chunks"))).toHaveLength(1);
+  } finally { await cleanup(); }
+  const quiet = await setup({}, "不存在的资料.md");
+  try {
+    expect(quiet.host.querySelector('.document-name[aria-pressed="true"]')).toBeNull();
+    expect(quiet.calls.filter(({ path }) => path.endsWith("/chunks"))).toHaveLength(0);
+    expect(quiet.host.querySelector('[aria-label="切片与预览"]')!.textContent).toContain("在左侧选择");
+  } finally { await quiet.cleanup(); }
+});
+
 test("document preview opens its real chunks and can select a chunk", async () => {
   const { host, click, cleanup } = await setup();
   try {
-    await click("切片 notes/product-b.md");
+    await click("预览 notes/product-b.md");
     const preview = host.querySelector('[aria-label="切片与预览"]')!;
     expect(preview.textContent).toContain("产品笔记.md");
     expect(preview.textContent).toContain("片段内容");
     await click("引用此片段", preview);
     expect(host.textContent).toContain("本轮选材 1 / 4");
     expect(preview.textContent).toContain("已选片段");
-    expect(preview.classList.contains("is-open")).toBe(true);
-    await click("关闭切片预览", preview);
-    expect(preview.classList.contains("is-open")).toBe(false);
-    await click("切片与预览");
-    expect(preview.classList.contains("is-open")).toBe(true);
   } finally { await cleanup(); }
 });
 
@@ -303,10 +354,10 @@ test("preview loading keeps the list interactive and a late response cannot repl
   const pending = new Promise<Response>((resolve) => { finish = resolve; });
   const { host, click, cleanup } = await setup({ "/api/documents/d1/chunks": () => pending });
   try {
-    await click("切片 notes/root-a.md");
+    await click("预览 notes/root-a.md");
     expect(host.textContent).toContain("正在加载切片");
-    expect((host.querySelector('[aria-label="切片 notes/product-b.md"]') as HTMLButtonElement).disabled).toBe(false);
-    await click("切片 notes/product-b.md");
+    expect((host.querySelector('[aria-label="预览 notes/product-b.md"]') as HTMLButtonElement).disabled).toBe(false);
+    await click("预览 notes/product-b.md");
     await act(async () => { finish(Response.json({ items: [chunk], truncated: false })); await pending; });
     const preview = host.querySelector('[aria-label="切片与预览"]')!;
     expect(preview.textContent).toContain("产品笔记.md");
@@ -314,8 +365,80 @@ test("preview loading keeps the list interactive and a late response cannot repl
   } finally { await cleanup(); }
 });
 
+test("the library switcher swaps the list column and keeps searches independent", async () => {
+  const { host, click, setInput, cleanup } = await setup();
+  try {
+    const group = host.querySelector('[aria-label="资料类型"]')!;
+    const pressed = () => [...group.querySelectorAll("button")].map((button) => [button.textContent, button.getAttribute("aria-pressed")]);
+    expect(pressed()).toEqual([["全部资料", "true"], ["简报历史", "false"]]);
+    // 资料搜索只作用于文档列表（搜索匹配文件名 / 标签）。
+    await setInput('input[aria-label="搜索文件名"]', "weekly");
+    expect(host.textContent).toContain("周报.md");
+    expect(host.textContent).not.toContain("根资料.md");
+    // 切到简报历史：列表列换成简报列表，资料查询不影响简报。
+    await click("简报历史", group);
+    expect(pressed()).toEqual([["全部资料", "false"], ["简报历史", "true"]]);
+    const briefs = host.querySelector('[aria-label="简报历史"]')!;
+    expect(briefs.textContent).toContain("示例简报");
+    expect((briefs.querySelector("input") as HTMLInputElement).value).toBe("");
+    // 切回资料视图：原查询保留，仍然只有周报。
+    await click("全部资料", group);
+    expect((host.querySelector('input[aria-label="搜索文件名"]') as HTMLInputElement).value).toBe("weekly");
+    expect(host.textContent).not.toContain("根资料.md");
+  } finally { await cleanup(); }
+});
+
+test("folder management keeps its request shapes for create, rename and delete", async () => {
+  let created = false;
+  const treeItems = () => created
+    ? [...tree, { id: "f9", parent_id: ROOT_FOLDER_ID, name: "测试目录", document_count: 0 }]
+    : tree;
+  const { host, calls, click, setDialogInput, cleanup } = await setup({
+    "/api/document-folders": (_path, init) => {
+      if (init?.method === "POST") {
+        created = true;
+        return Response.json({ id: "f9", parent_id: ROOT_FOLDER_ID, name: "测试目录", document_count: 0 });
+      }
+      return Response.json({ items: treeItems() });
+    },
+    "/api/document-folders/f1": (_path, init) => init?.method === "PATCH"
+      ? Response.json({ id: "f1", parent_id: ROOT_FOLDER_ID, name: "产品设计改名", document_count: 2 })
+      : Response.json({}),
+    "/api/document-folders/f9": (_path, init) => {
+      if (init?.method === "DELETE") { created = false; return Response.json({}); }
+      throw new Error(`unexpected ${init?.method}`);
+    },
+  });
+  try {
+    // 新建：POST body 只带名称。
+    await click("新建文件夹");
+    await setDialogInput("测试目录");
+    await click("创建", document.querySelector('[role="dialog"]')!);
+    expect(calls.some(({ path, init }) => path === "/api/document-folders" && init?.method === "POST"
+      && JSON.parse(init.body as string).name === "测试目录")).toBe(true);
+    expect(host.textContent).toContain("测试目录");
+    // 改名：PATCH body 只带 name。
+    await click("改名 产品设计");
+    await setDialogInput("产品设计改名");
+    await click("保存", document.querySelector('[role="dialog"]')!);
+    const patch = calls.find(({ path, init }) => path === "/api/document-folders/f1" && init?.method === "PATCH")!;
+    expect(JSON.parse(patch.init!.body as string)).toEqual({ name: "产品设计改名" });
+    // 删除空目录：DELETE 落在具体目录 ID 上。
+    await click("删除 测试目录");
+    expect(calls.some(({ path, init }) => path === "/api/document-folders/f9" && init?.method === "DELETE")).toBe(true);
+  } finally { await cleanup(); }
+});
+
+test("the library layout is two columns on desktop and stacks vertically below 940px", () => {
+  const css = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
+  expect(css).toMatch(/\.library-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(0,\s*1\.25fr\)/);
+  // 窄屏（≤940px）：单列纵向（列表上、预览下）。
+  const narrow = css.split("@media (max-width: 940px)").slice(1).map((part) => part.split("@media")[0]);
+  expect(narrow.some((block) => block.includes(".library-layout") && block.includes("grid-template-columns: minmax(0, 1fr);"))).toBe(true);
+});
+
 test("file-list format badges keep the resume-format pill classes", () => {
-  const markup = renderToStaticMarkup(<DocumentsPage preview onContinue={() => undefined} />);
+  const markup = renderToStaticMarkup(<DocumentsPage preview onContinue={() => undefined} history={briefHistoryStub} />);
   expect(markup).toContain("resume-format resume-format-md");
   expect(markup).toContain("resume-format-pdf");
 });

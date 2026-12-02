@@ -50,21 +50,37 @@ afterEach(async () => {
   cleanups = [];
 });
 
-test("documents page shows brief history with saved briefs", async () => {
+async function switchToBriefs(host: HTMLElement) {
+  const group = host.querySelector("[aria-label='资料类型']")!;
+  const button = [...group.querySelectorAll("button")].find((node) => node.textContent === "简报历史") as HTMLElement;
+  await act(async () => button.click());
+  await act(async () => { await Promise.resolve(); });
+}
+
+test("documents page hosts a docs/briefs switcher with the brief list behind 简报历史", async () => {
   const { host, cleanup } = await renderAt("#/documents");
   cleanups.push(cleanup);
+  const group = host.querySelector("[aria-label='资料类型']")!;
+  const pressed = () => [...group.querySelectorAll("button")].map((button) => [button.textContent, button.getAttribute("aria-pressed")]);
+  // 默认「全部资料」态；简报历史收在切换器后面。
+  expect(pressed()).toEqual([["全部资料", "true"], ["简报历史", "false"]]);
+  expect(host.querySelector("[aria-label='简报历史']")).toBeNull();
+  await switchToBriefs(host);
+  expect(pressed()).toEqual([["全部资料", "false"], ["简报历史", "true"]]);
   expect(host.querySelector("[aria-label='简报历史']")).toBeTruthy();
   expect(host.textContent).toContain("工作站需求整理");
 });
 
-test("brief history on documents opens 正文, 来源 and 下载 Markdown", async () => {
+test("brief history on documents opens 正文, 来源 and 下载 Markdown in the preview column", async () => {
   const { host, cleanup } = await renderAt("#/documents");
   cleanups.push(cleanup);
+  await switchToBriefs(host);
   const row = [...host.querySelectorAll("table button, table a")].find((node) => node.textContent?.includes("工作站需求整理")) as HTMLElement;
   expect(row).toBeTruthy();
   await act(async () => row.click());
   await act(async () => { await Promise.resolve(); });
-  expect(host.textContent).toContain("首版工作流");
+  const reader = host.querySelector("[aria-label='简报阅读']")!;
+  expect(reader.textContent).toContain("首版工作流");
   expect(host.querySelector("[aria-label='引用来源明细']")).toBeTruthy();
   expect([...host.querySelectorAll("button")].some((button) => button.textContent?.includes("下载 Markdown"))).toBe(true);
 });
@@ -74,6 +90,7 @@ test("legacy /briefs list link lands on documents brief history", async () => {
   cleanups.push(cleanup);
   await act(async () => { await Promise.resolve(); });
   expect(window.location.hash).toBe("#/documents");
+  await switchToBriefs(host);
   expect(host.querySelector("[aria-label='简报历史']")).toBeTruthy();
   expect(host.textContent).toContain("工作站需求整理");
 });
@@ -97,6 +114,7 @@ test("/briefs/:id detail still renders 正文 and download", async () => {
 test("preview mode renders documents brief history without crashing", async () => {
   const { host, cleanup } = await renderAt("#/documents", true);
   cleanups.push(cleanup);
+  await switchToBriefs(host);
   expect(host.querySelector("[aria-label='简报历史']")).toBeTruthy();
   expect(host.textContent).toContain("个人工作站需求整理");
 });
@@ -117,6 +135,7 @@ test("a failed detail fetch on documents shows the error with a retry button", a
   try {
     await act(async () => root.render(<App />));
     await act(async () => { await Promise.resolve(); });
+    await switchToBriefs(host);
     const row = [...host.querySelectorAll("table a")].find((node) => node.textContent?.includes("工作站需求整理")) as HTMLElement;
     await act(async () => row.click());
     await act(async () => { await Promise.resolve(); });

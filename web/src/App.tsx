@@ -2,7 +2,7 @@ import { acceptHashChange } from "@/lib/useHashLeaveGuard";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Dashboard } from "@/features/dashboard/Dashboard";
 import { buttonVariants } from "@/components/ui/button";
-import { BriefHistory, BriefWorkspace } from "@/features/briefs/BriefPages";
+import { BriefWorkspace } from "@/features/briefs/BriefPages";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { useLoad } from "@/lib/api";
 import { PromptPage } from "@/features/prompts/PromptPage";
@@ -112,14 +112,14 @@ export default function App() {
           {route === "/" && <Dashboard briefs={briefs} preview={preview} health={health} briefHistory={history}
             recentOpen={recentOpen} onHandoff={handleHandoff} onRecentClose={() => setRecentOpen(false)}
             homeComposer={homeComposer} onHomeComposerChange={setHomeComposer} />}
-          {route === "/documents" && <>
-            <DocumentsPage preview={preview} onContinue={(target, sources) => {
+          {route === "/documents" && <DocumentsPage preview={preview} history={history}
+            // 「最近工作 · 资料」深链：doc 查询经 handoff 注入，进入页面后定位预览。
+            focusDocument={handoff?.kind === "document" ? handoff.name : undefined}
+            onContinue={(target, sources) => {
               if (target === "brief") { setConfirmed(sources); location.hash = "/briefs/new"; }
               // 带入 Chat 与首页 composer 走同一条 handoff 通道（片段已确认，goal 留空）。
               else { handleHandoff({ kind: "composer", mode: "chat", goal: "", sources }); location.hash = "/chat"; }
-            }} />
-            <BriefHistory history={history} preview={preview} />
-          </>}
+            }} />}
           {/* handoff 挂载时经 props 注入目标子视图，离开目标路由时已在上面丢弃。 */}
           {/* Chat 的 initialGoal 刻意按真值过滤：新建对话/资料带入是「无 goal」交接（goal 为空时不注入），
               ChatPage 里存储草稿通道只在无 props goal 时生效，空 goal 不能把它压掉。 */}

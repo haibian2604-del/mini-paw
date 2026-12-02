@@ -6,6 +6,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type Document } from "@/lib/api";
+import { BriefHistory } from "@/features/briefs/BriefPages";
+import type { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { exampleDocuments } from "@/features/workspace/examples";
 import type { ConfirmedSource } from "./SourcePicker";
 
@@ -44,8 +46,11 @@ const tabs = [
   { id: "all", label: "全部资料" }, { id: "archived", label: "已归档 · 可引用" }, { id: "new", label: "待归档新文件" },
 ];
 
-export function DocumentsPage({ preview, onContinue }: {
+export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
   preview: boolean; onContinue: (target: "brief" | "chat", sources: ConfirmedSource[]) => void;
+  history: ReturnType<typeof useBriefHistory>;
+  // 「最近工作 · 资料」深链：进入页面时定位到对应资料并打开预览。
+  focusDocument?: string;
 }) {
   const [files, setFiles] = useState<LocalFile[]>(preview ? [...exampleDocuments] : []);
   const [catalog, setCatalog] = useState<DocumentRow[]>(preview ? exampleDocuments.map(({ name }, index) => ({
@@ -63,11 +68,14 @@ export function DocumentsPage({ preview, onContinue }: {
   const [tab, setTab] = useState("all");
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState("");
+  // 资料类型切换：全部资料 / 简报历史（两态列表与预览列共用一页布局）。
+  const [library, setLibrary] = useState<"docs" | "briefs">("docs");
+  // 当前预览的资料（按 relative_path）；行点击切换，预览列只显示这一份。
   const [expanded, setExpanded] = useState<string>();
-  const [previewOpen, setPreviewOpen] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const previewRequest = useRef(0);
+  const previewTitle = useRef<HTMLHeadingElement>(null);
   const [tagEditor, setTagEditor] = useState<string>();
   const [newTag, setNewTag] = useState("");
   const [chunks, setChunks] = useState<Record<string, ChunkList>>({});
@@ -195,7 +203,7 @@ export function DocumentsPage({ preview, onContinue }: {
 
   async function openPreview(document: DocumentRow) {
     const request = ++previewRequest.current;
-    setExpanded(document.relative_path); setPreviewOpen(true); setPreviewError("");
+    setExpanded(document.relative_path); setPreviewError("");
     setPreviewLoading(!chunks[document.id]);
     try { await loadChunks(document); }
     catch (problem) {
@@ -204,6 +212,23 @@ export function DocumentsPage({ preview, onContinue }: {
       if (previewRequest.current === request) setPreviewLoading(false);
     }
   }
+
+  // 行点击切换预览后聚焦预览标题（键盘可达）；标题在加载期间就渲染，切行立即聚焦。
+  useEffect(() => {
+    if (library === "docs" && expanded) previewTitle.current?.focus();
+  }, [expanded, library]);
+
+  // 「最近工作 · 资料」深链：定位到对应资料并打开预览；找不到（已删除/已改名）就忽略。
+  // 每个目标只消费一次，避免后续扫描把用户手动切换的预览拉回深链资料。
+  const consumedFocus = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!focusDocument || consumedFocus.current === focusDocument) return;
+    const document = byName.get(focusDocument) ?? catalog.find((item) => docName(item) === focusDocument);
+    if (!document) return;
+    consumedFocus.current = focusDocument;
+    void openPreview(document);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- byName 由 catalog 派生，避免把渲染期 Map 当依赖。
+  }, [focusDocument, catalog]);
 
   function choose(name: string, checked: boolean, chunk?: Chunk) {
     if (!checked) { setSelected((items) => items.filter((item) => item.name !== name)); return; }
@@ -287,7 +312,14 @@ export function DocumentsPage({ preview, onContinue }: {
         }} />
     {error && <p role="alert" className="text-sm text-destructive wrap-anywhere">{error}</p>}
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-    <div className="documents-workspace">
+    {/* 页头下的资料类型切换：全部资料 / 简报历史（列表列与预览列随两态切换）。 */}
+    <div className="library-switcher assistant-mode-tabs" role="group" aria-label="资料类型">
+      <button type="button" aria-pressed={library === "docs"} onClick={() => setLibrary("docs")}>全部资料</button>
+      <button type="button" aria-pressed={library === "briefs"} onClick={() => setLibrary("briefs")}>简报历史</button>
+    </div>
+    <div className="library-layout">
+      {library === "briefs" ? <BriefHistory history={history} preview={preview} /> : <>
+      <div className="documents-library">
       <aside className="documents-sidebar" aria-label="文件夹">
         <h3 className="documents-sidebar-label">资料状态</h3>
         <div className="documents-status-list">
@@ -321,7 +353,6 @@ export function DocumentsPage({ preview, onContinue }: {
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={preview || blocked} onClick={() => void scan()}><RefreshCw className={scanBusy ? "motion-safe:animate-spin" : ""} />{scanBusy ? "扫描中…" : "扫描本机目录"}</Button>
             <Button size="sm" disabled={preview || blocked} onClick={() => fileInput.current?.click()}><Plus />添加文件</Button>
-            <Button size="sm" variant="outline" className="documents-preview-trigger" aria-controls="document-preview" aria-expanded={previewOpen} onClick={() => setPreviewOpen(true)}>切片与预览</Button>
           </div>
         </div>
         {/* 窄屏用目录选择器替代左栏。 */}
@@ -378,7 +409,7 @@ export function DocumentsPage({ preview, onContinue }: {
               <div className="document-row-main">
               <span className={`resume-format resume-format-${format}`}>{format.toUpperCase()}</span>
               <div className="min-w-32 flex-1">
-                <button type="button" className="document-name" disabled={!available || blocked} aria-label={`切片 ${name}`} aria-expanded={expanded === name} onClick={() => {
+                <button type="button" className="document-name" disabled={!available || blocked} aria-label={`预览 ${name}`} aria-pressed={expanded === name} onClick={() => {
                   if (document) void openPreview(document);
                 }}>{displayName(name)}</button>
                 {(local?.size !== undefined || local?.updated_at !== undefined || (document && chunks[document.id])) && <p className="text-xs text-muted-foreground">
@@ -414,24 +445,31 @@ export function DocumentsPage({ preview, onContinue }: {
         })}</ul>}
         {!showTrash && <button type="button" className="document-upload-hint" disabled={preview || blocked} onClick={() => fileInput.current?.click()}><Plus className="size-4" />拖入或点击添加 PDF / Markdown 文件</button>}
       </section>
-      <aside id="document-preview" className={`documents-preview ${previewOpen ? "is-open" : ""}`} aria-label="切片与预览" onKeyDown={(event) => { if (event.key === "Escape") setPreviewOpen(false); }}>
-        <div className="documents-preview-header"><h3>切片与预览</h3><div className="flex items-center gap-1"><Button variant="ghost" size="sm" onClick={() => setDrawer(true)}>本轮选材 {selected.length} / 4</Button><Button variant="ghost" size="icon-sm" className="documents-preview-close" aria-label="关闭切片预览" onClick={() => setPreviewOpen(false)}><X /></Button></div></div>
-        {previewLoading ? <p role="status" className="documents-preview-empty">正在加载切片…</p> : previewError ? <p role="alert" className="documents-preview-empty">{previewError}</p> : expanded && byName.get(expanded) && chunks[byName.get(expanded)!.id] ? (() => {
+      <aside id="document-preview" className="documents-preview" aria-label="切片与预览">
+        <div className="documents-preview-header"><h3>切片与预览</h3><Button variant="ghost" size="sm" onClick={() => setDrawer(true)}>本轮选材 {selected.length} / 4</Button></div>
+        {expanded && byName.get(expanded) ? (() => {
           const document = byName.get(expanded)!;
           const result = chunks[document.id];
           const choice = selected.find((item) => item.name === expanded);
           return <div className="documents-preview-body">
             <p className="text-xs text-muted-foreground"><span className={`resume-format resume-format-${expanded.toLowerCase().endsWith(".pdf") ? "pdf" : "md"}`}>{expanded.toLowerCase().endsWith(".pdf") ? "PDF" : "MD"}</span>　{entries.find((entry) => entry.id === (document.folder_id ?? ROOT_FOLDER_ID))?.name ?? "未分类"}</p>
-            <h3 className="text-lg font-semibold wrap-anywhere">{displayName(expanded)}</h3>
-            <p className="documents-preview-summary">{result.truncated ? "预览" : "整篇共"} {result.items.length} 个切片{result.truncated ? " · 前 64,000 字符" : ""}</p>
-            {!result.items.length && <p className="text-sm text-muted-foreground">没有可选文字片段。</p>}
-            {result.items.map((chunk) => <article key={chunk.index} className="documents-chunk">
-              <div className="flex items-center justify-between gap-2"><span className="text-xs font-medium text-muted-foreground">片段 {chunk.index} · {chunk.characters} 字符</span><Button size="sm" variant="outline" aria-pressed={choice?.index === chunk.index} onClick={() => choose(expanded, choice?.index !== chunk.index, chunk)}>{choice?.index === chunk.index ? "已选片段" : "引用此片段"}</Button></div>
-              <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-sm leading-7">{chunk.text}</p>
-            </article>)}
+            {/* 预览标题：加载期间也渲染，行切换后立即聚焦（tabIndex=-1）。 */}
+            <h3 ref={previewTitle} tabIndex={-1} className="text-lg font-semibold wrap-anywhere">{displayName(expanded)}</h3>
+            {previewLoading ? <p role="status" className="text-sm text-muted-foreground">正在加载切片…</p>
+              : previewError ? <p role="alert" className="text-sm text-destructive">{previewError}</p>
+                : result ? <>
+                  <p className="documents-preview-summary">{result.truncated ? "预览" : "整篇共"} {result.items.length} 个切片{result.truncated ? " · 前 64,000 字符" : ""}</p>
+                  {!result.items.length && <p className="text-sm text-muted-foreground">没有可选文字片段。</p>}
+                  {result.items.map((chunk) => <article key={chunk.index} className="documents-chunk">
+                    <div className="flex items-center justify-between gap-2"><span className="text-xs font-medium text-muted-foreground">片段 {chunk.index} · {chunk.characters} 字符</span><Button size="sm" variant="outline" aria-pressed={choice?.index === chunk.index} onClick={() => choose(expanded, choice?.index !== chunk.index, chunk)}>{choice?.index === chunk.index ? "已选片段" : "引用此片段"}</Button></div>
+                    <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-sm leading-7">{chunk.text}</p>
+                  </article>)}
+                </> : null}
           </div>;
-        })() : <p className="documents-preview-empty">选择已归档的文档，查看并选取切片。</p>}
+        })() : <p className="documents-preview-empty">在左侧选择已归档的资料，查看并选取切片。</p>}
       </aside>
+      </div>
+      </>}
     </div>
     {drawer && <Dialog open onOpenChange={(open) => { if (!open) setDrawer(false); }}>
       <DrawerContent>

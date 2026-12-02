@@ -1,3 +1,6 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useLoad } from "../../lib/api";
@@ -102,4 +105,33 @@ test("the home no longer renders the command card, KPI stats or the recent-docum
   expect(markup).not.toContain("dashboard-kpi");
   expect(markup).not.toContain("#/briefs/new");
   expect(hrefs(markup)).not.toContain("#/briefs/new");
+});
+
+test("the recent documents tab annotates pending and unavailable records", async () => {
+  load.mockImplementation((url) => {
+    if (url === "/api/sources") {
+      return { refresh() {}, data: { items: [{ name: "待归档资料.md", format: "md", size: 12 }, { name: "失效资料.md", format: "md", size: 12 }] } };
+    }
+    if (url === "/api/documents") {
+      return { refresh() {}, data: { items: [{ id: "d2", relative_path: "失效资料.md", tags: [], available: false }] } };
+    }
+    return { refresh() {}, data: { items: [] } };
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<Dashboard briefs={[]} preview={false} />));
+    await act(async () => {});
+    // 切到「资料」页签：不在目录里的记录标「待归档」，available=false 标「原文件不可用」。
+    const docsTab = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "资料")!;
+    await act(async () => docsTab.click());
+    await act(async () => {});
+    expect(host.textContent).toContain("待归档资料.md");
+    expect(host.textContent).toContain("待归档");
+    expect(host.textContent).toContain("失效资料.md");
+    expect(host.textContent).toContain("原文件不可用");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });

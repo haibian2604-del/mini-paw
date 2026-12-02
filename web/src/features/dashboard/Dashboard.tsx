@@ -177,7 +177,8 @@ export function Dashboard({ briefs, preview, health: sharedHealth, briefHistory,
     const goal = draft.text.trim();
     if (preview || !goal) return;
     // 交接：goal + 已确认片段交 App 层，目标子视图挂载时消费。
-    start({ kind: "composer", mode, goal, sources: draft.sources }, handoffTarget({ kind: "composer", mode, goal, sources: draft.sources }));
+    const handoff: Handoff = { kind: "composer", mode, goal, sources: draft.sources };
+    start(handoff, handoffTarget(handoff));
   }
 
   // 「新建对话」：空目标的 composer 交接（空白流程），目标 hash 同样出自 handoffTarget。
