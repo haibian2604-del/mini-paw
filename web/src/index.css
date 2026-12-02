@@ -481,8 +481,8 @@ body {
 
 /* ===== 子页面板语言统一（Task 5，Task 6 补齐文档页）：随记/设置/文档资料落地 Demo 子页语言 ===== */
 /* notes-surface 同组还承载简报详情；文档资料页走 documents-surface（与 prompt-surface 并存于同一 div），
-   其搜索输入、目录下拉已加 .field，focus/690px 规则同批覆盖。弹窗内控件经 portal 落在 .work-shell 之外，
-   沿用 dialog-content 自己的圆角与焦点语言，不进本组。 */
+   其搜索输入、目录下拉已加 .field；focus-visible 规则覆盖文本输入，下拉沿用全局焦点样式（仅得 690px 字号）。
+   弹窗内控件经 portal 落在 .work-shell 之外，沿用 dialog-content 自己的圆角与焦点语言，不进本组。 */
 /* 圆角 surface：Demo 终态 20px 圆角 + 自适应内边距，落在随记/设置的主要面板类上（小屏由 clamp 收窄，替代固定 16px）。 */
 .notes-surface .prompt-filter,
 .notes-surface .prompt-card,

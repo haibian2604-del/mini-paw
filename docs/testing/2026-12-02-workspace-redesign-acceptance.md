@@ -1,6 +1,6 @@
 # 三栏工作台重构 · Task 6（验收与记录）验收记录（2026-12-02）
 
-- 环境：本机 macOS，git worktree `.worktrees/workspace-redesign`，分支 `feat/workspace-three-column`。验收时 Task 1–6 代码全部落地，代码停在 `bdd9cea`（「Join documents and briefs surfaces to the subpage field language」）；验收记录与本条小修随其后的提交入库，不再改代码。
+- 环境：本机 macOS，git worktree `.worktrees/workspace-redesign`，分支 `feat/workspace-three-column`。验收时 Task 1–6 代码全部落地，代码停在 `bdd9cea`（「Join documents and briefs surfaces to the subpage field language」，即 Task 5 遗留小修，先于门禁终态重跑落地）；验收记录随其后的提交入库，此后不再改代码。
 - 真实模型为 `GLM-5.3-Flash`（`key_configured: true`，`supports_reasoning: false`，经 `settings.env` 注入；`/api/settings` 实测形状见下文）。按 Task 6 约定只跑**一次**小型 plan+run、一次简报生成与一次两字 Chat 回复，控制真实模型开销。
 - **隔离声明**：两个验收实例分别跑在 **8100**（空工作台）与 **8101**（旧数据副本），`MINI_PAW_SOURCE_DIR`/`MINI_PAW_DATA_DIR` 全部指向 `/private/tmp/mp-ws-accept/`、`/private/tmp/mp-ws-old/`。真实库只经 `sqlite3 "file:…?mode=ro" .backup` 做了一次**只读备份**（源库以只读模式打开），sources 目录用 `cp -R` 副本；`~/Library/Application Support/mini-paw/` **零写入、零新行**，8000/5173 上的用户实例未启动、未触碰（验收结束时本机 8000 无监听进程，为用户原有状态，与本轮无关）。
 - Host/Origin 绕行同 2026-11-29 记录：GET 只需 `Host: 127.0.0.1:8000`，非 GET 还需 `Origin: http://127.0.0.1:8000`，否则 400 `invalid_host` / 403 `invalid_origin`；SSE 用 `curl -sN`。踩坑补录：zsh 不做单词拆分，`curl -s $H $B/…` 会把 `"Host: …"` 当成 URL 而丢 Host 头（假性 `invalid_host`），必须写 `curl -s -H "$H" …`。
@@ -58,7 +58,7 @@
 | 端点 | 结果 |
 | --- | --- |
 | `GET /api/chat/sessions` | **18** 条旧会话，按 `updated_at` 倒序；`GET /api/chat/sessions/{id}` 详情含旧 turns（抽验 d11d41b9：2 条 turn，user_text 完好）——「最近对话」与 Chat 历史抽屉的数据源不受重构影响 |
-| `GET /api/tasks` | **6** 条旧任务（awaiting_confirmation / cancelled / failed 各态俱全，其一带 `source_names: ['验收材料.md']`）；**全部 `folder_id/folder_path: null`**——本机真实库没有目录功能后的任务，计划文档假设的「tasks with folder_path」在本机不存在，如实记录；目录任务行形状由 8100 的 ③ 与 pytest `workspace tasks show the folder path snapshot…`（TaskPage.test）覆盖 |
+| `GET /api/tasks` | **6** 条旧任务（awaiting_confirmation / cancelled / failed 各态俱全，其一带 `source_names: ['验收材料.md']`）；**全部 `folder_id/folder_path: null`**——本机真实库没有目录功能后的任务，计划文档假设的「tasks with folder_path」在本机不存在，如实记录；目录任务行形状由 8100 的 ③ 与 vitest `workspace tasks show the folder path snapshot…`（TaskPage.test.tsx:312）覆盖 |
 | `GET /api/briefs` | **2** 篇旧简报（AI 日报执行摘要 2026-11-27、云模型接入验收），`status: completed`、`sources` 在场；抽验 ec52e31e 详情：`sources` S1=…md / S2=…pdf 与正文 [S1][S2] 引用一一对应，`result_markdown` 413 字符完好——来源核对与下载内容（客户端 Blob 取自该正文）通过 |
 | `GET /api/documents` + `/api/document-folders` + `?trash=1` | 2 份资料（其一在「简历资料」目录，folder_id 非根）、目录计数 1/1、回收站空——目录管理与回收站读取不受影响 |
 | `GET /api/documents/{id}/chunks` | 旧资料 chunks 预览正常（1 片段，正文完整）——「从文档带入资料」的旧数据路径可用 |
