@@ -4,9 +4,9 @@ import { getPage, navigation } from "./navigation";
 
 type Props = {
   path: string;
-  // 「最近」面板开合状态由 App 持有（Task 2 挂载面板本体），顶栏仅在首页渲染开关按钮。
-  recentOpen?: boolean;
-  onRecentToggle?: (open: boolean) => void;
+  // 「最近」面板开合状态由 App 持有，顶栏仅在首页渲染开关按钮；必备契约（Task 2 面板消费）。
+  recentOpen: boolean;
+  onRecentToggle: (open: boolean) => void;
 };
 
 export function WorkspaceNavigation({ path, recentOpen, onRecentToggle }: Props) {
@@ -75,8 +75,8 @@ export function WorkspaceNavigation({ path, recentOpen, onRecentToggle }: Props)
           </nav>}
         {path === "/" &&
           <button ref={recentButton} type="button" className="workspace-recent-toggle"
-            aria-controls="recent-panel" aria-expanded={recentOpen ?? false}
-            onClick={() => onRecentToggle?.(!recentOpen)}>
+            aria-controls="recent-panel" aria-expanded={recentOpen}
+            onClick={() => onRecentToggle(!recentOpen)}>
             最近
           </button>}
       </header>

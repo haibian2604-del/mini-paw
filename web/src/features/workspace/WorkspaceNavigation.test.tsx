@@ -4,7 +4,8 @@ import { WorkspaceNavigation } from "./WorkspaceNavigation";
 import { getPage, navigation } from "./navigation";
 
 function renderNavigation(path: string) {
-  return renderToStaticMarkup(<WorkspaceNavigation path={path} />);
+  // recentOpen/onRecentToggle 是必备契约：「最近」面板由 Task 2 的首页消费。
+  return renderToStaticMarkup(<WorkspaceNavigation path={path} recentOpen={false} onRecentToggle={() => {}} />);
 }
 
 function railMarkup(markup: string) {

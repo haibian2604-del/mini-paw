@@ -14,6 +14,7 @@ import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { assistantBase } from "@/features/workspace/assistantTabs";
 import { getPage, offlineNoticeRoute, resolveWorkspaceRoute } from "@/features/workspace/navigation";
 import { WorkspaceNavigation } from "@/features/workspace/WorkspaceNavigation";
+import { handoffTarget, type Handoff } from "@/features/workspace/handoff";
 
 const DocumentsPage = lazy(() => import("@/features/documents/DocumentsPage").then(({ DocumentsPage }) => ({ default: DocumentsPage })));
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then(({ SettingsPage }) => ({ default: SettingsPage })));
@@ -50,8 +51,18 @@ export default function App() {
   const { briefs } = history;
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
-  // 「最近工作」面板开合（面板本体由 Task 2 挂载，本期先接线顶栏开关）。
+  // 「最近工作」面板开合状态（顶栏开关 + 首页面板本体）。
   const [recentOpen, setRecentOpen] = useState(false);
+  // 一次性交接：首页提交 /「最近工作」点击写入后跳转；子视图消费接线在 Task 3，
+  // 在那之前 sources 走 Chat 的 initialSources 通道、goal 走 CHAT_DRAFT_KEY；
+  // 未被消费就离开目标页时在这里丢弃，避免串到下一次进入。
+  const [handoff, setHandoff] = useState<Handoff>();
+
+  function handleHandoff(next: Handoff) {
+    setHandoff(next);
+    // Chat 走现有 initialSources 通道（Task 3 统一由 handoff 消费）。
+    if (next.kind === "composer" && next.mode === "chat") setChatSources(next.sources);
+  }
 
   // 简报入口并入资料页：旧列表链接与未带选材的新建链接都回到 /documents。
   const briefsRedirect = preview ? undefined : briefsRedirectTarget(route, confirmed.length);
@@ -67,10 +78,14 @@ export default function App() {
       if (path === "/" && !preview) refreshHealth();
       if (previousPath.current === "/chat") setChatSources(undefined);
       if (previousPath.current === "/briefs/new") setConfirmed([]);
+      // 回到首页时「最近」面板回到收起态。
+      setRecentOpen(false);
+      // 交接未被目标子视图消费（Task 3 接线）就离开目标页时丢弃。
+      if (handoff && handoffTarget(handoff) !== path.split("?")[0]) setHandoff(undefined);
       heading.current?.focus();
       previousPath.current = path;
     }
-  }, [path, preview, refreshHealth]);
+  }, [path, preview, refreshHealth, handoff]);
 
   // /chat、/task 已是工作台组的真实页面，标题直接取当前条目名称（Chat / Agent）。
   const title = offline ? "功能已下线" : current?.name ?? "找不到页面";
@@ -95,7 +110,8 @@ export default function App() {
             </span>}
           </div>
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
-          {path === "/" && <Dashboard briefs={briefs} preview={preview} health={health} briefHistory={history} />}
+          {path === "/" && <Dashboard briefs={briefs} preview={preview} health={health} briefHistory={history}
+            recentOpen={recentOpen} onHandoff={handleHandoff} onRecentClose={() => setRecentOpen(false)} />}
           {path === "/documents" && <>
             <DocumentsPage preview={preview} onContinue={(target, sources) => {
               if (target === "brief") setConfirmed(sources);

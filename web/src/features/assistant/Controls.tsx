@@ -122,9 +122,11 @@ function ArchivedSources({ sources, onConfirm }: {
   </div>;
 }
 
-export function SourcePickerModal({ sources = [], preview, disabled, onConfirm, open, onOpenChange }: {
+export function SourcePickerModal({ sources = [], preview, disabled, onConfirm, open, onOpenChange, label }: {
   sources?: ConfirmedSource[]; preview?: boolean; disabled?: boolean; onConfirm: (sources: ConfirmedSource[]) => void;
   open?: boolean; onOpenChange?: (open: boolean) => void;
+  // 自定义触发文案（首页 composer 用「＋ 选择资料」）；默认保持 Chat/Agent 的原有样式。
+  label?: string;
 }) {
   const [internal, setInternal] = useState(false);
   const [local, setLocal] = useState(!!preview);
@@ -133,7 +135,7 @@ export function SourcePickerModal({ sources = [], preview, disabled, onConfirm, 
   const confirm = (selection: ConfirmedSource[]) => { onConfirm(selection); toggle(false); };
   return <Dialog open={visible} onOpenChange={toggle}>
     <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} data-mounted={sources.length > 0 || undefined} />}>
-      <Paperclip />选择本轮资料 · {sources.length}/4
+      {label ?? <><Paperclip />选择本轮资料 · {sources.length}/4</>}
     </DialogTrigger>
     <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
       <DialogHeader><DialogTitle>选择本轮资料</DialogTitle>

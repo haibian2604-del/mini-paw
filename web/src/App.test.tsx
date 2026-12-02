@@ -51,6 +51,51 @@ test("the top bar offers a 最近 toggle on the dashboard only, expanded state a
     await act(async () => { window.location.hash = "#/daily"; window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: window.location.href })); });
     await act(async () => { await Promise.resolve(); });
     expect(host.querySelector("button[aria-controls='recent-panel']")).toBeNull();
+    // 再次回到首页时面板回到收起态。
+    await act(async () => { window.location.hash = "#/"; window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: window.location.href, newURL: window.location.href.replace("#/daily", "#/") })); });
+    await act(async () => { await Promise.resolve(); });
+    const reopenedToggle = host.querySelector<HTMLButtonElement>("button[aria-controls='recent-panel']");
+    expect(reopenedToggle).toBeTruthy();
+    expect(reopenedToggle!.getAttribute("aria-expanded")).toBe("false");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.location.hash = "";
+    vi.unstubAllGlobals();
+  }
+});
+
+test("submitting the home composer hands the goal off to a fresh chat", async () => {
+  window.location.hash = "";
+  const chatSession = { id: "s-new", title: "新对话", created_at: "2026-11-30T10:00:00", updated_at: "2026-11-30T10:00:00", turns: [] };
+  const fetchSpy = vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input);
+    if (url === "/api/briefs") return Response.json({ items: [] });
+    if (url === "/api/chat/sessions" && init?.method === "POST") return Response.json(chatSession);
+    return Response.json({});
+  });
+  vi.stubGlobal("fetch", fetchSpy);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<App />));
+    await act(async () => { await Promise.resolve(); });
+    const input = host.querySelector<HTMLTextAreaElement>("textarea#home-input")!;
+    expect(input).toBeTruthy();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "整理本周重点");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const send = host.querySelector<HTMLButtonElement>(".home-send")!;
+    await act(async () => send.click());
+    await act(async () => { await Promise.resolve(); });
+    // 跳转到 Chat 子视图，首页画布卸载，goal 经现有草稿通道就位（Task 3 改由 handoff 消费）。
+    expect(window.location.hash).toBe("#/chat");
+    expect(host.textContent).not.toContain("今天想处理什么？");
+    const chatInput = host.querySelector<HTMLTextAreaElement>("textarea#chat-question");
+    expect(chatInput).toBeTruthy();
+    expect(chatInput!.value).toBe("整理本周重点");
   } finally {
     await act(async () => root.unmount());
     host.remove();
