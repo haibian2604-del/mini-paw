@@ -115,6 +115,7 @@ export function NotesPageView({ view, actions, preview }: { view: NotesView; act
   const [composing, setComposing] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
   const panel = useRef<HTMLElement>(null);
+  const editing = Boolean(view.draft);
   useEffect(() => {
     if (composing || searchDraft.trim() === view.query) return;
     const timer = window.setTimeout(() => actions.search(searchDraft.trim(), view.tag), 180);
@@ -122,10 +123,11 @@ export function NotesPageView({ view, actions, preview }: { view: NotesView; act
   }, [actions.search, composing, searchDraft, view.query, view.tag]);
   useEffect(() => {
     setCopyStatus("");
-    if (view.readingId && window.matchMedia("(max-width: 1023px)").matches) {
-      panel.current?.scrollIntoView({ block: "start" });
+    if ((view.readingId || editing) && window.matchMedia("(max-width: 959px)").matches) {
+      panel.current?.focus();
     }
-  }, [view.readingId]);
+  }, [view.readingId, editing]);
+  const showDetail = Boolean(editing || view.readingId);
   function clearSearch() {
     setSearchDraft("");
     actions.search("", view.tag);
@@ -140,7 +142,7 @@ export function NotesPageView({ view, actions, preview }: { view: NotesView; act
         </div>
         <Button disabled={preview || !!view.draft} onClick={() => actions.edit()}><Plus />新建随记</Button>
       </div>
-      <div className="prompt-filter space-y-3">
+      <div className={`prompt-filter space-y-3 ${showDetail ? "max-[959px]:hidden" : ""}`}>
         <div className="relative">
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-2 size-4 text-muted-foreground" />
           <Input ref={searchInput} className="field pr-10 pl-9" aria-label="搜索随记" placeholder="搜索标题、正文或标签"
@@ -158,8 +160,8 @@ export function NotesPageView({ view, actions, preview }: { view: NotesView; act
       {view.notice && !view.draft && <p role="status" className="text-sm text-muted-foreground">{view.notice}</p>}
       {view.error && <p role="alert" className="text-sm text-destructive">{view.error}
         <Button className="ml-2" variant="outline" size="sm" onClick={actions.load}>重试</Button></p>}
-      <div className="grid items-start gap-4 lg:grid-cols-12">
-        <section className="min-w-0 space-y-3 lg:col-span-5" aria-label="随记列表">
+      <div className="grid items-start gap-4 min-[960px]:grid-cols-12">
+        <section className={`min-w-0 space-y-3 min-[960px]:col-span-5 ${showDetail ? "max-[959px]:hidden" : ""}`} aria-label="随记列表">
           {view.loading && <p role="status">正在读取随记…</p>}
           {!view.loading && !view.error && (view.items.length ? (
             <>
@@ -174,17 +176,17 @@ export function NotesPageView({ view, actions, preview }: { view: NotesView; act
               <NotebookPen className="size-8 text-primary" />
               <p className="font-medium">{view.query || view.tag ? "没有匹配的随记。" : "还没有随记，点击新建开始记录。"}</p>
               {view.query || view.tag ? <Button variant="outline" size="sm" onClick={() => { setSearchDraft(""); actions.search("", ""); }}>清除筛选</Button>
-                : <Button size="sm" disabled={preview || !!view.draft} onClick={() => actions.edit()}><Plus />开始记录</Button>}
+                : null}
             </div>
           ))}
         </section>
-        <aside ref={panel} className="prompt-panel prompt-card min-w-0 scroll-mt-4 lg:col-span-7">
+        <aside ref={panel} tabIndex={-1} hidden={!showDetail && !view.items.length} className={`prompt-panel prompt-card min-w-0 scroll-mt-4 min-[960px]:col-span-7 ${showDetail ? "" : "max-[959px]:hidden"}`}>
           <NoteEditor view={view} actions={actions} preview={preview} inline />
           {!view.draft && (view.reading ? (
             <section className="space-y-3" aria-label="随记阅读">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="pane-title wrap-anywhere">{view.reading.title ?? "无标题随记"}</h2>
-                <Button variant="outline" size="sm" onClick={actions.closeReader}>返回列表</Button>
+                <Button variant="outline" size="sm" className="min-h-11" onClick={() => { actions.closeReader(); requestAnimationFrame(() => searchInput.current?.focus()); }}>返回列表</Button>
               </div>
               <p className="text-xs text-muted-foreground">更新于 {relative(view.reading.updated_at)}</p>
               {!!view.reading.tags?.length && <ul className="flex flex-wrap gap-2" aria-label="随记标签">
@@ -197,9 +199,8 @@ export function NotesPageView({ view, actions, preview }: { view: NotesView; act
           ) : view.readingBusy ? <p role="status">正在读取随记…</p>
             : view.readingError ? <p role="alert">{view.readingError}
               <Button className="ml-2" variant="outline" size="sm" onClick={() => view.readingId && actions.open(view.readingId)}>重试</Button></p>
-            : <div className="space-y-3 py-6 text-center">
+            : view.items.length > 0 && <div className="space-y-3 py-6 text-center">
               <p className="text-sm text-muted-foreground">点开一条随记开始阅读。</p>
-              <Button size="sm" variant="outline" disabled={preview} onClick={() => actions.edit()}><Plus />新建随记</Button>
             </div>)}
         </aside>
       </div>

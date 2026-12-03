@@ -23,6 +23,8 @@ export type SkillActions = {
 };
 
 export function SkillsView({ view, actions, preview }: { view: SkillView; actions?: SkillActions; preview: boolean }) {
+  const [showDetail, setShowDetail] = useState(false);
+  const listHeading = useRef<HTMLSpanElement>(null);
   const [pendingDelete, setPendingDelete] = useState<Skill>();
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
@@ -107,10 +109,10 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
         </p>
       )}
       {view.loading && !view.skills.length ? <p role="status">正在读取 Skill…</p> : (
-        <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
-          <section className="work-pane space-y-2" aria-label="Skill 列表">
+        <div className="grid items-start gap-4 min-[960px]:grid-cols-[minmax(14rem,1fr)_minmax(0,2fr)]">
+          <section className={`work-pane space-y-2 ${showDetail ? "max-[959px]:hidden" : ""}`} aria-label="Skill 列表">
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-              <span>Skill 库</span><span className="tabular-nums">{view.skills.length} 个</span>
+              <span ref={listHeading} tabIndex={-1}>Skill 库</span><span className="tabular-nums">{view.skills.length} 个</span>
             </div>
             <ul className="space-y-2" aria-label="Skill">
               {view.skills.map((skill) => {
@@ -118,8 +120,8 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
                 return (
                   <li key={skill.id}>
                     <button type="button" aria-current={active ? "true" : undefined}
-                      className={`block w-full rounded-xl border p-3 text-left transition-colors ${active ? "border-primary bg-muted" : "bg-white hover:bg-accent/40"}`}
-                      onClick={() => actions?.select(skill.id)}>
+                      className={`block min-h-11 w-full rounded-lg border p-3 text-left transition-colors ${active ? "border-primary bg-muted" : "bg-white hover:bg-accent/40"}`}
+                      onClick={() => { setShowDetail(true); actions?.select(skill.id); }}>
                       <span className="block font-medium wrap-anywhere">{skill.name}</span>
                       <span className="mt-1 block text-sm text-muted-foreground wrap-anywhere">{skill.description}</span>
                     </button>
@@ -131,7 +133,11 @@ export function SkillsView({ view, actions, preview }: { view: SkillView; action
               <p className="py-6 text-center text-sm text-muted-foreground">还没有 Skill，先新建或导入一个 SKILL.md。</p>
             )}
           </section>
-          <section className="work-pane space-y-3" aria-label="Skill 详情">
+          <section className={`work-pane space-y-3 ${showDetail ? "" : "max-[959px]:hidden"}`} aria-label="Skill 详情">
+            {showDetail && <Button variant="outline" className="min-h-11 min-[960px]:hidden" onClick={() => {
+              setShowDetail(false);
+              requestAnimationFrame(() => listHeading.current?.focus());
+            }}>返回 Skill 列表</Button>}
             {detail ? (
               <>
                 <div className="flex flex-wrap items-start justify-between gap-2">

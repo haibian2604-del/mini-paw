@@ -133,7 +133,7 @@ export function PromptPage({ preview }: { preview: boolean }) {
   const [notice, setNotice] = useState("");
   const [q, setQ] = useState("");
   const [tag, setTag] = useState("");
-  const [selected, setSelected] = useState<string>(preview ? examplePrompts[0]?.id ?? "" : "");
+  const [selected, setSelected] = useState<string>("");
   const [form, setForm] = useState<"new" | Prompt | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Prompt | null>(null);
   const [busy, setBusy] = useState(false);
@@ -173,18 +173,19 @@ export function PromptPage({ preview }: { preview: boolean }) {
     } catch (err) { setError(err instanceof Error ? err.message : "导入失败"); }
     finally { setBusy(false); refresh(); }
   }
+  const showDetail = Boolean(current || form);
   return <div className="space-y-4">
     <div className="prompt-header"><div><h1 className="text-3xl font-semibold tracking-tight">Prompt 模板</h1><p className="mt-1 text-sm text-muted-foreground">沉淀常用指令，填入变量后随时复用。</p></div>
       <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={preview || busy} onClick={() => void importSamples()}><Sparkles />导入示例模板</Button>
         <Button disabled={preview || busy} onClick={() => setForm("new")}><Plus />新建模板</Button></div></div>
-    <div className="prompt-filter space-y-3">
+    <div className={`prompt-filter space-y-3 ${showDetail ? "max-[959px]:hidden" : ""}`}>
       <div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="pl-9 bg-white" aria-label="搜索模板" placeholder="搜索模板名称、正文或标签" value={q} onChange={(event) => setQ(event.target.value)} /></div>
-      <div className="flex gap-2 overflow-x-auto pb-1"><Button size="sm" className="rounded-full" variant={!tag ? "default" : "outline"} aria-pressed={!tag} onClick={() => setTag("")}>全部</Button>
+      <div className="flex flex-wrap gap-2"><Button size="sm" className="rounded-full" variant={!tag ? "default" : "outline"} aria-pressed={!tag} onClick={() => setTag("")}>全部</Button>
         {tags.map((value) => <Button key={value} size="sm" className="rounded-full" variant={tag === value ? "default" : "outline"} aria-pressed={tag === value} onClick={() => setTag(value)}>{value}</Button>)}</div>
     </div>
     {(error || notice) && <p role={error ? "alert" : "status"} className={error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{error || notice}{error && <Button variant="ghost" size="sm" onClick={refresh}>刷新</Button>}</p>}
-    <div className="grid items-start gap-4 lg:grid-cols-12">
-      <section className="min-w-0 space-y-3 lg:col-span-7" aria-label="模板列表">
+    <div className="grid items-start gap-4 min-[960px]:grid-cols-12">
+      <section className={`min-w-0 space-y-3 min-[960px]:col-span-7 ${showDetail ? "max-[959px]:hidden" : ""}`} aria-label="模板列表">
         <div className="flex items-center justify-between"><h2 className="pane-title">模板库</h2><span className="text-xs text-muted-foreground">{visible.length} 个模板</span></div>
         {loading && <p role="status">正在读取模板…</p>}
         <PromptList prompts={visible} preview={preview} selected={selected}
@@ -200,7 +201,11 @@ export function PromptPage({ preview }: { preview: boolean }) {
           <Button disabled={preview || busy} onClick={() => void importSamples()}><Sparkles />一键导入精选模板</Button>
         </div>}
       </section>
-      <aside className="prompt-panel prompt-card min-w-0 lg:col-span-5">
+      <aside className={`prompt-panel prompt-card min-w-0 min-[960px]:col-span-5 ${showDetail ? "" : "max-[959px]:hidden"}`}>
+        {current && !form && <Button variant="outline" className="mb-3 min-h-11 min-[960px]:hidden" onClick={() => {
+          setSelected("");
+          requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="搜索模板"]')?.focus());
+        }}>返回模板列表</Button>}
         {form ? <PromptForm key={form === "new" ? "new" : form.id} original={form === "new" ? undefined : form}
           onCancel={() => setForm(null)} onDone={(saved) => { setForm(null); setSelected(saved.id); refresh(); setNotice("模板已保存。"); }} />
           : current ? <PromptPreview key={current.id} prompt={current} preview={preview} />

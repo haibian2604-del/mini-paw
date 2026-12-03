@@ -59,7 +59,9 @@ test("加载更多 renders only with a next page and locks while loading", () =>
 });
 
 test("empty and no-match states use the fixed copy", () => {
-  expect(html(<NotesPageView view={view()} actions={actions()} />)).toContain("还没有随记，点击新建开始记录。");
+  const empty = html(<NotesPageView view={view()} actions={actions()} />);
+  expect(empty).toContain("还没有随记，点击新建开始记录。");
+  expect(empty.match(/(?:新建随记|开始记录)<\/button>/g)).toHaveLength(1);
   expect(html(<NotesPageView view={view({ query: "无匹配" })} actions={actions()} />)).toContain("没有匹配的随记。");
 });
 
@@ -104,8 +106,8 @@ test("main panels carry the shared subpage language: panel classes, field input,
   expect(markup).toMatch(/class="[^"]*\bprompt-filter\b/);
   expect(markup).toMatch(/class="[^"]*\bprompt-panel\b[^"]*\bprompt-card\b/);
   expect(markup).toMatch(/<input[^>]*class="[^"]*\bfield\b/);
-  // 断点：双栏只在 lg 展开（列各自 min-w-0），文档页并排在 ≤940px 收成单列。
-  expect(markup).toMatch(/class="[^"]*\bmin-w-0\b[^"]*\blg:col-span-7\b/);
+  // 断点：960px 起双栏显示，各列可收缩。
+  expect(markup).toMatch(/class="[^"]*\bmin-w-0\b[^"]*min-\[960px\]:col-span-7\b/);
   // CSS 审查：随记面板圆角与焦点轮廓规则落在 index.css（设置侧规则由 SettingsPage.test 审计）。
   const css = readFileSync(new URL("../../../src/index.css", import.meta.url), "utf8");
   expect(css).toMatch(/\.notes-surface \.prompt-card[\s\S]{0,120}?border-radius: 20px/);

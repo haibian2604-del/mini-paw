@@ -192,3 +192,15 @@ test("a failed backup is announced as an alert instead of a neutral status", asy
   await click("确认下载");
   expect(host.querySelector('p[role="alert"]')?.textContent).toContain("备份写入失败。");
 });
+
+
+test("failed model save keeps the edited model and reports the error", async () => {
+  fetchMock.mockImplementation(async (request) => String(request) === "/api/settings/model"
+    ? Response.json({ error: { message: "保存暂不可用" } }, { status: 503 })
+    : Response.json(settings));
+  await act(async () => root.render(<SettingsPage />));
+  await input("model_id", "draft-model");
+  await click("保存配置");
+  expect(host.querySelector<HTMLInputElement>('[name="model_id"]')?.value).toBe("draft-model");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("保存暂不可用");
+});

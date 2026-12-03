@@ -164,7 +164,7 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
         </div>
         <p className="text-sm text-muted-foreground">按场景分配默认模型，点击下方模型标签编辑接口参数。</p>
       </header>
-      <div className="space-y-3 rounded-2xl bg-muted p-4">
+      <div className="space-y-3 rounded-xl border border-border bg-muted/50 p-4">
         <h3 className="text-sm font-semibold">场景默认模型分配</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           {(["global_profile", "assistant_profile"] as const).map((field) => (
@@ -218,9 +218,9 @@ function ModelForm({ model: initial, models: initialModels, routing: initialRout
           </p>}
           <p id="model-url-help" className="text-xs text-muted-foreground">填写基础地址，无需附加 /chat/completions。云服务使用 HTTPS，本机回环地址支持 HTTP。</p>
           <label className="grid gap-1.5 text-sm font-medium">API Key
-            <span className="relative block"><Input className="field pr-10" type={visibleKey ? "text" : "password"} name="api_key" value={draft.api_key} onChange={(event) => edit("api_key", event.target.value)} required={!model.key_configured} maxLength={4096} autoComplete="off" spellCheck={false} placeholder={model.key_configured ? "留空保留已配置的密钥" : "输入此服务的 API Key"} aria-describedby="model-key-help" />
-              <Button type="button" size="icon-sm" variant="ghost" className="absolute right-1 top-1/2 -translate-y-1/2"
-                aria-label={visibleKey ? "隐藏密钥" : "显示密钥"} onClick={() => setVisibleKey(!visibleKey)}>
+            <span className="relative block"><Input className="field min-h-11 pr-12" type={visibleKey ? "text" : "password"} name="api_key" value={draft.api_key} onChange={(event) => edit("api_key", event.target.value)} required={!model.key_configured} maxLength={4096} autoComplete="off" spellCheck={false} placeholder={model.key_configured ? "留空保留已配置的密钥" : "输入此服务的 API Key"} aria-describedby="model-key-help" />
+              <Button type="button" size="icon-sm" variant="ghost" className="absolute right-0 top-1/2 size-11 -translate-y-1/2"
+                aria-pressed={visibleKey} aria-label={visibleKey ? "隐藏密钥" : "显示密钥"} onClick={() => setVisibleKey(!visibleKey)}>
                 {visibleKey ? <EyeOff /> : <Eye />}
               </Button>
             </span>
