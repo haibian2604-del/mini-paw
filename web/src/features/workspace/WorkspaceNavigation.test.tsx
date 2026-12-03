@@ -1,30 +1,22 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { WorkspaceNavigation } from "./WorkspaceNavigation";
-import { getPage, navigation } from "./navigation";
+import { getPage, navigation, resolveWorkspaceRoute } from "./navigation";
 
 function renderNavigation(path: string) {
-  // recentOpen/onRecentToggle 是必备契约：「最近」面板由 Task 2 的首页消费。
-  return renderToStaticMarkup(<WorkspaceNavigation path={path} recentOpen={false} onRecentToggle={() => {}} />);
+  return renderToStaticMarkup(<WorkspaceNavigation path={path} />);
 }
 
 function railMarkup(markup: string) {
-  const start = markup.indexOf('<nav aria-label="工作台导航">');
-  const end = markup.indexOf("</nav>", start);
-  return markup.slice(start, end);
-}
-
-function tabsMarkup(markup: string) {
-  const start = markup.indexOf('class="workspace-tabs"');
+  const start = markup.indexOf('<nav aria-label="主导航"');
   const end = markup.indexOf("</nav>", start);
   return markup.slice(start, end);
 }
 
 test("the main navigation is exactly the four consolidated groups in order", () => {
-  expect(navigation.map(({ name }) => name)).toEqual(["工作台", "文档资料", "随记", "设置"]);
+  expect(navigation.map(({ name }) => name)).toEqual(["AI 助手", "文档资料", "随记", "设置"]);
   const [workspace, ...rest] = navigation;
   expect(workspace.pages.map(({ path, name }) => ({ path, name }))).toEqual([
-    { path: "/", name: "工作台" },
     { path: "/chat", name: "Chat" },
     { path: "/task", name: "Agent" },
   ]);
@@ -36,14 +28,14 @@ test("the main navigation is exactly the four consolidated groups in order", () 
 test.each([
   ["/briefs/new", "/documents"],
   ["/briefs/record-1", "/documents"],
-  ["/jobs/record-1", "/"],
+  ["/jobs/record-1", "/chat"],
   ["/assets/prompts", "/chat"],
-  ["/connections/github?view=notifications", "/"],
-  ["/connections/platforms", "/"],
-  ["/daily", "/"],
-  ["/assets/collections", "/"],
-  ["/articles/abc", "/"],
-  ["/jobs/resumes", "/"],
+  ["/connections/github?view=notifications", "/chat"],
+  ["/connections/platforms", "/chat"],
+  ["/daily", "/chat"],
+  ["/assets/collections", "/chat"],
+  ["/articles/abc", "/chat"],
+  ["/jobs/resumes", "/chat"],
   ["/chat", "/chat"],
   ["/task", "/task"],
 ])("%s resolves to the %s entry", (path, page) => {
@@ -51,29 +43,23 @@ test.each([
 });
 
 test("/chat and /task belong to the workspace group", () => {
-  expect(getPage("/chat")?.group).toBe("工作台");
-  expect(getPage("/task")?.group).toBe("工作台");
+  expect(getPage("/chat")?.group).toBe("AI 助手");
+  expect(getPage("/task")?.group).toBe("AI 助手");
 });
 
 test("the rail has exactly one item per group", () => {
   const markup = railMarkup(renderNavigation("/"));
   expect(markup.match(/<a /g)).toHaveLength(4);
-  for (const href of ["#/", "#/documents", "#/notes", "#/settings"]) {
+  for (const href of ["#/chat", "#/documents", "#/notes", "#/settings"]) {
     expect(markup).toContain(`href="${href}"`);
   }
-  expect(markup).not.toContain('href="#/chat"');
+  expect(markup).not.toContain('href="#/"');
 });
 
-test.each(["/chat", "/task"])("%s highlights the workspace group in the rail and shows the three workspace tabs", (path) => {
-  const markup = renderNavigation(path);
-  const rail = railMarkup(markup);
-  expect(rail).toContain('aria-label="工作台" aria-current="true"');
-  const tabs = tabsMarkup(markup);
-  expect(tabs).toContain(">工作台</a>");
-  expect(tabs).toContain(">Chat</a>");
-  expect(tabs).toContain(">Agent</a>");
-  expect(tabs.match(/aria-current="page"/g)).toHaveLength(1);
-  expect(tabs).toContain(`href="#${path}" aria-current="page"`);
+test("the root resolves to Chat and retains its query", () => {
+  expect(resolveWorkspaceRoute("/")).toBe("/chat");
+  expect(resolveWorkspaceRoute("/?source=local")).toBe("/chat?source=local");
+  expect(resolveWorkspaceRoute("/task?source=local")).toBe("/task?source=local");
 });
 
 test.each([
@@ -91,7 +77,7 @@ test.each([
 
 test("offline routes resolve to the workspace entry but never to their old pages", () => {
   for (const path of ["/articles", "/daily", "/assets/collections", "/connections/platforms", "/connections/activity", "/connections/trending", "/connections/github", "/jobs", "/jobs/resumes"]) {
-    expect(getPage(path)?.path).toBe("/");
+    expect(getPage(path)?.path).toBe("/chat");
   }
 });
 

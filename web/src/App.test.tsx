@@ -53,17 +53,6 @@ async function navigate(hash: string) {
   await act(async () => { await Promise.resolve(); });
 }
 
-function setTextarea(textarea: HTMLTextAreaElement, value: string) {
-  return act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
-
-function homeInput() {
-  return host.querySelector<HTMLTextAreaElement>("textarea#home-input")!;
-}
-
 function click(element: Element) {
   return act(async () => (element as HTMLElement).click());
 }
@@ -75,30 +64,8 @@ test("the app shell never polls collections for a nav badge", async () => {
   expect(fetchMock.mock.calls.some(([input]) => String(input).includes("collections"))).toBe(false);
   expect(host.querySelector("form[role='search']")).toBeNull();
   expect(host.querySelector("a[aria-label='通知']")).toBeNull();
-  const railLinks = [...host.querySelectorAll("nav[aria-label='工作台导航'] a")].map((a) => a.getAttribute("href"));
-  expect(railLinks).toEqual(["#/", "#/documents", "#/notes", "#/settings"]);
-});
-
-test("the top bar offers a 最近 toggle on the dashboard only, expanded state and refocus on close", async () => {
-  await renderApp();
-  const toggle = host.querySelector<HTMLButtonElement>("button[aria-controls='recent-panel']");
-  expect(toggle).toBeTruthy();
-  expect(toggle!.textContent).toContain("最近");
-  expect(toggle!.getAttribute("aria-expanded")).toBe("false");
-  await click(toggle!);
-  expect(toggle!.getAttribute("aria-expanded")).toBe("true");
-  await click(toggle!);
-  expect(toggle!.getAttribute("aria-expanded")).toBe("false");
-  // 关闭后焦点回到按钮本身。
-  expect(document.activeElement).toBe(toggle);
-  // 离开首页后按钮不再渲染（用下线提示路由，避免牵起其它页面的请求）。
-  await navigate("#/daily");
-  expect(host.querySelector("button[aria-controls='recent-panel']")).toBeNull();
-  // 再次回到首页时面板回到收起态。
-  await navigate("#/");
-  const reopenedToggle = host.querySelector<HTMLButtonElement>("button[aria-controls='recent-panel']");
-  expect(reopenedToggle).toBeTruthy();
-  expect(reopenedToggle!.getAttribute("aria-expanded")).toBe("false");
+  const railLinks = [...host.querySelectorAll("nav[aria-label='主导航'] a")].map((a) => a.getAttribute("href"));
+  expect(railLinks).toEqual(["#/chat", "#/documents", "#/notes", "#/settings"]);
 });
 
 test("the documents route keeps mounting the documents page even with an in-page query", async () => {
@@ -123,115 +90,6 @@ test("the documents route keeps mounting the documents page even with an in-page
   const briefsTab = [...group.querySelectorAll("button")].find((button) => button.textContent === "简报历史") as HTMLElement;
   await click(briefsTab);
   expect(host.textContent).toContain("还没有简报");
-});
-
-test("submitting the home composer hands the goal off to a fresh chat", async () => {
-  const chatSession = { id: "s-new", title: "新对话", created_at: "2026-11-30T10:00:00", updated_at: "2026-11-30T10:00:00", turns: [] };
-  await renderApp(async (input, init) => {
-    const url = String(input);
-    if (url === "/api/briefs") return Response.json({ items: [] });
-    if (url === "/api/chat/sessions" && init?.method === "POST") return Response.json(chatSession);
-    return stubDefault(input);
-  });
-  const input = homeInput();
-  expect(input).toBeTruthy();
-  await setTextarea(input, "整理本周重点");
-  const send = host.querySelector<HTMLButtonElement>(".home-send")!;
-  await click(send);
-  await act(async () => { await Promise.resolve(); });
-  // 跳转到 Chat 子视图，首页画布卸载，goal 经 App 层 handoff 就位。
-  expect(window.location.hash).toBe("#/chat");
-  expect(host.textContent).not.toContain("今天想处理什么？");
-  const chatInput = host.querySelector<HTMLTextAreaElement>("textarea#chat-question");
-  expect(chatInput).toBeTruthy();
-  expect(chatInput!.value).toBe("整理本周重点");
-});
-
-test("submitting the home composer in agent mode prefills the task goal", async () => {
-  await renderApp();
-  await click([...host.querySelectorAll<HTMLButtonElement>(".home-action")].find((button) => button.textContent?.includes("开始 Agent"))!);
-  await setTextarea(homeInput(), "盘点归档流程");
-  await click(host.querySelector<HTMLButtonElement>(".home-send")!);
-  await act(async () => { await Promise.resolve(); });
-  expect(window.location.hash).toBe("#/task");
-  const goalInput = host.querySelector<HTMLTextAreaElement>("textarea#task-goal");
-  expect(goalInput).toBeTruthy();
-  expect(goalInput!.value).toBe("盘点归档流程");
-});
-
-test("clicking a recent chat record opens that session's detail", async () => {
-  const turn = {
-    id: "t1", session_id: "s1", request_id: "r1", user_text: "上次聊到的归档问题", assistant_text: "已经整理完毕",
-    status: "completed", error_code: null, model_id: "test-model", source_names: [],
-    created_at: "2026-11-30T10:01:00Z", finished_at: "2026-11-30T10:02:00Z",
-  };
-  const listSession = { id: "s1", title: "整理访谈要点", created_at: "2026-11-30T10:00:00Z", updated_at: "2026-11-30T10:02:00Z", turns: [turn] };
-  await renderApp(async (input) => {
-    const url = String(input);
-    if (url === "/api/chat/sessions") return Response.json({ items: [listSession] });
-    if (url === "/api/chat/sessions/s1") return Response.json({ ...listSession });
-    return stubDefault(input);
-  });
-  await click(host.querySelector(".activity-list button.record")!);
-  await act(async () => { await Promise.resolve(); });
-  await act(async () => { await Promise.resolve(); });
-  expect(window.location.hash).toBe("#/chat");
-  // 旧会话详情就位：标题进页头，消息在消息区，而不是停在欢迎页。
-  expect(host.textContent).toContain("整理访谈要点");
-  expect(host.textContent).toContain("上次聊到的归档问题");
-  expect(host.textContent).not.toContain("今天，有什么想一起解决？");
-});
-
-test("clicking a recent task record opens that task's review", async () => {
-  const reviewed = {
-    id: "t1", request_id: "r1", goal: "发布新版本检查清单", status: "awaiting_confirmation", error_code: null,
-    model_id: "test-model", model_profile_id: null, source_names: [], result: null, role_name: null,
-    skill_name: null, skill_snapshot: null,
-    created_at: "2026-11-30T09:00:00Z", started_at: null, finished_at: null,
-    steps: [{ id: "st1", step_index: 1, title: "核对清单", description: "逐项核对", status: "pending", output: null }],
-  };
-  await renderApp(async (input) => {
-    const url = String(input);
-    if (url === "/api/tasks") {
-      return Response.json({ items: [{ id: "t1", goal: reviewed.goal, status: "awaiting_confirmation", created_at: reviewed.created_at }] });
-    }
-    if (url === "/api/tasks/t1") return Response.json(reviewed);
-    return stubDefault(input);
-  });
-  // 任务页签 -> 点任务记录。
-  await click([...host.querySelectorAll<HTMLButtonElement>(".activity-tabs button")].find((button) => button.textContent?.trim() === "任务")!);
-  await click(host.querySelector(".activity-list button.record")!);
-  await act(async () => { await Promise.resolve(); });
-  await act(async () => { await Promise.resolve(); });
-  expect(window.location.hash).toBe("#/task");
-  expect(host.textContent).toContain("发布新版本检查清单");
-  expect(host.textContent).toContain("执行计划");
-});
-
-test("returning home restores the original mode's composer draft", async () => {
-  await renderApp();
-  // Agent 模式下打草稿：模式和文本都由 App 持有，进入子视图再返回后原样恢复。
-  await click([...host.querySelectorAll<HTMLButtonElement>(".home-action")].find((button) => button.textContent?.includes("开始 Agent"))!);
-  await setTextarea(homeInput(), "agent 未发送目标");
-  await navigate("#/chat");
-  expect(host.querySelector("textarea#chat-question")).toBeTruthy();
-  await navigate("#/");
-  expect(modeButton("Agent").getAttribute("aria-pressed")).toBe("true");
-  expect(homeInput().value).toBe("agent 未发送目标");
-  // Chat 模式草稿互不串扰。
-  await click(modeButton("Chat"));
-  expect(homeInput().value).toBe("");
-});
-
-test("assistant subviews render without the home activity rail", async () => {
-  await renderApp();
-  expect(host.querySelector("aside.activity")).not.toBeNull();
-  for (const subview of ["#/chat", "#/task"]) {
-    await navigate(subview);
-    expect(host.querySelector("aside.activity")).toBeNull();
-    expect(host.textContent).not.toContain("最近工作");
-    expect(host.textContent).toContain("返回工作台首页");
-  }
 });
 
 test("documents 带入对话 carries the confirmed sources into a fresh chat", async () => {
@@ -271,22 +129,6 @@ test("documents 带入对话 carries the confirmed sources into a fresh chat", a
   expect(host.textContent).toContain("今天，有什么想一起解决？");
 });
 
-test("新建对话 starts a blank chat flow, not a prefilled one", async () => {
-  await renderApp();
-  await setTextarea(homeInput(), "这条草稿不应被带进新建对话");
-  await click([...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "新建对话")!);
-  await act(async () => { await Promise.resolve(); });
-  expect(window.location.hash).toBe("#/chat");
-  const chatInput = host.querySelector<HTMLTextAreaElement>("textarea#chat-question")!;
-  expect(chatInput.value).toBe("");
-  expect(host.textContent).toContain("今天，有什么想一起解决？");
-});
-
-function modeButton(label: string) {
-  return [...host.querySelectorAll<HTMLButtonElement>(".composer-modes button")]
-    .find((button) => button.textContent?.trim() === label)!;
-}
-
 test.each([
   "/articles",
   "/articles/abc",
@@ -309,7 +151,7 @@ test.each([
   await act(async () => { await Promise.resolve(); });
   expect(host.textContent).toContain("功能已下线");
   expect(host.textContent).toContain("仍完整保留在本机");
-  const back = [...host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "#/" && a.textContent?.includes("返回工作台"));
+  const back = [...host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "#/" && a.textContent?.includes("返回 AI 助手"));
   expect(back).toBeTruthy();
   // 旧页面不渲染，也不发起下线模块的请求。
   expect(host.textContent).not.toContain("AIHOT");
@@ -317,7 +159,7 @@ test.each([
   expect(requested.some((url) => /\/api\/(collections|github|articles|ai-daily|jobs|resume-versions|reminders|daily-todos|github-trending|github-tracking)/.test(url))).toBe(false);
 });
 
-test("the offline notice's 返回工作台 button navigates back to the dashboard", async () => {
+test("the offline notice's 返回 AI 助手 button navigates back to the assistant", async () => {
   window.location.hash = "#/daily";
   await renderApp(async (input) => {
     const url = String(input);
@@ -325,9 +167,19 @@ test("the offline notice's 返回工作台 button navigates back to the dashboar
     return Response.json({});
   });
   await act(async () => { await Promise.resolve(); });
-  const back = [...host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "#/" && a.textContent?.includes("返回工作台"))!;
+  const back = [...host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "#/" && a.textContent?.includes("返回 AI 助手"))!;
   expect(back).toBeTruthy();
   await navigate("#/");
   expect(host.querySelector("[aria-label='功能已下线提示']")).toBeNull();
   expect(host.textContent).not.toContain("功能已下线");
+});
+
+test("the root opens Chat with one mode switcher and no dashboard", async () => {
+  await renderApp();
+  expect(host.querySelector("#chat-question")).not.toBeNull();
+  expect(host.querySelector("aside.activity")).toBeNull();
+  expect(host.querySelectorAll("[aria-label='助手模式']")).toHaveLength(1);
+  expect(host.querySelector("[aria-label='助手模式'] [aria-pressed='true']")?.textContent).toBe("Chat");
+  await navigate("#/task");
+  expect(host.querySelector("[aria-label='助手模式'] [aria-pressed='true']")?.textContent).toBe("Agent");
 });

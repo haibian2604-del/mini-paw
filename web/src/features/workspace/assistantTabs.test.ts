@@ -5,9 +5,8 @@ import { getPage, navigation } from "./navigation";
 import { ASSISTANT_TABS, AssistantHeader, AssistantModeTabs, assistantBase, isAssistantPath } from "./assistantTabs";
 
 test("the workspace group opens Chat by default and lists Agent as the second page", () => {
-  const workspace = navigation.find(({ name }) => name === "工作台");
+  const workspace = navigation.find(({ name }) => name === "AI 助手");
   expect(workspace?.pages.map(({ path, name }) => ({ path, name }))).toEqual([
-    { path: "/", name: "工作台" },
     { path: "/chat", name: "Chat" },
     { path: "/task", name: "Agent" },
   ]);
@@ -16,8 +15,8 @@ test("the workspace group opens Chat by default and lists Agent as the second pa
 });
 
 test("assistant paths are real workspace-group pages", () => {
-  expect(getPage("/chat")).toMatchObject({ path: "/chat", group: "工作台" });
-  expect(getPage("/task")).toMatchObject({ path: "/task", group: "工作台" });
+  expect(getPage("/chat")).toMatchObject({ path: "/chat", group: "AI 助手" });
+  expect(getPage("/task")).toMatchObject({ path: "/task", group: "AI 助手" });
 });
 
 test("assistantBase maps only assistant paths", () => {
@@ -32,8 +31,6 @@ test("assistantBase maps only assistant paths", () => {
 
 test("the subhead offers the back-home link, the mode switcher and no AI 助手 heading", () => {
   const html = renderToStaticMarkup(createElement(AssistantHeader, { title: "新对话", preview: false, children: null }));
-  expect(html).toContain("返回工作台首页");
-  expect(html).toContain('href="#/"');
   expect(html).not.toContain("AI 助手");
   expect(html).toContain('aria-label="助手模式"');
   expect(html).toContain("新对话");

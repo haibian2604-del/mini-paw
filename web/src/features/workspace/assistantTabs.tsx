@@ -5,16 +5,13 @@ import type { ReactNode } from "react";
 export const ASSISTANT_TABS = [{ path: "/chat", label: "Chat" }, { path: "/task", label: "Agent" }] as const;
 
 export function assistantBase(path: string): "/chat" | "/task" | null {
-  return ASSISTANT_TABS.find(({ path: tab }) => tab === path)?.path ?? null;
+  return ASSISTANT_TABS.find(({ path: tab }) => tab === path.split("?")[0])?.path ?? null;
 }
 
 export function isAssistantPath(path: string): boolean {
   return assistantBase(path) !== null;
 }
 
-// 子视图头部（subhead）：返回首页链接 + 页内标题，右侧留给新建/历史等动作；
-// 不再出现「AI 助手」字样，页面标题由 App 的 work-intro 承担（子视图下视觉隐藏）。
-// `.subhead` 目前没有独立样式，是给 Task 4/6 统一页头语言预留的样式钩子（与 .assistant-header 同用）。
 export function AssistantHeader({ title, preview, children }: {
   title: string;
   preview: boolean;
@@ -23,7 +20,6 @@ export function AssistantHeader({ title, preview, children }: {
   return (
     <header className="assistant-header subhead">
       <div className="assistant-heading">
-        <a className="back-home" href="#/">← 返回工作台首页</a>
         <h2 className="pane-title min-w-0 wrap-anywhere">{title}</h2>
       </div>
       <AssistantModeTabs />
@@ -38,7 +34,7 @@ export function AssistantHeader({ title, preview, children }: {
 export function AssistantModeTabs() {
   const current = typeof window === "undefined"
     ? "/chat"
-    : (window.location.hash.slice(1).split("?")[0] || "/");
+    : (window.location.hash.slice(1).split("?")[0] || "/chat");
   return (
     <nav className="assistant-mode-tabs switcher-pill" aria-label="助手模式">
       {ASSISTANT_TABS.map(({ path, label }) => (

@@ -1,6 +1,6 @@
 # mini-paw 协作指南
 
-mini-paw 是在个人 Mac 上运行的本地 Web 工作站。当前范围：文档资料与 AI 简报、AI 助手（Chat / Agent）、随记与设置五个主入口。v0.1、v0.2 为历史交付阶段；2026-12-01 功能收敛后，求职管理、简历版本、站内提醒、AI 日报、GitHub 与专栏 / 收藏等模块下线（数据保留，不删除），修改前先读 [功能收敛方案](docs/superpowers/plans/2026-12-01-mini-paw-feature-consolidation.md)。
+mini-paw 是在个人 Mac 上运行的本地 Web 工作站。当前主入口为 AI 助手（默认 Chat，可切换 Agent）、文档资料与 AI 简报、随记和设置。v0.1、v0.2 为历史交付阶段；2026-12-01 功能收敛后，求职管理、简历版本、站内提醒、AI 日报、GitHub 与专栏 / 收藏等模块下线（数据保留，不删除），修改前先读 [功能收敛方案](docs/superpowers/plans/2026-12-01-mini-paw-feature-consolidation.md)。
 
 ## 开始工作前
 

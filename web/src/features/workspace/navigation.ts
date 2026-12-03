@@ -1,5 +1,5 @@
 import {
-  Files, LayoutDashboard, ListTodo, MessageSquare, NotebookPen, Settings,
+  Files, ListTodo, MessageSquare, NotebookPen, Settings,
   type LucideIcon,
 } from "lucide-react";
 
@@ -7,11 +7,8 @@ type NavGroup = { name: string; icon: LucideIcon; pages: {
   path: string; name: string; icon: LucideIcon; ready?: boolean; phase?: string; description?: string;
 }[] };
 
-// 主导航收敛为四个入口；工作台组包含首页与 Chat / Agent 两个子视图
-// （侧边栏按分组渲染图标，顶栏按分组渲染页面页签）。
 export const navigation: NavGroup[] = [
-  { name: "工作台", icon: LayoutDashboard, pages: [
-    { path: "/", icon: LayoutDashboard, name: "工作台", ready: true },
+  { name: "AI 助手", icon: MessageSquare, pages: [
     { path: "/chat", icon: MessageSquare, name: "Chat", ready: true, description: "结合会话上下文、确认的资料与工作流讨论问题。" },
     { path: "/task", icon: ListTodo, name: "Agent", ready: true, description: "输入目标，审阅助手给出的步骤，确认材料后开始执行。" },
   ] },
@@ -27,13 +24,11 @@ export const navigation: NavGroup[] = [
 ];
 
 export function resolveWorkspaceRoute(path: string) {
-  return path;
+  const queryIndex = path.indexOf("?");
+  const pathname = queryIndex === -1 ? path : path.slice(0, queryIndex);
+  return pathname === "/" ? `/chat${path.slice(1)}` : path;
 }
 
-// 从主导航移出的入口路由仍然可用；旧地址归入新的主入口。
-// /task 已是工作台组的真实页面，无需再映射到 /chat；
-// Prompt 与 Skills 的旧管理链接继续打开各自页面，入口在 Chat / Agent 子视图内。
-// 已下线的旧链接同样归属工作台入口，但由 App 渲染「功能已下线」提示页（见 offlineNoticeRoute）。
 const entryForPath: Record<string, string> = {
   "/assets/prompts": "/chat",
   "/assets/skills": "/chat",
@@ -56,15 +51,14 @@ export function getPage(path: string) {
       : path.startsWith("/articles/") ? "/"
         : path.startsWith("/connections/") ? "/"
           : path.startsWith("/jobs/") ? "/" : path);
+  const entry = resolveWorkspaceRoute(parent);
   for (const group of navigation) {
-    const page = group.pages.find((item) => item.path === parent);
+    const page = group.pages.find((item) => item.path === entry);
     if (page) return { ...page, group: group.name };
   }
   return null;
 }
 
-// 本期下线（保留数据）的模块路由：统一渲染「功能已下线」提示页，不渲染旧页面、不发旧请求。
-// 记录仍保留在本机，可通过备份访问；新下线模块在此列表追加即可。
 const offlineRouteBases = ["/articles", "/assets/collections", "/daily", "/connections", "/jobs"];
 
 export function offlineNoticeRoute(route: string) {
