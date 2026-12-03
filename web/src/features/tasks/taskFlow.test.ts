@@ -263,6 +263,7 @@ test("a busy server rejection keeps the task ready and shows the message", async
   await flow.run([SOURCE]);
   expect(flow.view()).toMatchObject({
     phase: "ready", busy: false, error: "已有生成正在进行，请稍后重试。", task: { id: "t1" },
+    runningSources: undefined,
   });
 });
 
@@ -1165,4 +1166,19 @@ test("legacy completed tasks never load file changes", async () => {
   await flow.open("t1");
   expect(flow.view().changes).toEqual([]);
   expect(deps.listFileChanges).not.toHaveBeenCalled();
+});
+
+test("restoring a workspace draft keeps its exact fragment selection", async () => {
+  const deps = storeDeps({ tasks: [] }, {}, {}, {}, {
+    listFolders: async () => [workspaceFolder("f1")],
+    suggestWorkspace: vi.fn(),
+  });
+  const flow = createTaskFlow(deps, () => {}, {
+    folderId: "f1", suggestions: FRAGMENTS, suggestTotal: FRAGMENTS.length,
+    suggestTruncated: false, checked: [],
+  });
+  await flow.loadFolders();
+  await flow.autoSuggest("整理周报");
+  expect(flow.view()).toMatchObject({ folderId: "f1", suggestions: FRAGMENTS, checked: [], confirmed: [] });
+  expect(deps.suggestWorkspace).not.toHaveBeenCalled();
 });

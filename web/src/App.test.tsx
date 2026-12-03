@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
@@ -40,7 +40,7 @@ afterEach(async () => {
 // 共享挂载样板：stub 已在 beforeEach 就绪，这里只负责渲染并冲掉首帧请求。
 async function renderApp(impl: FetchImpl = stubDefault) {
   fetchMock.mockImplementation(impl);
-  await act(async () => root.render(<App />));
+  await act(async () => root.render(<StrictMode><App /></StrictMode>));
   await act(async () => { await Promise.resolve(); });
 }
 
@@ -127,6 +127,22 @@ test("documents 带入对话 carries the confirmed sources into a fresh chat", a
   // 不带 goal：草稿留空，停在欢迎页（新对话）。
   expect(host.querySelector<HTMLTextAreaElement>("textarea#chat-question")!.value).toBe("");
   expect(host.textContent).toContain("今天，有什么想一起解决？");
+  const enter = async (selector: string, value: string) => {
+    const field = host.querySelector<HTMLTextAreaElement>(selector)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  await enter("#chat-question", "保留对话草稿");
+  await navigate("#/task");
+  await enter("#task-goal", "保留任务目标");
+  await navigate("#/chat");
+  expect(host.querySelector<HTMLTextAreaElement>("#chat-question")?.value).toBe("保留对话草稿");
+  expect(host.querySelector("aside[aria-label='本轮已确认资料']")?.textContent).toContain("访谈纪要.pdf");
+  await navigate("#/task");
+  expect(host.querySelector<HTMLTextAreaElement>("#task-goal")?.value).toBe("保留任务目标");
+
 });
 
 test.each([

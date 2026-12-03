@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { CHAT_DRAFT_KEY, type ChatSession, type ChatTurn } from "./api";
-import { ChatMessageList, ChatPage, ChatSessionList } from "./ChatPage";
+import { ChatMessageList, ChatPage, ChatSessionList, insertChatTemplate } from "./ChatPage";
 import { PromptPicker } from "@/features/assistant/Controls";
 
 function turn(overrides: Partial<ChatTurn> = {}): ChatTurn {
@@ -266,4 +266,9 @@ test("the prompt picker offers template use and a link into prompt management", 
     host.remove();
     vi.unstubAllGlobals();
   }
+});
+
+test("template insertion preserves the draft and refuses to truncate it", () => {
+  expect(insertChatTemplate("已有草稿", "模板正文")).toBe("已有草稿\n\n模板正文");
+  expect(insertChatTemplate("字".repeat(3999), "模板")).toBeUndefined();
 });

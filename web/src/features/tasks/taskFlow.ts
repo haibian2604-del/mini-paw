@@ -100,7 +100,14 @@ async function readStreamError(response: Response, fallback: string) {
   return { message: payload?.error?.message ?? fallback, payload };
 }
 
-export function createTaskFlow(deps: TaskDeps, notify: () => void) {
+export type TaskWorkspaceDraft = {
+  folderId: string;
+  suggestions: WorkspaceSuggestion[];
+  suggestTotal: number;
+  suggestTruncated: boolean;
+  checked: string[];
+};
+export function createTaskFlow(deps: TaskDeps, notify: () => void, workspaceDraft?: TaskWorkspaceDraft) {
   let tasks: Task[] = [];
   let task: TaskDetail | undefined;
   let phase: TaskPhase = "idle";
@@ -126,16 +133,16 @@ export function createTaskFlow(deps: TaskDeps, notify: () => void) {
   let skillAdopted = false;
   let folders: WorkspaceFolder[] = [];
   let foldersError: string | undefined;
-  let folderId = "";
-  let suggestions: WorkspaceSuggestion[] = [];
-  let suggestTotal = 0;
-  let suggestTruncated = false;
+  let folderId = workspaceDraft?.folderId ?? "";
+  let suggestions: WorkspaceSuggestion[] = workspaceDraft?.suggestions ?? [];
+  let suggestTotal = workspaceDraft?.suggestTotal ?? 0;
+  let suggestTruncated = workspaceDraft?.suggestTruncated ?? false;
   let suggestLoading = false;
   let suggestError: string | undefined;
-  let checked: string[] = [];
+  let checked: string[] = workspaceDraft?.checked ?? [];
   let suggestSeq = 0;
   // 同一目录范围只自动推荐一次；手动推荐后也不再重复触发。
-  let autoKey = "";
+  let autoKey = suggestions.length ? folderId : "";
   let changes: FileChange[] = [];
   let changesBatch = { pending: 0, applied: 0 };
   let changesError: string | undefined;

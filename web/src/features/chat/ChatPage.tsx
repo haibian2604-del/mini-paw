@@ -152,12 +152,20 @@ function ReplyActions({ turn }: { turn: ChatTurn }) {
 
 type StopConfirm = { kind: "open"; id: string } | { kind: "leave"; hash: string };
 
-export function ChatPage({ preview, initialGoal, initialSources, initialSessionId }: {
+export type ChatModeDraft = { draft: string; sources: ChatSource[]; sessionId?: string };
+
+export function insertChatTemplate(draft: string, template: string): string | undefined {
+  const next = draft.length ? `${draft}\n\n${template}` : template;
+  return next.length <= 4000 ? next : undefined;
+}
+
+export function ChatPage({ preview, initialGoal, initialSources, initialSessionId, modeDraft }: {
   preview: boolean;
   // 首页/资料页一次性交接（App 层 handoff 注入）：goal 与已确认片段进入当前会话草稿；
   // initialSessionId 来自「最近工作」的旧会话点击。挂载时消费一次，之后 props 不再变化。
   initialGoal?: string;
   initialSources?: ChatSource[];
+  modeDraft?: { current: ChatModeDraft | undefined };
   initialSessionId?: string;
 }) {
   const { data: modelSettings } = useLoad<ModelSettings>(preview ? undefined : "/api/settings");
@@ -177,11 +185,13 @@ export function ChatPage({ preview, initialGoal, initialSources, initialSessionI
       takeHandoffDraft: () => handoff,
     };
     const session = createChatSession(deps, force);
-    if (initialGoal) session.setDraft(initialGoal);
-    if (initialSources?.length) session.setSources(initialSources);
+    const saved = initialSessionId ? undefined : modeDraft?.current;
+    session.setDraft(initialGoal ?? saved?.draft ?? "");
+    session.setSources(initialSources ?? saved?.sources ?? []);
     // 存储草稿通道（Prompt/随记/简报「带入 Chat」）与 props 交接并存时 props 优先。
-    if (!initialGoal && handoff) session.setDraft(handoff);
-    return { session, handoff };
+    const inserted = !initialGoal && handoff ? insertChatTemplate(saved?.draft ?? "", handoff) : undefined;
+    if (inserted !== undefined) session.setDraft(inserted);
+    return { session, handoff, saved, didInsert: inserted !== undefined };
   }, [preview]);
   const view = chat?.session.view();
   const [previewSources, setPreviewSources] = useState<ChatSource[]>([]);
@@ -221,20 +231,27 @@ export function ChatPage({ preview, initialGoal, initialSources, initialSessionI
     const reloadList = () => chat.session.load().then(() => setLoadFailed(false), () => setLoadFailed(true));
     // 旧会话交接：按 id 打开详情（会话不存在/失败时提示并退回普通加载）。
     // 存储草稿通道（Prompt/随记/简报「带入 Chat」）仍走 create：建会话后 props 交接值重新就位。
-    const boot = chat.handoff
-      ? chat.session.create().then(() => {
-          if (initialGoal) chat.session.setDraft(initialGoal);
-          if (initialSources?.length) chat.session.setSources(initialSources);
+    if (chat.handoff && !chat.didInsert && !initialGoal) setNotice("插入后超过 4,000 字符，已保留原草稿。");
+    const id = initialSessionId ?? (initialSources || initialGoal ? undefined : chat.saved?.sessionId);
+    const input = chat.session.view();
+    const boot = id
+      ? chat.session.open(id, input).catch(() => setNotice("无法打开会话，请重试。")).then(reloadList)
+      : chat.handoff
+        ? chat.session.create().then(() => {
+          chat.session.setDraft(input.draft);
+          chat.session.setSources(input.sources);
         }).catch(() => setNotice("无法新建会话，请重试。"))
-      : initialSessionId
-        ? chat.session.open(initialSessionId)
-          .catch(() => setNotice("无法打开会话，请重试。"))
-          .then(reloadList)
         : reloadList();
     void boot.finally(() => setLoaded(true));
-    return () => chat.session.stop();
-    // handoff props（initialGoal/initialSources/initialSessionId）仅作挂载初始化，不进依赖数组。
+    // handoff props are consumed once on mount.
   }, [chat]);
+
+  useEffect(() => () => {
+    if (!chat) return;
+    const { draft, sources, sessionId } = chat.session.view();
+    if (modeDraft) modeDraft.current = { draft, sources, sessionId };
+    chat.session.stop();
+  }, [chat, modeDraft]);
 
   useEffect(() => {
     if (!running) return;
@@ -451,7 +468,11 @@ export function ChatPage({ preview, initialGoal, initialSources, initialSessionI
             <div className="chat-toolbar-sources">
               <SourcePickerModal sources={view.sources} disabled={view.running} onConfirm={confirmSources}
                 open={sourceOpen} onOpenChange={setSourceOpen} />
-              <PromptPicker disabled={view.running} onUse={(text) => chat.session.setDraft(text)} />
+              <PromptPicker disabled={view.running} onUse={(text) => {
+                const next = insertChatTemplate(chat.session.view().draft, text);
+                if (next === undefined) setNotice("插入后超过 4,000 字符，已保留原草稿。");
+                else chat.session.setDraft(next);
+              }} />
             </div>
             <div className="chat-toolbar-send">
               <AssistantModel settings={modelSettings} value={modelProfileId} onChange={setModelProfileId}

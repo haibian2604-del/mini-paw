@@ -2,12 +2,12 @@ import { acceptHashChange } from "@/lib/useHashLeaveGuard";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { BriefWorkspace } from "@/features/briefs/BriefPages";
-import { ChatPage } from "@/features/chat/ChatPage";
+import { ChatPage, type ChatModeDraft } from "@/features/chat/ChatPage";
 import { PromptPage } from "@/features/prompts/PromptPage";
 import { NotesPage } from "@/features/notes/NotesPage";
 import { SkillsPage } from "@/features/skills/SkillsPage";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
-import { TaskPage } from "@/features/tasks/TaskPage";
+import { TaskPage, type TaskModeDraft } from "@/features/tasks/TaskPage";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { assistantBase } from "@/features/workspace/assistantTabs";
 import { getPage, offlineNoticeRoute, resolveWorkspaceRoute } from "@/features/workspace/navigation";
@@ -46,6 +46,8 @@ export default function App() {
   const history = useBriefHistory(route, preview);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
+  const chatDraft = useRef<ChatModeDraft>(undefined);
+  const taskDraft = useRef<TaskModeDraft>(undefined);
   const [handoff, setHandoff] = useState<Handoff>();
 
   function handleHandoff(next: Handoff) {
@@ -100,11 +102,11 @@ export default function App() {
           {/* handoff 挂载时经 props 注入目标子视图，离开目标路由时已在上面丢弃。 */}
           {/* Chat 的 initialGoal 刻意按真值过滤：新建对话/资料带入是「无 goal」交接（goal 为空时不注入），
               ChatPage 里存储草稿通道只在无 props goal 时生效，空 goal 不能把它压掉。 */}
-          {route === "/chat" && <ChatPage preview={preview}
+          {route === "/chat" && <ChatPage preview={preview} modeDraft={chatDraft}
             initialGoal={handoff?.kind === "composer" && handoff.mode === "chat" && handoff.goal ? handoff.goal : undefined}
             initialSources={handoff?.kind === "composer" && handoff.mode === "chat" ? handoff.sources : undefined}
             initialSessionId={handoff?.kind === "chat" ? handoff.sessionId : undefined} />}
-          {route === "/task" && <TaskPage preview={preview}
+          {route === "/task" && <TaskPage preview={preview} modeDraft={taskDraft}
             initialGoal={handoff?.kind === "composer" && handoff.mode === "agent" ? handoff.goal : undefined}
             initialSources={handoff?.kind === "composer" && handoff.mode === "agent" && handoff.sources.length ? handoff.sources : undefined}
             initialTaskId={handoff?.kind === "task" ? handoff.taskId : undefined} />}

@@ -15,7 +15,7 @@ import { exampleDocuments } from "@/features/workspace/examples";
 export function HistoryDrawer({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger render={<Button variant="ghost" size="sm" />}><History />历史记录</DialogTrigger>
+    <DialogTrigger render={<Button variant="ghost" size="sm" className="min-h-11" />}><History />历史记录</DialogTrigger>
     <DialogContent className="assistant-drawer">
       <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>回看本机记录。</DialogDescription></DialogHeader>
       <div className="overflow-y-auto" onClick={(event) => {

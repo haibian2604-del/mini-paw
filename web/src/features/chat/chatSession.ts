@@ -53,10 +53,10 @@ export function createChatSession(deps: ChatDeps, notify: () => void) {
     };
   }
 
-  async function open(id?: string) {
+  async function open(id?: string, input?: Pick<ChatView, "draft" | "sources">) {
     sessionId = id;
-    draft = "";
-    sources = [];
+    draft = input?.draft ?? "";
+    sources = input?.sources ?? [];
     output = "";
     statusMessage = "";
     error = undefined;
