@@ -495,14 +495,14 @@ body {
 @media (max-width: 767px) {
   .document-list-heading, .document-row-grid { grid-template-columns: 16px minmax(0, 1fr); }
   .document-column-label { display: none; }
-  .document-row-grid > select, .document-row-grid > label, .document-row-grid > .work-tag, .document-row-grid > button:last-child { grid-column: 2; justify-self: start; }
+  .document-row-grid > select, .document-row-grid > label, .document-row-grid > .document-folder-name, .document-row-grid > .work-tag, .document-row-grid > button:last-child { grid-column: 2; justify-self: start; }
 }
 
 html:has(.library-layout) { scrollbar-gutter: stable; }
 /* 文档资料页：页头下为「全部资料 / 简报历史」切换器；主体为列表列 / 预览列并列（列表列内含目录栏）。 */
 .library-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: start; gap: 16px; }
 .library-layout > * { min-width: 0; }
-.documents-library { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: 16px; }
+.documents-library { display: grid; grid-column: 1 / -1; grid-template-columns: 12rem minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; gap: 16px; }
 .documents-library > * { min-width: 0; }
 .documents-sidebar { min-width: 0; padding: 16px 4px; }
 .documents-sidebar-label { margin: 0 8px 8px; color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
@@ -530,12 +530,12 @@ html:has(.library-layout) { scrollbar-gutter: stable; }
 @container (max-width: 500px) {
   .document-list-heading, .document-row-grid { grid-template-columns: 16px minmax(0, 1fr); }
   .document-column-label { display: none; }
-  .document-row-grid > label, .document-row-grid > .work-tag, .document-row-grid > button:last-child { grid-column: 2; justify-self: start; }
+  .document-row-grid > label, .document-row-grid > .document-folder-name, .document-row-grid > .work-tag, .document-row-grid > button:last-child { grid-column: 2; justify-self: start; }
 }
-@media (max-width: 1023px) { .documents-library { grid-template-columns: minmax(0, 1fr); } .documents-sidebar { display: none; } }
-/* ≤940px：单列纵向，列表在上、预览在下。 */
-@media (max-width: 940px) {
-  .library-layout { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1023px) { .documents-library { grid-template-columns: repeat(2, minmax(0, 1fr)); } .documents-sidebar { display: none; } }
+/* 窄屏按列表、预览分层展示。 */
+@media (max-width: 959px) {
+  .library-layout, .documents-library { grid-template-columns: minmax(0, 1fr); }
   .documents-preview { position: static; min-height: 0; max-height: none; }
 }
 
@@ -560,7 +560,12 @@ html:has(.library-layout) { scrollbar-gutter: stable; }
 }
 
 @media (max-width: 959px) {
-  .library-layout[data-document-detail="true"] .documents-library,
+  .library-layout[data-document-detail="true"] .documents-main,
   .library-layout[data-document-detail="false"] .documents-preview { display: none; }
   .documents-main :is(button[data-slot="button"], select) { min-height: 44px; }
+  .work-main :is(.prompt-header, .prompt-filter, .prompt-panel) button[data-slot="button"] { min-height: 44px; }
 }
+
+.switcher-pill { @apply inline-flex flex-wrap gap-1 rounded-xl border border-border bg-muted p-1; }
+.switcher-pill button { @apply min-h-11 rounded-lg px-3 text-sm text-muted-foreground hover:bg-card hover:text-foreground; }
+.switcher-pill button[aria-pressed="true"] { @apply bg-accent font-semibold text-accent-foreground; }

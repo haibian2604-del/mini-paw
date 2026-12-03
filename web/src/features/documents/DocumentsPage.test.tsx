@@ -436,12 +436,14 @@ test("folder management keeps its request shapes for create, rename and delete",
   } finally { await cleanup(); }
 });
 
-test("the library layout is two columns on desktop and stacks vertically below 940px", () => {
+test("the library layout is two columns on desktop and shows one pane below 960px", () => {
   const css = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
   expect(css).toMatch(/\.library-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(0,\s*1\.25fr\)/);
-  // 窄屏（≤940px）：单列纵向（列表上、预览下）。
-  const narrow = css.split("@media (max-width: 940px)").slice(1).map((part) => part.split("@media")[0]);
+  // 低于 960px 时只隐藏列表主区，预览仍可见。
+  const narrow = css.split("@media (max-width: 959px)").slice(1).map((part) => part.split("@media")[0]);
   expect(narrow.some((block) => block.includes(".library-layout") && block.includes("grid-template-columns: minmax(0, 1fr);"))).toBe(true);
+  expect(css).toContain('.library-layout[data-document-detail="true"] .documents-main');
+  expect(css).not.toContain('.library-layout[data-document-detail="true"] .documents-library');
 });
 
 test("file-list format badges keep the resume-format pill classes", () => {

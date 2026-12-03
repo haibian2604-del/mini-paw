@@ -455,7 +455,7 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument, lib
                     <option value="" disabled>{entries.find((entry) => entry.id === here)?.name ?? "未分类"}</option>
                     {entries.filter((entry) => entry.id !== here && entry.id !== ALL_FOLDER_ID).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                   </select></label>;
-              })() : <span className="text-xs text-muted-foreground">{entries.find((entry) => entry.id === (document?.folder_id ?? ROOT_FOLDER_ID))?.name ?? "未分类"}</span>}
+              })() : <span className="document-folder-name text-xs text-muted-foreground">{entries.find((entry) => entry.id === (document?.folder_id ?? ROOT_FOLDER_ID))?.name ?? "未分类"}</span>}
               {document ? <span className="work-tag">{available ? "已归档 · 可用" : "原文件不可用"}</span> :
                 <Button size="sm" disabled={preview || blocked} onClick={() => void run(async () => {
                   const archived = await api<DocumentRow>(archiveUrl(uploadFolderId(current)), "POST", { relative_path: name });
