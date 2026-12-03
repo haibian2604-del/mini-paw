@@ -53,7 +53,11 @@ afterEach(async () => {
 async function switchToBriefs(host: HTMLElement) {
   const group = host.querySelector("[aria-label='资料类型']")!;
   const button = [...group.querySelectorAll("button")].find((node) => node.textContent === "简报历史") as HTMLElement;
-  await act(async () => button.click());
+  const oldURL = location.href;
+  await act(async () => {
+    button.click();
+    window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: location.href }));
+  });
   await act(async () => { await Promise.resolve(); });
 }
 
@@ -89,8 +93,7 @@ test("legacy /briefs list link lands on documents brief history", async () => {
   const { host, cleanup } = await renderAt("#/briefs");
   cleanups.push(cleanup);
   await act(async () => { await Promise.resolve(); });
-  expect(window.location.hash).toBe("#/documents");
-  await switchToBriefs(host);
+  expect(window.location.hash).toBe("#/documents?tab=briefs");
   expect(host.querySelector("[aria-label='简报历史']")).toBeTruthy();
   expect(host.textContent).toContain("工作站需求整理");
 });
@@ -111,10 +114,9 @@ test("/briefs/:id detail still renders 正文 and download", async () => {
   expect([...host.querySelectorAll("button")].some((button) => button.textContent?.includes("下载 Markdown"))).toBe(true);
 });
 
-test("preview mode renders documents brief history without crashing", async () => {
-  const { host, cleanup } = await renderAt("#/documents", true);
+test("direct brief history URL renders after a reload in preview", async () => {
+  const { host, cleanup } = await renderAt("#/documents?tab=briefs", true);
   cleanups.push(cleanup);
-  await switchToBriefs(host);
   expect(host.querySelector("[aria-label='简报历史']")).toBeTruthy();
   expect(host.textContent).toContain("个人工作站需求整理");
 });

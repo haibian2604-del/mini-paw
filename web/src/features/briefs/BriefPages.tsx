@@ -209,14 +209,22 @@ export function BriefHistory({ history, preview }: {
     );
   }
   return <>
-    <BriefHistoryList history={history} path="/documents" onOpen={open} emptyHint="还没有简报。在左侧选择资料并核对片段后生成。" />
-    <aside className="prompt-card prompt-panel min-w-0 scroll-mt-3" aria-label="简报阅读">
-      {selected?.error ? <p role="alert" className="text-sm">{selected.error} <Button size="sm" variant="ghost" onClick={history.retry}>重试</Button></p>
+    <BriefHistoryList history={history} path="/documents" className={selected ? "max-[959px]:hidden" : ""} onOpen={open} emptyHint="还没有简报。选择资料并核对片段后生成。" />
+    <aside className={`prompt-card prompt-panel min-w-0 scroll-mt-3 ${selected ? "" : "max-[959px]:hidden"}`} aria-label="简报阅读">
+      {selected && <Button variant="outline" className="min-h-11 min-[960px]:hidden" onClick={() => {
+        detailRequest.current?.abort();
+        setSelected(undefined);
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="搜索简报"]')?.focus());
+      }}>返回简报列表</Button>}
+      {selected?.error ? <p role="alert" className="text-sm">{selected.error} <Button size="sm" variant="ghost" onClick={() => {
+        const brief = history.briefs.find(({ id }) => id === selected.id);
+        if (brief) open(brief);
+      }}>重试</Button></p>
         : selected && !selected.brief ? <p role="status" className="text-sm">正在读取简报…</p>
           : selected?.brief ? <BriefReader key={selected.brief.id} brief={selected.brief} preview={preview} focusTitle onRemoved={(id) => {
             history.remove(id);
             setSelected(undefined);
-          }} /> : <p className="py-6 text-center text-sm text-muted-foreground">选择左侧简报，查看正文与引用来源。</p>}
+          }} /> : <p className="py-6 text-center text-sm text-muted-foreground">选择一份简报，查看正文与引用来源。</p>}
     </aside>
   </>;
 }
@@ -246,7 +254,7 @@ export function BriefWorkspace({ path, history, sources, preview }: {
         }} /> : path !== "/briefs" ? (
           history.detailError || preview ? <p role="alert" className="text-sm">{history.detailError ?? "未找到该简报。"} {!preview && <Button size="sm" variant="ghost" onClick={history.retry}>重试</Button>} <a href="#/briefs" className="work-link">返回列表</a></p>
             : <p role="status" className="text-sm">正在读取简报…</p>
-        ) : <p className="py-6 text-center text-sm text-muted-foreground">选择左侧简报，查看正文与引用来源。</p>}
+        ) : <p className="py-6 text-center text-sm text-muted-foreground">选择一份简报，查看正文与引用来源。</p>}
       </aside>
     </div>
   </div>;

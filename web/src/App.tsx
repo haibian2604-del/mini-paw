@@ -27,9 +27,10 @@ function currentRoute() {
   return resolveWorkspaceRoute(window.location.hash.slice(1) || "/");
 }
 
-// 简报入口并入资料页：旧列表链接与未带选材的新建链接都回到 /documents。
+// 简报入口并入资料页：旧历史链接打开简报页签，缺少确认资料的新建链接回到资料列表。
 export function briefsRedirectTarget(route: string, confirmedCount: number) {
-  if (route === "/briefs" || (route === "/briefs/new" && !confirmedCount)) return "/documents";
+  if (route === "/briefs") return "/documents?tab=briefs";
+  if (route === "/briefs/new" && !confirmedCount) return "/documents";
   return undefined;
 }
 
@@ -37,7 +38,8 @@ export default function App() {
   const preview = new URLSearchParams(location.search).get("preview") === "1";
   const path = useSyncExternalStore(subscribeRoute, currentRoute);
   // 页内视图用查询参数，路由匹配只取路径段。
-  const route = path.split("?")[0];
+  const [route, query] = path.split("?");
+  const search = new URLSearchParams(query);
   const briefWorkspace = route === "/briefs" || route.startsWith("/briefs/");
   const current = getPage(path);
   const assistant = assistantBase(route);
@@ -54,8 +56,8 @@ export default function App() {
     setHandoff(next);
   }
 
-  // 简报入口并入资料页：旧列表链接与未带选材的新建链接都回到 /documents。
-  const briefsRedirect = preview ? undefined : briefsRedirectTarget(route, confirmed.length);
+  // 简报入口并入资料页：旧历史链接打开简报页签，缺少确认资料的新建链接回到资料列表。
+  const briefsRedirect = briefsRedirectTarget(route, confirmed.length);
   useEffect(() => {
     if (briefsRedirect) window.location.hash = briefsRedirect;
   }, [briefsRedirect]);
@@ -93,7 +95,9 @@ export default function App() {
           </div>
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
           {route === "/documents" && <DocumentsPage preview={preview} history={history}
-            focusDocument={new URLSearchParams(path.split("?")[1]).get("doc") ?? undefined}
+            focusDocument={search.get("doc") ?? undefined}
+            libraryTab={search.get("tab") === "briefs" || search.get("view") === "briefs" ? "briefs" : "docs"}
+            onLibraryTabChange={(tab) => { location.hash = tab === "briefs" ? "/documents?tab=briefs" : "/documents"; }}
             onContinue={(target, sources) => {
               if (target === "brief") { setConfirmed(sources); location.hash = "/briefs/new"; }
               // 带入 Chat 走一次性交接通道（片段已确认，goal 留空）。

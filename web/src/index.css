@@ -558,3 +558,9 @@ html:has(.library-layout) { scrollbar-gutter: stable; }
 @media (forced-colors: active) {
   .work-shell :is(.notes-surface, .settings-surface, .documents-surface) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
 }
+
+@media (max-width: 959px) {
+  .library-layout[data-document-detail="true"] .documents-library,
+  .library-layout[data-document-detail="false"] .documents-preview { display: none; }
+  .documents-main :is(button[data-slot="button"], select) { min-height: 44px; }
+}

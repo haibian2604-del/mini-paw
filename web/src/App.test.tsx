@@ -89,6 +89,7 @@ test("the documents route keeps mounting the documents page even with an in-page
   const group = host.querySelector("[aria-label='资料类型']")!;
   const briefsTab = [...group.querySelectorAll("button")].find((button) => button.textContent === "简报历史") as HTMLElement;
   await click(briefsTab);
+  await navigate("#/documents?tab=briefs");
   expect(host.textContent).toContain("还没有简报");
 });
 

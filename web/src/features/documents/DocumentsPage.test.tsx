@@ -430,6 +430,8 @@ test("folder management keeps its request shapes for create, rename and delete",
     expect(JSON.parse(patch.init!.body as string)).toEqual({ name: "产品设计改名" });
     // 删除空目录：DELETE 落在具体目录 ID 上。
     await click("删除 测试目录");
+    expect(calls.some(({ init }) => init?.method === "DELETE")).toBe(false);
+    await click("确认删除", document.querySelector('[role="dialog"]')!);
     expect(calls.some(({ path, init }) => path === "/api/document-folders/f9" && init?.method === "DELETE")).toBe(true);
   } finally { await cleanup(); }
 });

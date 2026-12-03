@@ -46,11 +46,13 @@ const tabs = [
   { id: "all", label: "全部资料" }, { id: "archived", label: "已归档 · 可引用" }, { id: "new", label: "待归档新文件" },
 ];
 
-export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
+export function DocumentsPage({ preview, onContinue, history, focusDocument, libraryTab, onLibraryTabChange }: {
   preview: boolean; onContinue: (target: "brief" | "chat", sources: ConfirmedSource[]) => void;
   history: ReturnType<typeof useBriefHistory>;
   // 「最近工作 · 资料」深链：进入页面时定位到对应资料并打开预览。
   focusDocument?: string;
+  libraryTab?: "docs" | "briefs";
+  onLibraryTabChange?: (tab: "docs" | "briefs") => void;
 }) {
   const [files, setFiles] = useState<LocalFile[]>(preview ? [...exampleDocuments] : []);
   const [catalog, setCatalog] = useState<DocumentRow[]>(preview ? exampleDocuments.map(({ name }, index) => ({
@@ -69,7 +71,11 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState("");
   // 资料类型切换：全部资料 / 简报历史（两态列表与预览列共用一页布局）。
-  const [library, setLibrary] = useState<"docs" | "briefs">("docs");
+  const [localLibrary, setLocalLibrary] = useState<"docs" | "briefs">("docs");
+  const library = libraryTab ?? localLibrary;
+  const setLibrary = onLibraryTabChange ?? setLocalLibrary;
+  const currentFolder = folders.find((folder) => folder.id === current && folder.id !== ROOT_FOLDER_ID);
+  const [folderToDelete, setFolderToDelete] = useState<Folder>();
   // 当前预览的资料（按 relative_path）；行点击切换，预览列只显示这一份。
   const [expanded, setExpanded] = useState<string>();
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -307,6 +313,15 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
 
   return <div className="space-y-4" onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); void upload(event.dataTransfer.files); } }}>
+    {folderToDelete && <Dialog open onOpenChange={(open) => { if (!open) setFolderToDelete(undefined); }}>
+      <DialogContent><DialogHeader><DialogTitle>删除文件夹「{folderToDelete.name}」？</DialogTitle>
+        <DialogDescription>仅空文件夹可以删除。</DialogDescription></DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setFolderToDelete(undefined)}>取消</Button>
+          <Button variant="destructive" onClick={() => { removeFolder(folderToDelete); setFolderToDelete(undefined); }}>确认删除</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>}
     <header className="sr-only"><h2>文档资料</h2></header>
         <input type="file" hidden ref={fileInput} multiple accept=".md,.pdf" onChange={(event) => {
           const input = event.currentTarget;
@@ -319,7 +334,7 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
       <button type="button" aria-pressed={library === "docs"} onClick={() => setLibrary("docs")}>全部资料</button>
       <button type="button" aria-pressed={library === "briefs"} onClick={() => setLibrary("briefs")}>简报历史</button>
     </div>
-    <div className="library-layout">
+    <div className="library-layout" data-document-detail={!!expanded && library === "docs"}>
       {library === "briefs" ? <BriefHistory history={history} preview={preview} /> : <>
       <div className="documents-library">
       <aside className="documents-sidebar" aria-label="文件夹">
@@ -344,7 +359,7 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
               <Button size="icon-sm" variant="ghost" aria-label={`改名 ${folder.name}`} disabled={preview || blocked}
                 onClick={() => { setFolderName(folder.name); setDialog({ kind: "rename", folder }); }}><Pencil /></Button>
               <Button size="icon-sm" variant="ghost" aria-label={`删除 ${folder.name}`} disabled={preview || blocked || viewCount(folder.id) > 0}
-                onClick={() => removeFolder(folder)}><Trash2 /></Button>
+                onClick={() => setFolderToDelete(folder)}><Trash2 /></Button>
             </>}</span>
           </li>;
         })}</ul>
@@ -362,6 +377,16 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
           value={current} onChange={(event) => setCurrent(event.currentTarget.value)}>
           {entries.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} {entry.count}</option>)}
         </select>
+        <div className="flex flex-wrap gap-2 lg:hidden" aria-label="文件夹管理">
+          <Button variant="outline" className="min-h-11" disabled={preview || blocked}
+            onClick={() => { setFolderName(""); setDialog({ kind: "create" }); }}><Plus />新建文件夹</Button>
+          {currentFolder && <>
+            <Button variant="outline" className="min-h-11" disabled={preview || blocked}
+              onClick={() => { setFolderName(currentFolder.name); setDialog({ kind: "rename", folder: currentFolder }); }}><Pencil />改名</Button>
+            <Button variant="outline" className="min-h-11" disabled={preview || blocked || viewCount(currentFolder.id) > 0}
+              onClick={() => setFolderToDelete(currentFolder)}><Trash2 />删除</Button>
+          </>}
+        </div>
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 lg:hidden">
             {!showTrash && tabs.map(({id, label}) => <Button key={id} size="sm" className="rounded-full" variant={tab === id ? "default" : "outline"} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</Button>)}
@@ -448,7 +473,11 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument }: {
         {!showTrash && <button type="button" className="document-upload-hint" disabled={preview || blocked} onClick={() => fileInput.current?.click()}><Plus className="size-4" />拖入或点击添加 PDF / Markdown 文件</button>}
       </section>
       <aside id="document-preview" className="documents-preview" aria-label="切片与预览">
-        <div className="documents-preview-header"><h3>切片与预览</h3><Button variant="ghost" size="sm" onClick={() => setDrawer(true)}>本轮选材 {selected.length} / 4</Button></div>
+        <div className="documents-preview-header"><h3>切片与预览</h3>{expanded && <Button variant="outline" className="min-h-11 min-[960px]:hidden" onClick={() => {
+          const name = expanded;
+          setExpanded(undefined);
+          requestAnimationFrame(() => Array.from(document.querySelectorAll<HTMLButtonElement>(".document-name")).find((button) => button.getAttribute("aria-label") === `预览 ${name}`)?.focus());
+        }}>返回资料列表</Button>}<Button variant="ghost" size="sm" onClick={() => setDrawer(true)}>本轮选材 {selected.length} / 4</Button></div>
         {expanded && byName.get(expanded) ? (() => {
           const document = byName.get(expanded)!;
           const result = chunks[document.id];
