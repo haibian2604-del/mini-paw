@@ -49,16 +49,18 @@ export function WorkspaceNavigation({ path }: Props) {
       {tooltip && createPortal(
         <span aria-hidden="true" className={`workspace-rail-tooltip${tooltip.below ? " is-below" : ""}`}
           style={{ left: tooltip.x, top: tooltip.y }}>{tooltip.label}</span>, document.body)}
-      <header className="workspace-topbar">
-        {currentGroup &&
-          <nav className="workspace-tabs" aria-label={`${currentGroup.name}页面`}>
-            {currentGroup.pages.map((page) => (
-              <a key={page.path} href={`#${page.path}`} aria-current={current?.path === page.path ? "page" : undefined}>
-                {page.name}
-              </a>
-            ))}
-          </nav>}
-      </header>
+      {/* 设置页自带左侧二级导航与标题，隐藏全局页签顶栏保持全屏。 */}
+      {path !== "/settings" &&
+        <header className="workspace-topbar">
+          {currentGroup &&
+            <nav className="workspace-tabs" aria-label={`${currentGroup.name}页面`}>
+              {currentGroup.pages.map((page) => (
+                <a key={page.path} href={`#${page.path}`} aria-current={current?.path === page.path ? "page" : undefined}>
+                  {page.name}
+                </a>
+              ))}
+            </nav>}
+        </header>}
     </>
   );
 }

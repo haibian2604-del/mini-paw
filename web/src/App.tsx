@@ -78,11 +78,10 @@ export default function App() {
       <WorkspaceNavigation path={path} />
       <div className={path === "/" ? "work-surface dashboard-surface" : path === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (offline || route === "/settings" || path === "/documents" || path === "/assets/prompts") ? `work-surface ${route === "/settings" ? "settings-surface" : "prompt-surface"}` : assistant ? `work-surface assistant-surface ${path === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
-          <div className={(path === "/" || path === "/documents" || path === "/assets/prompts" || path === "/assets/skills" || path === "/notes" || briefWorkspace) ? "sr-only" : "work-intro"}>
+          <div className={(path === "/" || path === "/documents" || path === "/assets/prompts" || path === "/assets/skills" || path === "/notes" || briefWorkspace || route === "/settings") ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {path === "/" && <p>整理本机资料，回查近期简报。</p>}
-              {route === "/settings" && <p>管理模型接口、本地存储路径与界面偏好</p>}
               {path === "/documents" && <p>选择要用于简报的本机文件。</p>}
               {path === "/chat" && <p>结合会话上下文、确认的资料与工作流讨论问题。</p>}
               {path === "/task" && <p>输入目标，审阅助手给出的步骤，确认材料后开始执行。</p>}

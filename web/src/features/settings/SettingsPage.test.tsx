@@ -134,3 +134,74 @@ test("navigation display switches are removed from the settings page", () => {
   expect(html).not.toContain("activity-nav-switch");
   expect(html).not.toContain("侧边栏与界面偏好");
 });
+
+test("the cloud model view is the default section and switching keeps the unsaved draft", async () => {
+  await act(async () => root.render(<SettingsPage />));
+  const view = (id: string) => host.querySelector<HTMLElement>(`[data-settings-view="${id}"]`)!;
+  expect(view("models").hidden).toBe(false);
+  expect(view("routing").hidden).toBe(true);
+  expect(view("workspace").hidden).toBe(true);
+  expect(view("data").hidden).toBe(true);
+  await input("base_url", "https://api.draft.test/v1");
+  await click("本地工作区");
+  expect(view("models").hidden).toBe(true);
+  expect(view("workspace").hidden).toBe(false);
+  expect(view("workspace").textContent).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  await click("模型与接口");
+  expect(view("models").hidden).toBe(false);
+  expect(host.querySelector<HTMLInputElement>('[name="base_url"]')!.value).toBe("https://api.draft.test/v1");
+  await input("model_id", "draft-model");
+  await click("保存配置");
+  expect(payload("/api/settings/model", "PUT"))
+    .toEqual(expect.objectContaining({ base_url: "https://api.draft.test/v1", model_id: "draft-model" }));
+});
+
+test("the form order is preset/name, address, key, model id, then reasoning and actions in the footer", () => {
+  const html = renderToStaticMarkup(<SettingsPage preview />);
+  const order = ["服务预设", "配置名称", "API 地址", "API Key", "模型 ID", "获取模型列表", "支持思考模式", "测试连接", "保存配置"];
+  const positions = order.map((label) => html.indexOf(label));
+  for (const [index, position] of positions.entries()) {
+    expect(position, `找不到「${order[index]}」`).toBeGreaterThan(-1);
+  }
+  expect(positions, `表单顺序不符合 ${order.join(" → ")}`).toEqual([...positions].sort((a, b) => a - b));
+});
+
+test("distinguishes a configured key from an actual successful connection", async () => {
+  await act(async () => root.render(<SettingsPage />));
+  const header = () => host.querySelector('[aria-labelledby="model-settings-title"] > header')!.textContent ?? "";
+  expect(header()).toContain("密钥已配置");
+  expect(header()).not.toContain("测试已连接");
+  await click("测试连接");
+  expect(header()).toContain("密钥已配置");
+  expect(header()).toContain("测试已连接");
+});
+
+test("backup requires confirmation and downloads from the backup endpoint with the real timezone shown", async () => {
+  const { createObjectURL, revokeObjectURL } = URL;
+  URL.createObjectURL = vi.fn(() => "blob:mock");
+  URL.revokeObjectURL = vi.fn();
+  try {
+    await act(async () => root.render(<SettingsPage />));
+    await click("本地工作区");
+    const pane = () => host.querySelector('[data-settings-view="workspace"]')!.textContent ?? "";
+    expect(pane()).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/settings/workspace/backup")).toHaveLength(0);
+    await click("导出备份快照");
+    expect(pane()).toContain("确认下载");
+    const callsBefore = fetchMock.mock.calls.length;
+    await click("确认下载");
+    expect(fetchMock.mock.calls.slice(callsBefore).some(([url, init]) => url === "/api/settings/workspace/backup" && init?.method === "POST")).toBe(true);
+    expect(pane()).toContain("备份快照已下载");
+  } finally {
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+  }
+});
+
+test("the privacy rule renders as a fixed read-only switch that cannot be turned off", () => {
+  const html = renderToStaticMarkup(<SettingsPage preview />);
+  expect(html).toContain("按次确认外发");
+  expect(html).toContain("固定规则");
+  expect(html).toContain("不可关闭");
+  expect(html).toContain('data-disabled=""');
+});
