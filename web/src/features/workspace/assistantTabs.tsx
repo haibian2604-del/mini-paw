@@ -1,6 +1,5 @@
 // 本模块与组件同文件：`assistantTabs.ts` 与 `AssistantTabs.tsx` 在大小写不敏感的文件系统上
 // 会被 Vite 解析成同一个文件（`./AssistantTabs` 命中 `assistantTabs.ts`），因此不拆分。
-import type { ReactNode } from "react";
 
 export const ASSISTANT_TABS = [{ path: "/chat", label: "Chat" }, { path: "/task", label: "Agent" }] as const;
 
@@ -12,25 +11,8 @@ export function isAssistantPath(path: string): boolean {
   return assistantBase(path) !== null;
 }
 
-export function AssistantHeader({ title, preview, children }: {
-  title: string;
-  preview: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <header className="assistant-header subhead">
-      <div className="assistant-heading">
-        <h2 className="pane-title min-w-0 wrap-anywhere">{title}</h2>
-      </div>
-      <AssistantModeTabs />
-      {preview && <span className="work-tag">页面预览 · 示例数据</span>}
-      {children}
-    </header>
-  );
-}
-
 // 子视图模式切换：沿用现有路由切换机制（/chat ↔ /task 两个子视图，各自状态保留在页面），
-// 按 Demo 用 aria-pressed 标出当前模式。
+// 由 AssistantTopBar 渲染在顶栏中间，按 Demo 用 aria-pressed 标出当前模式。
 export function AssistantModeTabs() {
   const current = typeof window === "undefined"
     ? "/chat"

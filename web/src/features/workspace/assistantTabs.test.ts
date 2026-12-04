@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { getPage, navigation } from "./navigation";
-import { ASSISTANT_TABS, AssistantHeader, AssistantModeTabs, assistantBase, isAssistantPath } from "./assistantTabs";
+import { ASSISTANT_TABS, AssistantModeTabs, assistantBase, isAssistantPath } from "./assistantTabs";
+import { AssistantTopBar } from "@/features/assistant/AssistantTopBar";
 
 test("the workspace group opens Chat by default and lists Agent as the second page", () => {
   const workspace = navigation.find(({ name }) => name === "AI 助手");
@@ -29,11 +30,16 @@ test("assistantBase maps only assistant paths", () => {
   expect(ASSISTANT_TABS.map(({ label }) => label)).toEqual(["Chat", "Agent"]);
 });
 
-test("the subhead offers the back-home link, the mode switcher and no AI 助手 heading", () => {
-  const html = renderToStaticMarkup(createElement(AssistantHeader, { title: "新对话", preview: false, children: null }));
-  expect(html).not.toContain("AI 助手");
-  expect(html).toContain('aria-label="助手模式"');
+test("the assistant top bar offers breadcrumb, the in-page mode switch and the action area", () => {
+  const html = renderToStaticMarkup(createElement(AssistantTopBar, { crumb: "新对话" },
+    createElement("span", null, "动作区")));
+  expect(html).toContain("AI 助手");
   expect(html).toContain("新对话");
+  expect(html).toContain('aria-label="助手模式"');
+  // 模式切换标签与导航条目同源（Chat / Agent），切换仍落在 #/chat、#/task 两条路由上。
+  expect(html).toContain("Chat");
+  expect(html).toContain("Agent");
+  expect(html).toContain("动作区");
 });
 
 test("the mode switcher marks exactly the active mode with aria-pressed", () => {

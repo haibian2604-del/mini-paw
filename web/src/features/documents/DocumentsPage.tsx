@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Folder, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock, Folder, Layers, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DrawerContent } from "@/components/ui/dialog";
@@ -43,7 +43,7 @@ export const archiveUrl = (folderId: string) => `/api/documents?verify_chunks=tr
 export const trashUrl = (folderId: string) => `/api/documents?trash=1&folder_id=${encodeURIComponent(folderId)}`;
 const docName = (document: DocumentRow) => document.display_name ?? document.relative_path;
 const tabs = [
-  { id: "all", label: "全部资料" }, { id: "archived", label: "已归档 · 可引用" }, { id: "new", label: "待归档新文件" },
+  { id: "all", label: "全部资料", icon: Layers }, { id: "archived", label: "已归档 · 可引用", icon: CheckCircle2 }, { id: "new", label: "待归档新文件", icon: Clock },
 ];
 
 export function DocumentsPage({ preview, onContinue, history, focusDocument, libraryTab, onLibraryTabChange }: {
@@ -338,24 +338,36 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument, lib
       {library === "briefs" ? <BriefHistory history={history} preview={preview} /> : <>
       <div className="documents-library">
       <aside className="documents-sidebar" aria-label="文件夹">
-        <h3 className="documents-sidebar-label">资料状态</h3>
+        <h3 className="text-xs font-medium text-slate-400 px-2.5 mb-1.5">资料状态</h3>
         <div className="documents-status-list">
-          {tabs.map(({ id, label }) => <button type="button" key={id} className={!showTrash && tab === id ? "is-active" : ""} aria-pressed={!showTrash && tab === id} onClick={() => { setShowTrash(false); setTab(id); }}><span className={`documents-status-dot status-${id}`} />{label}<span className="ml-auto">{id === "all" ? names.length : id === "archived" ? catalog.filter((item) => item.available && localByName.has(item.relative_path)).length : unarchived.length}</span></button>)}
-          <button type="button" className={showTrash ? "is-active" : ""} aria-pressed={showTrash} disabled={preview || blocked} onClick={() => setShowTrash(true)}><span className="documents-status-dot status-trash" />回收站</button>
+          {/* 状态入口都作用于全库：进入即回到聚合视图，文件夹入口再退出状态筛选。 */}
+          {tabs.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={!showTrash && tab === id && current === ALL_FOLDER_ID ? "is-active" : ""}
+            aria-pressed={!showTrash && tab === id && current === ALL_FOLDER_ID}
+            onClick={() => { setShowTrash(false); setTab(id); setCurrent(ALL_FOLDER_ID); }}>
+            <Icon className="w-4 h-4 shrink-0 text-muted-foreground" /><span className="min-w-0 truncate">{label}</span>
+            <span className="documents-status-count">{" "}{id === "all" ? names.length : id === "archived" ? catalog.filter((item) => item.available && localByName.has(item.relative_path)).length : unarchived.length}</span>
+          </button>)}
+          <button type="button" className={showTrash && current === ALL_FOLDER_ID ? "is-active" : ""} aria-pressed={showTrash} disabled={preview || blocked}
+            onClick={() => { setShowTrash(true); setTab("all"); setCurrent(ALL_FOLDER_ID); }}>
+            <Trash2 className="w-4 h-4 shrink-0 text-muted-foreground" /><span className="min-w-0 truncate">回收站</span>
+          </button>
         </div>
-        <div className="pane-heading"><h3 className="pane-title">文件夹</h3>
-          <Button size="sm" variant="ghost" disabled={preview || blocked} onClick={() => { setFolderName(""); setDialog({ kind: "create" }); }}><Plus />新建文件夹</Button>
+        <div className="documents-sidebar-divider" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-1">
+          <h3 className="text-xs font-medium text-slate-400 px-2.5 mb-1.5">文件夹</h3>
+          <Button size="icon-sm" variant="ghost" title="新建文件夹" aria-label="新建文件夹" disabled={preview || blocked}
+            onClick={() => { setFolderName(""); setDialog({ kind: "create" }); }}><Plus className="w-4 h-4" /></Button>
         </div>
-        <ul>{entries.map((entry) => {
-          const here = entry.id === current;
-          const folder = folders.find((item) => item.id === entry.id);
-          return <li key={entry.id} className="flex items-center gap-1 py-0.5">
+        {/* 桌面文件夹区只列未分类与命名文件夹；全库入口由「资料状态」的「全部资料」承担。 */}
+        <ul>{folderRows(folders).map(({ folder }) => {
+          const here = folder.id === current;
+          return <li key={folder.id} className="flex items-center gap-1 py-0.5">
             <button type="button" className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left text-sm hover:bg-muted ${here ? "bg-muted font-medium" : ""}`}
-              aria-current={here || undefined} onClick={() => setCurrent(entry.id)}>
-              <span className="inline-flex min-w-0 flex-1 items-center gap-2"><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{entry.name}</span></span>
-              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{" "}{entry.count}</span>
+              aria-current={here || undefined} onClick={() => { setCurrent(folder.id); setShowTrash(false); setTab("all"); }}>
+              <span className="inline-flex min-w-0 flex-1 items-center gap-2"><Folder className="size-4 shrink-0 text-muted-foreground" /><span className="truncate">{folder.id === ROOT_FOLDER_ID ? "未分类" : folder.name}</span></span>
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{" "}{viewCount(folder.id)}</span>
             </button>
-            <span className="flex w-[68px] shrink-0 items-center gap-1">{folder && folder.id !== ROOT_FOLDER_ID && <>
+            <span className="flex w-[68px] shrink-0 items-center gap-1">{folder.id !== ROOT_FOLDER_ID && <>
               <Button size="icon-sm" variant="ghost" aria-label={`改名 ${folder.name}`} disabled={preview || blocked}
                 onClick={() => { setFolderName(folder.name); setDialog({ kind: "rename", folder }); }}><Pencil /></Button>
               <Button size="icon-sm" variant="ghost" aria-label={`删除 ${folder.name}`} disabled={preview || blocked || viewCount(folder.id) > 0}

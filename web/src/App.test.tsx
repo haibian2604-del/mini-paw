@@ -65,7 +65,8 @@ test("the app shell never polls collections for a nav badge", async () => {
   expect(host.querySelector("form[role='search']")).toBeNull();
   expect(host.querySelector("a[aria-label='通知']")).toBeNull();
   const railLinks = [...host.querySelectorAll("nav[aria-label='主导航'] a")].map((a) => a.getAttribute("href"));
-  expect(railLinks).toEqual(["#/chat", "#/documents", "#/notes", "#/settings"]);
+  // 合并后恢复工作台入口：/dashboard 独立路由，默认入口仍是助手。
+  expect(railLinks).toEqual(["#/dashboard", "#/chat", "#/documents", "#/notes", "#/settings"]);
 });
 
 test("the documents route keeps mounting the documents page even with an in-page query", async () => {
@@ -119,12 +120,12 @@ test("documents 带入对话 carries the confirmed sources into a fresh chat", a
   await clickLabel("确认并带入对话");
   await act(async () => { await Promise.resolve(); });
   await act(async () => { await Promise.resolve(); });
-  // 跳到 Chat 子视图，且片段经 handoff 就位（这是「有 sources、无 goal」的消费路径）。
+  // 跳到 Chat 子视图，且片段经 handoff 就位（这是「有 sources、无 goal」的消费路径）；
+  // 合并后的助手 UI 用 composer 资料标签展示已确认片段。
   expect(window.location.hash).toBe("#/chat");
-  const panel = host.querySelector("aside[aria-label='本轮已确认资料']");
-  expect(panel).toBeTruthy();
-  expect(panel!.textContent).toContain("访谈纪要.pdf");
-  expect(panel!.textContent).toContain("4 字符");
+  const composerSources = host.querySelector(".composer-sources");
+  expect(composerSources).toBeTruthy();
+  expect(composerSources!.textContent).toContain("访谈纪要.pdf");
   // 不带 goal：草稿留空，停在欢迎页（新对话）。
   expect(host.querySelector<HTMLTextAreaElement>("textarea#chat-question")!.value).toBe("");
   expect(host.textContent).toContain("今天，有什么想一起解决？");
@@ -140,7 +141,8 @@ test("documents 带入对话 carries the confirmed sources into a fresh chat", a
   await enter("#task-goal", "保留任务目标");
   await navigate("#/chat");
   expect(host.querySelector<HTMLTextAreaElement>("#chat-question")?.value).toBe("保留对话草稿");
-  expect(host.querySelector("aside[aria-label='本轮已确认资料']")?.textContent).toContain("访谈纪要.pdf");
+  // 回到 Chat 后已确认片段仍在 composer 资料标签里（助手 UI 改为共享抽屉 + 标签）。
+  expect(host.querySelector(".composer-sources")?.textContent).toContain("访谈纪要.pdf");
   await navigate("#/task");
   expect(host.querySelector<HTMLTextAreaElement>("#task-goal")?.value).toBe("保留任务目标");
 

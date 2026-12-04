@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-<title>mini-paw</title>
-<g fill="#2B5873"><circle cx="68" cy="75" r="21"/><circle cx="128" cy="52" r="21"/><circle cx="188" cy="75" r="21"/>
-<path fill-rule="evenodd" d="M46 178c0-37 36-65 82-65s82 28 82 65c0 20-14 34-34 34-17 0-29-11-48-11s-31 11-48 11c-20 0-34-14-34-34z M98 158h60v16H98z"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>mini-paw</title><g transform="translate(-35.84 -25.6) scale(1.28)"><g fill="#24483F"><path d="M32 32h160v48H80v96h80l64-64v80a16 16 0 0 1-16 16H48a16 16 0 0 1-16-16zM112 112h63l-32 32h-31z"/></g></g></svg>

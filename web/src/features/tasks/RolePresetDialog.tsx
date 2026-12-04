@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Pencil, Plus, Settings, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { RolePreset } from "./api";
-import { ROLE_ICON_OPTIONS, RoleIcon } from "./roleIcons";
+import { ROLE_ICON_OPTIONS, RoleAvatar, RoleIcon } from "./roleIcons";
 import type { RoleForm, TaskView } from "./taskFlow";
 
 export type RoleActions = {
@@ -59,8 +59,8 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
                   onClick={() => { if (!roleForm) setInspectedId(role.id); }}
                   className={`space-y-1.5 rounded-xl border p-2.5 transition-colors ${roleForm ? "opacity-75" : "cursor-pointer"} ${active ? "border-primary bg-white shadow-xs" : "bg-white/80 hover:bg-white"}`}>
                   <div className="flex flex-wrap items-center gap-1.5 font-medium wrap-anywhere">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[#F4F1EA] text-primary">
-                      <RoleIcon icon={role.icon} className="size-3.5" />
+                    <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#F4F1EA] text-primary">
+                      <RoleAvatar role={role} className="size-3.5" />
                     </span>
                     <span className="text-sm">{role.name}</span>
                     {role.tag && <span className="work-tag">{role.tag}</span>}
@@ -165,8 +165,8 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
               <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-xl bg-[#F4F1EA] text-primary">
-                      <RoleIcon icon={inspectedRole.icon} className="size-4" />
+                    <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#F4F1EA] text-primary">
+                      <RoleAvatar role={inspectedRole} className="size-4" />
                     </span>
                     <h3 className="pane-title wrap-anywhere">{inspectedRole.name}</h3>
                     {inspectedRole.tag && <span className="work-tag">{inspectedRole.tag}</span>}
@@ -218,7 +218,10 @@ export function RolePresetDialog({ view, actions, disabled, create = false }: { 
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) actions.cancel(); else if (create) actions.create(); setOpen(next); }}>
-      <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}><Users />{create ? "新建角色" : "管理角色"}</DialogTrigger>
+      <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}>
+        {create ? <Plus aria-hidden="true" /> : <Settings aria-hidden="true" />}
+        {create ? "新建角色" : "管理角色"}
+      </DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>管理角色</DialogTitle>

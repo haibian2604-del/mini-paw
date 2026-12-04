@@ -1,5 +1,5 @@
 import {
-  Files, ListTodo, MessageSquare, NotebookPen, Settings,
+  Files, LayoutDashboard, ListTodo, MessageSquare, NotebookPen, Settings,
   type LucideIcon,
 } from "lucide-react";
 
@@ -7,7 +7,11 @@ type NavGroup = { name: string; icon: LucideIcon; pages: {
   path: string; name: string; icon: LucideIcon; ready?: boolean; phase?: string; description?: string;
 }[] };
 
+// 工作台（/dashboard）作为独立入口恢复；默认入口仍是助手（/ 由 resolveWorkspaceRoute 归到 /chat）。
 export const navigation: NavGroup[] = [
+  { name: "工作台", icon: LayoutDashboard, pages: [
+    { path: "/dashboard", icon: LayoutDashboard, name: "工作台", ready: true },
+  ] },
   { name: "AI 助手", icon: MessageSquare, pages: [
     { path: "/chat", icon: MessageSquare, name: "Chat", ready: true, description: "结合会话上下文、确认的资料与工作流讨论问题。" },
     { path: "/task", icon: ListTodo, name: "Agent", ready: true, description: "输入目标，审阅助手给出的步骤，确认材料后开始执行。" },

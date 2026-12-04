@@ -7,7 +7,8 @@ import { exampleRolePresets, exampleSkills, exampleTasks } from "@/features/work
 import { exampleFolders } from "@/features/documents/DocumentsPage";
 import { SKILL_SECRET_NOTICE } from "@/features/skills/api";
 import type { FileChange, TaskDetail, TaskStep } from "./api";
-import { FileChangesPanel, planDisclosure, TaskHistoryList, TaskPage, TaskStage, TaskStepList } from "./TaskPage";
+import { FileChangesPanel, planDisclosure, TaskHistoryList, TaskPage, TaskStage, TaskStepList, taskDrawerState } from "./TaskPage";
+import { AgentRoleSidebar } from "./RoleSidebar";
 import { createTaskFlow, type TaskView } from "./taskFlow";
 
 const exampleReview = exampleTasks.find(({ status }) => status === "awaiting_confirmation")!;
@@ -77,13 +78,19 @@ test("preview shows the example task under review with disabled controls and nev
   expect(html).not.toContain('type="submit"');
 });
 
-test("real mode builds the flow once, offers the role and skill selectors and their management entries", () => {
+test("real mode builds the flow once and the left rail is the only role selector", () => {
   const html = renderToStaticMarkup(<TaskPage preview={false} />);
   expect(createFlow).toHaveBeenCalledTimes(1);
   expect(html).not.toContain('aria-label="顶部角色预设"');
-  expect(html).toContain('aria-label="角色预设"');
-  expect(html).toContain("不使用角色预设");
+  // 角色选择唯一：只有左栏一个选择器，旧的中部角色下拉已删除。
+  expect(html.match(/aria-label="角色预设列表"/g)).toHaveLength(1);
+  expect(html).not.toContain('aria-label="角色预设"');
+  expect(html).toContain('aria-label="筛选角色"');
+  expect(html).toContain("不使用角色（通用模式）");
+  expect(html).toContain("新建角色");
   expect(html).toContain("管理角色");
+  expect(html).toContain("管理 Skills");
+  expect(html).toMatch(/角色 <span[^>]*>0 个<\/span>/);
   expect(html).not.toContain('aria-label="Skill"');
   expect(html).not.toContain("不使用 Skill");
   // 没有角色和 Skill 时披露退化为只发目标。
@@ -92,6 +99,7 @@ test("real mode builds the flow once, offers the role and skill selectors and th
   expect(html).toContain("生成计划");
   expect(html).toContain("历史记录");
   expect(html).toContain("新建任务");
+  expect(html).toContain("已确认资料 0/4");
 });
 
 test("handoff props prefill the goal and carried sources without a folder takeover", () => {
@@ -137,8 +145,9 @@ test("the disclosure names the selected role and skill and degrades gracefully",
   expect(planDisclosure(null, null)).toBe(NONE);
   const html = renderToStaticMarkup(<TaskStage
     view={idleView({ roles: exampleRolePresets, roleId: exampleRolePresets[0]!.id, roleChosen: true, skills: exampleSkills, skillId: exampleSkills[0]!.id })} preview={false} />);
-  expect(html).toContain("已绑定 Skills");
-  expect(html).toContain("角色指令与职责边界");
+  // 角色信息收进左栏与工具栏一行；规划披露仍点名角色与 Skill。
+  expect(html).toContain("角色 · 求职顾问");
+  expect(html).toContain("生成计划会发送任务目标、角色「求职顾问」的指令及本次勾选的 Skills。资料片段在确认执行后发送。");
   expect(html).not.toContain('aria-label="Skill"');
 });
 
@@ -264,32 +273,48 @@ test.each([
     await act(async () => root.render(<TaskPage preview={false} />));
     await click("历史记录");
     await click(reviewed.goal);
-    const panel = host.querySelector("aside")!;
-    const execute = () => [...panel.querySelectorAll("button")].find((button) => button.textContent === "确认资料并开始执行")!;
-    expect(execute().closest(".assistant-sources-body")?.textContent).toContain("发送给云端模型");
-    const choose = async () => {
-      await click("选择本轮资料");
+    const execute = () => [...host.querySelectorAll("button")].find((button) => button.textContent === "确认资料并开始执行")!;
+    const drawer = () => document.querySelector('[role="dialog"]');
+    // 确认执行入口在主栏可见流程里，披露文案点明只发已确认片段。
+    expect(execute().closest('[aria-label="确认执行"]')?.textContent).toContain("资料片段在确认执行后发送");
+    const choose = async (trigger: string) => {
+      await click(trigger);
       await click(source.name);
       await click("选用此片段");
+      await click("确认片段");
     };
-    await choose();
+    // 预览不等于确认：只选片段不点「确认片段」时计数不变。
+    await click("选择资料 · 0/4");
+    await click(source.name);
+    await click("选用此片段");
     await click("关闭");
-    expect(panel.querySelector("li")).toBeNull();
-    await choose();
-    await click("确认片段");
-    await click(`移除资料：${source.name}`);
-    expect(panel.querySelector("li")).toBeNull();
+    expect(host.textContent).toContain("已确认资料 0/4");
     expect(execute().disabled).toBe(true);
-    await choose();
-    await click("确认片段");
-    expect(panel.querySelector("li")?.textContent).toContain(`${source.name}4 字符`);
+
+    await choose("选择资料 · 0/4");
+    expect(host.textContent).toContain("已确认资料 1/4");
+    expect(host.textContent).toContain("已确认 1 份片段，开始执行后发送。");
     expect(run).not.toHaveBeenCalled();
+
+    // 抽屉里可移除；移除后计数与执行按钮同步。
+    await click("已确认资料 1/4");
+    await click(`移除资料：${source.name}`);
+    expect(host.textContent).toContain("已确认资料 0/4");
+    expect(execute().disabled).toBe(true);
+    await click("关闭");
+
+    await choose("选择资料 · 0/4");
+    expect(execute().disabled).toBe(false);
     await click("确认资料并开始执行");
     expect(run).toHaveBeenCalledOnce();
     expect(JSON.parse(run.mock.calls[0]![1]!.body as string).sources).toEqual([source]);
-    expect(panel.querySelector("li")?.textContent).toBe(conflict ? source.name : `${source.name}4 字符`);
-    expect(panel.querySelector("button[aria-label^='移除资料']")).toBeNull();
-    expect(panel.textContent).not.toContain("选择本轮资料");
+
+    // 执行阶段抽屉只读：能看到绑定资料，但不能更改。
+    await click("已确认资料 1/4");
+    expect(drawer()?.textContent).toContain(source.name);
+    expect(drawer()?.querySelector("button[aria-label^='移除资料']")).toBeNull();
+    expect(drawer()?.textContent).not.toContain("确认片段");
+    await click("关闭");
     if (conflict) {
       expect(host.textContent).toContain("任务不在待执行状态");
     } else {
@@ -356,13 +381,13 @@ test("a workspace task under review lists the confirmed fragments without the ma
   );
   expect(html).toContain("周报.md");
   expect(html).toContain("确认资料并开始执行");
-  expect(html).not.toContain("选择本轮资料");
-  // 无目录任务保持手选路径。
+  expect(html).not.toContain("选择资料");
+  // 无目录任务保持手选路径：主栏提供打开共享抽屉的选材按钮。
   const legacy = renderToStaticMarkup(
     <TaskStage view={idleView({ task: detail(), phase: "ready" })} preview={false}
-      previewSelection={{ sources: [{ source_id: "S1", name: "手选.md", text: "片段" }], setSources: () => {} }} />,
+      previewSelection={{ sources: [], setSources: () => {} }} />,
   );
-  expect(legacy).toContain("选择本轮资料");
+  expect(legacy).toContain("选择资料 · 0/4");
 });
 
 test("a failing folder list keeps planning possible and offers a retry", () => {
@@ -410,11 +435,52 @@ test("file changes panel renders operation badges, diffs, pending checkboxes and
   expect(failed).toMatch(/<button[^>]*>确认提交变更/);
 });
 
+test("the role rail offers search, default and selected states plus a skills management entry", () => {
+  const role = exampleRolePresets[0];
+  const html = renderToStaticMarkup(
+    <AgentRoleSidebar view={idleView({ roles: exampleRolePresets, roleId: role.id, skills: exampleSkills })} onSelectRole={() => {}} />,
+  );
+  expect(html).toMatch(/角色 <span[^>]*>2 个<\/span>/);
+  expect(html).toContain('href="#/assets/skills"');
+  expect(html).toContain('aria-label="管理 Skills"');
+  expect(html).toContain('aria-selected="true"');
+  expect(html.match(/role="option"/g)).toHaveLength(3);
+  // 角色说明在卡片处截断展示，图标与名称保留。
+  expect(html).toContain("求职顾问");
+  expect(html).toContain("line-clamp-2");
+  const empty = renderToStaticMarkup(<AgentRoleSidebar view={idleView()} onSelectRole={() => {}} />);
+  expect(empty).toContain("暂无角色预设");
+});
+
+test("the sources drawer is editable only in the manual planning phases and read-only elsewhere", () => {
+  const sources = [{ source_id: "S1", name: "手选.md", text: "片段" }];
+  // 新建任务（手选资料）：可编辑。
+  expect(taskDrawerState(idleView(), sources)).toMatchObject({ editable: true, count: 1 });
+  // 工作目录模式：片段来自勾选，抽屉只回查。
+  const workspace = taskDrawerState(idleView({ folderId: "f1", confirmed: sources }), []);
+  expect(workspace).toMatchObject({ editable: false, count: 1 });
+  // 规划中与执行中只读；执行绑定来源仍可见。
+  expect(taskDrawerState(idleView({ phase: "planning" }), sources)).toMatchObject({ editable: false });
+  expect(taskDrawerState(idleView({ task: detail(), phase: "ready" }), sources)).toMatchObject({ editable: true, count: 1 });
+  expect(taskDrawerState(idleView({ task: detail({ folder_id: "f1" }), phase: "ready" }), sources)).toMatchObject({ editable: false });
+  const running = taskDrawerState(idleView({ task: detail({ source_names: ["周报.md"] }), phase: "running", busy: true }), []);
+  expect(running).toMatchObject({ editable: false, pending: false, sourceNames: ["周报.md"], count: 1 });
+  expect(taskDrawerState(idleView({ task: detail(), phase: "running", busy: true }), [])).toMatchObject({ pending: true, count: 0 });
+  // 已完成后回查来源名称。
+  expect(taskDrawerState(idleView({ task: detail({ status: "completed", source_names: ["周报.md"] }), phase: "done" }), []))
+    .toMatchObject({ editable: false, sourceNames: ["周报.md"] });
+});
+
 test("the role and skill config offers an entry into skills management", () => {
   const role = exampleRolePresets[0];
   const html = renderToStaticMarkup(
     <TaskStage preview={false} view={idleView({ roles: exampleRolePresets, roleId: role.id, skills: exampleSkills })} />,
   );
-  expect(html).toContain('href="#/assets/skills"');
-  expect(html).toContain("管理 Skills");
+  expect(html).toContain("角色 · 求职顾问");
+  expect(html).toContain("生成计划");
+  const sidebar = renderToStaticMarkup(
+    <AgentRoleSidebar view={idleView({ roles: exampleRolePresets, roleId: role.id, skills: exampleSkills })} onSelectRole={() => {}} />,
+  );
+  expect(sidebar).toContain('href="#/assets/skills"');
+  expect(sidebar).toContain("管理 Skills");
 });

@@ -13,10 +13,14 @@ function railMarkup(markup: string) {
   return markup.slice(start, end);
 }
 
-test("the main navigation is exactly the four consolidated groups in order", () => {
-  expect(navigation.map(({ name }) => name)).toEqual(["AI 助手", "文档资料", "随记", "设置"]);
-  const [workspace, ...rest] = navigation;
-  expect(workspace.pages.map(({ path, name }) => ({ path, name }))).toEqual([
+test("the main navigation is the consolidated groups in order with the recovered dashboard entry", () => {
+  expect(navigation.map(({ name }) => name)).toEqual(["工作台", "AI 助手", "文档资料", "随记", "设置"]);
+  const [dashboard, assistant, ...rest] = navigation;
+  // 工作台面板恢复为独立 /dashboard 入口；默认入口仍是助手（/ 由路由归到 /chat）。
+  expect(dashboard.pages.map(({ path, name }) => ({ path, name }))).toEqual([
+    { path: "/dashboard", name: "工作台" },
+  ]);
+  expect(assistant.pages.map(({ path, name }) => ({ path, name }))).toEqual([
     { path: "/chat", name: "Chat" },
     { path: "/task", name: "Agent" },
   ]);
@@ -49,8 +53,8 @@ test("/chat and /task belong to the workspace group", () => {
 
 test("the rail has exactly one item per group", () => {
   const markup = railMarkup(renderNavigation("/"));
-  expect(markup.match(/<a /g)).toHaveLength(4);
-  for (const href of ["#/chat", "#/documents", "#/notes", "#/settings"]) {
+  expect(markup.match(/<a /g)).toHaveLength(5);
+  for (const href of ["#/dashboard", "#/chat", "#/documents", "#/notes", "#/settings"]) {
     expect(markup).toContain(`href="${href}"`);
   }
   expect(markup).not.toContain('href="#/"');

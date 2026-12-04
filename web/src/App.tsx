@@ -1,6 +1,7 @@
 import { acceptHashChange } from "@/lib/useHashLeaveGuard";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { buttonVariants } from "@/components/ui/button";
+import { Dashboard } from "@/features/dashboard/Dashboard";
 import { BriefWorkspace } from "@/features/briefs/BriefPages";
 import { ChatPage, type ChatModeDraft } from "@/features/chat/ChatPage";
 import { PromptPage } from "@/features/prompts/PromptPage";
@@ -81,19 +82,25 @@ export default function App() {
   return (
     <div className="work-shell">
       <WorkspaceNavigation path={path} />
-      <div className={route === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (offline || route === "/settings" || route === "/documents" || route === "/assets/prompts") ? `work-surface ${route === "/settings" ? "settings-surface" : route === "/documents" ? "prompt-surface documents-surface" : "prompt-surface"}` : assistant ? `work-surface assistant-surface ${route === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
+      <div className={route === "/dashboard" ? "work-surface dashboard-surface" : route === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (offline || route === "/settings" || route === "/documents" || route === "/assets/prompts") ? `work-surface ${route === "/settings" ? "settings-surface" : route === "/documents" ? "prompt-surface documents-surface" : "prompt-surface"}` : assistant ? `work-surface assistant-surface ${route === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
-          <div className={(route === "/documents" || route === "/assets/prompts" || route === "/assets/skills" || route === "/notes" || briefWorkspace) ? "sr-only" : "work-intro"}>
+          <div className={(route === "/dashboard" || route === "/documents" || route === "/assets/prompts" || route === "/assets/skills" || route === "/notes" || briefWorkspace) ? "sr-only" : "work-intro"}>
             <div className="min-w-0">
               <h1 ref={heading} tabIndex={-1}>{title}</h1>
               {route === "/settings" && <p>管理模型接口、本地存储路径与界面偏好</p>}
+              {route === "/dashboard" && <p>整理本机资料，回查近期简报。</p>}
               {route === "/documents" && <p>选择要用于简报的本机文件。</p>}
               {/* Chat / Agent 的文案与导航条目同源，避免两处各写一份。 */}
               {(route === "/chat" || route === "/task") && <p>{current?.description}</p>}
               {route === "/assets/prompts" && <p>保存常用指令，按名称和标签查找并复用。</p>}
             </div>
+            {route === "/dashboard" && <span className="work-date">
+              {new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date())}
+            </span>}
           </div>
           <Suspense fallback={<p role="status">正在加载页面…</p>}>
+          {/* 工作台面板恢复为 /dashboard 入口：默认入口仍是助手（/ → /chat），面板自身按需拉取数据。 */}
+          {route === "/dashboard" && <Dashboard briefs={history.briefs} preview={preview} briefHistory={history} />}
           {route === "/documents" && <DocumentsPage preview={preview} history={history}
             focusDocument={search.get("doc") ?? undefined}
             libraryTab={search.get("tab") === "briefs" || search.get("view") === "briefs" ? "briefs" : "docs"}

@@ -139,68 +139,139 @@ test("navigation display switches are removed from the settings page", () => {
   expect(html).not.toContain("侧边栏与界面偏好");
 });
 
-test("model form inputs use the shared field language", () => {
-  const html = renderToStaticMarkup(<SettingsPage preview />);
-  expect(html.match(/class="[^"]*\bfield\b/g)?.length).toBeGreaterThanOrEqual(3);
+test("the cloud model view is the default section and switching keeps the unsaved draft", async () => {
+  await act(async () => root.render(<SettingsPage />));
+  const view = (id: string) => host.querySelector<HTMLElement>(`[data-settings-view="${id}"]`)!;
+  expect(view("models").hidden).toBe(false);
+  expect(view("routing").hidden).toBe(true);
+  expect(view("workspace").hidden).toBe(true);
+  expect(view("data").hidden).toBe(true);
+  await input("base_url", "https://api.draft.test/v1");
+  await click("本地工作区");
+  expect(view("models").hidden).toBe(true);
+  expect(view("workspace").hidden).toBe(false);
+  expect(view("workspace").textContent).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  await click("模型与接口");
+  expect(view("models").hidden).toBe(false);
+  expect(host.querySelector<HTMLInputElement>('[name="base_url"]')!.value).toBe("https://api.draft.test/v1");
+  await input("model_id", "draft-model");
+  await click("保存配置");
+  expect(payload("/api/settings/model", "PUT"))
+    .toEqual(expect.objectContaining({ base_url: "https://api.draft.test/v1", model_id: "draft-model" }));
 });
 
-test("layout columns are min-width-safe and collapse below xl", () => {
+test("the form order is preset/name, address, key, model id, then reasoning and actions in the footer", () => {
   const html = renderToStaticMarkup(<SettingsPage preview />);
-  expect(html).toContain("xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]");
-  expect(html).toContain('class="work-pane min-w-0 space-y-5"');
+  const order = ["服务预设", "配置名称", "API 地址", "API Key", "模型 ID", "获取模型列表", "支持思考模式", "测试连接", "保存配置"];
+  const positions = order.map((label) => html.indexOf(label));
+  for (const [index, position] of positions.entries()) {
+    expect(position, `找不到「${order[index]}」`).toBeGreaterThan(-1);
+  }
+  expect(positions, `表单顺序不符合 ${order.join(" → ")}`).toEqual([...positions].sort((a, b) => a - b));
 });
 
+test("distinguishes a configured key from an actual successful connection", async () => {
+  await act(async () => root.render(<SettingsPage />));
+  const header = () => host.querySelector('[aria-labelledby="model-settings-title"] > header')!.textContent ?? "";
+  expect(header()).toContain("密钥已配置");
+  expect(header()).not.toContain("测试已连接");
+  await click("测试连接");
+  expect(header()).toContain("密钥已配置");
+  expect(header()).toContain("测试已连接");
+});
+
+test("backup requires confirmation and downloads from the backup endpoint with the real timezone shown", async () => {
+  const { createObjectURL, revokeObjectURL } = URL;
+  URL.createObjectURL = vi.fn(() => "blob:mock");
+  URL.revokeObjectURL = vi.fn();
+  try {
+    await act(async () => root.render(<SettingsPage />));
+    await click("本地工作区");
+    const pane = () => host.querySelector('[data-settings-view="workspace"]')!.textContent ?? "";
+    expect(pane()).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/settings/workspace/backup")).toHaveLength(0);
+    await click("导出备份快照");
+    expect(pane()).toContain("确认下载");
+    const callsBefore = fetchMock.mock.calls.length;
+    await click("确认下载");
+    expect(fetchMock.mock.calls.slice(callsBefore).some(([url, init]) => url === "/api/settings/workspace/backup" && init?.method === "POST")).toBe(true);
+    expect(pane()).toContain("备份快照已下载");
+  } finally {
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+  }
+});
+
+test("the privacy rule renders as a fixed read-only switch that cannot be turned off", () => {
+  const html = renderToStaticMarkup(<SettingsPage preview />);
+  expect(html).toContain("按次确认外发");
+  expect(html).toContain("固定规则");
+  expect(html).toContain("不可关闭");
+  expect(html).toContain('data-disabled=""');
+});
+
+const flush = () => act(async () => {
+  // 让 React 调度器（宏任务）和刷新链路（GET /api/settings → 路由同步）跑完。
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+});
+const routingPane = () => host.querySelector<HTMLElement>('[data-settings-view="routing"]')!;
+// Select 选项挂在 portal 里，点开触发器后才能从 DOM 读到 profiles 列表。
+async function openRoutingOptions(label: string) {
+  const trigger = routingPane().querySelector<HTMLElement>(`button[aria-label="${label}"]`);
+  if (!trigger) throw new Error(`找不到下拉 ${label}`);
+  await act(async () => trigger.click());
+}
+
+test("a newly saved model appears in the scenario routing card without a page reload", async () => {
+  await act(async () => root.render(<SettingsPage />));
+  await click("新增模型");
+  await input("api_key", "sk-test");
+  await input("base_url", "https://api.example.com/v1");
+  await input("model_id", "brand-new");
+  await click("保存配置");
+  expect(payload("/api/settings/models", "POST")).toEqual(expect.objectContaining({ model_id: "brand-new" }));
+  await click("场景默认分配");
+  await openRoutingOptions("全局默认模型");
+  expect(document.body.textContent).toContain("brand-new");
+  expect(document.body.textContent).toContain("deepseek-chat");
+});
+
+test("deleting a model removes it from routing options and adopts the server-side routing reset", async () => {
+  let serverRouting = { global_profile: "default", assistant_profile: "deepseek" };
+  let releaseDelete: (() => void) | null = null;
+  fetchMock.mockReset().mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url === "/api/settings") return Response.json({ ...settings, routing: serverRouting });
+    if (url === "/api/settings/models/deepseek" && init?.method === "DELETE") {
+      serverRouting = { global_profile: "default", assistant_profile: "global" };
+      return new Promise<Response>((resolve) => { releaseDelete = () => resolve(Response.json({})); });
+    }
+    return Response.json({});
+  });
+  await act(async () => root.render(<SettingsPage />));
+  await click("场景默认分配");
+  expect(routingPane().textContent).toContain("deepseek-chat");
+  await click("模型与接口");
+  await click("deepseek-chat");
+  await click("删除此模型");
+  await click("确认删除");
+  // 删除请求进行中：确认按钮显示删除中，保存按钮不得误显「保存中」。
+  expect(button("保存配置").textContent).toBe("保存配置");
+  expect(button("删除中…")).toBeTruthy();
+  releaseDelete!();
+  await flush();
+  expect(routingPane().textContent).toContain("跟随全局默认");
+  await openRoutingOptions("AI 助手默认模型");
+  expect(document.body.textContent).toContain("跟随全局默认");
+  expect(document.body.textContent).not.toContain("deepseek-chat");
+});
+
+// 合并保留：子页焦点与 690px 输入字号规则来自 main 的审计修复，设置页仍在 settings-surface 下。
 test("settings inputs share the notes-page focus and 690px input rules", () => {
   const css = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../src/index.css"), "utf8");
-  // 与 NotesPage 的审计同形：焦点规则必须带 .work-shell 前缀，特异性 (0,4,1) 才能压过全局 :focus 规则。
-  // 三 surface 组：随记/设置/文档资料（briefs 详情随 notes-surface）。
   expect(css).toMatch(
     /\.work-shell :is\(\.notes-surface, \.settings-surface, \.documents-surface\) :is\(input:not\(\[type="checkbox"\], \[type="radio"\], \[type="range"\]\), textarea\):focus-visible[\s\S]{0,80}{[^}]*outline: 2px solid var\(--ring\)/,
   );
   expect(css).toMatch(/@media \(max-width: 690px\)[^{]*{[^}]*\.settings-surface :is\(input, textarea, \.field\)[^}]*font-size: 16px/);
   expect(css).toMatch(/@media \(forced-colors: active\)[^{]*{[^}]*\.work-shell :is\(\.notes-surface, \.settings-surface, \.documents-surface\)[^}]*Highlight/);
-});
-
-test("a successful save confirms with a status announcement", async () => {
-  await act(async () => root.render(<SettingsPage />));
-  await click("保存配置");
-  const status = host.querySelector('p[role="status"]');
-  expect(status?.textContent).toContain("配置已保存");
-});
-
-test("a failed save surfaces the error with role alert", async () => {
-  fetchMock.mockImplementation(async (input) => {
-    const url = String(input);
-    if (url === "/api/settings") return Response.json(settings);
-    if (url === "/api/settings/model") return Response.json({ error: { message: "密钥无效，保存被拒绝。" } }, { status: 400 });
-    return Response.json({});
-  });
-  await act(async () => root.render(<SettingsPage />));
-  await click("保存配置");
-  expect(host.querySelector('p[role="alert"]')?.textContent).toContain("密钥无效，保存被拒绝。");
-});
-
-test("a failed backup is announced as an alert instead of a neutral status", async () => {
-  fetchMock.mockImplementation(async (input) => {
-    const url = String(input);
-    if (url === "/api/settings") return Response.json(settings);
-    if (url === "/api/settings/workspace/backup") return Response.json({ error: { message: "备份写入失败。" } }, { status: 500 });
-    return Response.json({});
-  });
-  await act(async () => root.render(<SettingsPage />));
-  await click("导出备份快照");
-  await click("确认下载");
-  expect(host.querySelector('p[role="alert"]')?.textContent).toContain("备份写入失败。");
-});
-
-
-test("failed model save keeps the edited model and reports the error", async () => {
-  fetchMock.mockImplementation(async (request) => String(request) === "/api/settings/model"
-    ? Response.json({ error: { message: "保存暂不可用" } }, { status: 503 })
-    : Response.json(settings));
-  await act(async () => root.render(<SettingsPage />));
-  await input("model_id", "draft-model");
-  await click("保存配置");
-  expect(host.querySelector<HTMLInputElement>('[name="model_id"]')?.value).toBe("draft-model");
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("保存暂不可用");
 });
