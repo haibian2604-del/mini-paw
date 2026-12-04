@@ -108,3 +108,47 @@ test("live mount fires no reminders, todos, jobs or github requests", async () =
     expect(urls.some((url) => url.startsWith(removed))).toBe(false);
   }
 });
+
+test("command suggestion capsules fill the input without submitting", async () => {
+  await render(false);
+  const callsBefore = fetchMock.mock.calls.length;
+  const capsule = [...host.querySelectorAll<HTMLButtonElement>(".dashboard-capsule")]
+    .find((element) => element.textContent === "帮我梳理本周工作重点")!;
+  await act(async () => capsule.click());
+  const input = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="AI 快捷指令"]')!;
+  expect(input.value).toBe("帮我梳理本周工作重点");
+  // 只填入：不跳转、不写入草稿、不产生新请求。
+  expect(location.hash).toBe("#/");
+  expect(sessionStorage.getItem(CHAT_DRAFT_KEY)).toBeNull();
+  expect(sessionStorage.getItem(CHAT_HANDOFF_KEY)).toBeNull();
+  expect(fetchMock.mock.calls.length).toBe(callsBefore);
+});
+
+test("the trend range toggle switches between 7 and 14 day axes", async () => {
+  await render(false);
+  const dayLabels = () => [...host.querySelectorAll("svg.dashboard-trend-svg text")]
+    .filter((node) => /^\d{2}\/\d{2}$/.test(node.textContent ?? "")).length;
+  expect(dayLabels()).toBe(7);
+  const button = [...host.querySelectorAll<HTMLButtonElement>(".dashboard-range button")]
+    .find((element) => element.getAttribute("aria-pressed") === "false" && element.textContent === "近14天")!;
+  await act(async () => button.click());
+  expect(dayLabels()).toBe(8); // 14 天窗口隔日标注 + 末位今天
+  expect(host.querySelector<HTMLElement>('[role="application"]')?.getAttribute("aria-label")).toContain("最近 14 天");
+});
+
+test("the trend chart supports keyboard date inspection without fabricated counts", async () => {
+  await render(false);
+  const frame = host.querySelector<HTMLElement>('[role="application"]');
+  expect(frame).not.toBeNull();
+  await act(async () => {
+    frame!.focus();
+    frame!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  });
+  // 无任何文件时间记录的日子：tooltip 只说明缺少记录，不给伪造计数。
+  const tooltip = host.querySelector<HTMLElement>(".dashboard-tooltip")!;
+  expect(tooltip.textContent).toContain("缺少文件时间记录");
+  expect(tooltip.textContent).toContain("完成简报");
+  expect(host.querySelector('[role="status"]')?.textContent).toContain("缺少文件时间记录");
+  await act(async () => frame!.blur());
+  expect(host.querySelector(".dashboard-tooltip")).toBeNull();
+});

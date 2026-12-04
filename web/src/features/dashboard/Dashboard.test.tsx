@@ -118,3 +118,83 @@ test("shows catalog availability for local documents", () => {
   expect(markup).toMatch(/待归档.md.*?待归档<\/span>/);
   expect(markup).toMatch(/aria-label="原文件不可用的归档".*?不可用.md.*?<\/section>/);
 });
+
+test("the library card shows the real count, today's file-time badge and estimation wording", () => {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  load.mockImplementation((url) => ({
+    refresh() {},
+    data: {
+      items: url === "/api/sources" ? [
+        { name: "今天.md", format: "md", updated_at: nowSeconds },
+        { name: "今天2.pdf", format: "pdf", updated_at: nowSeconds - 30 },
+        { name: "更早.md", format: "md", updated_at: nowSeconds - 60 * 60 * 24 * 9 },
+      ] : [],
+    },
+  }));
+  const markup = html(<Dashboard briefs={[]} preview={false} />);
+  const library = markup.split('aria-label="资料库"')[1]!.split('aria-label="资料与简报概览"')[0]!;
+  expect(library).toContain("<strong>3</strong>"); // KPI 总数保持真值
+  expect(library).toContain("今日 2"); // 今日只按真实当日文件时间计数
+  expect(library).toContain("按文件时间估算");
+  expect(library).not.toContain("入库"); // 不把文件时间称为精确入库事件
+  expect(library).toContain("切片进度未跟踪"); // 没有切片证据时不得声称完成切片
+});
+
+test("the overview legend counts archived md, pdf and pending sources exclusively", () => {
+  load.mockImplementation((url) => ({
+    refresh() {},
+    data: {
+      items: url === "/api/sources" ? [
+        { name: "笔记.md", format: "md" },
+        { name: "报告.pdf", format: "pdf" },
+        { name: "旧文件.md", format: "md" },
+      ] : url === "/api/documents" ? [
+        { id: "1", relative_path: "笔记.md", tags: [], available: true },
+        { id: "2", relative_path: "报告.pdf", tags: [], available: true },
+        { id: "3", relative_path: "旧文件.md", tags: [], available: false },
+      ] : [],
+    },
+  }));
+  const markup = html(<Dashboard briefs={[{ id: "b1", title: "周报", date: "2026-11-30", sources: [], markdown: "" }]} preview={false} />);
+  const overview = markup.split('aria-label="资料与简报概览"')[1]!.split('aria-label="活跃度趋势"')[0]!;
+  expect(overview).toMatch(/Markdown<\/span><strong>1<\/strong>/);
+  expect(overview).toMatch(/PDF<\/span><strong>1<\/strong>/);
+  expect(overview).toMatch(/待归档<\/span><strong>1<\/strong>/);
+  expect(overview).toContain("已归档 2 份");
+  expect(overview).toContain("完成简报");
+});
+
+test("overview handles zero data and catalog failure with explicit empty states", () => {
+  load.mockImplementation((url) => ({ refresh() {}, data: { items: [] } }));
+  const empty = html(<Dashboard briefs={[]} preview={false} />);
+  expect(empty).toContain("暂无资料，导入后可见格式分布");
+  load.mockImplementation((url) => ({
+    refresh() {},
+    error: url === "/api/documents" ? "索引读取失败" : undefined,
+    data: url === "/api/sources" ? { items: [{ name: "a.md", format: "md" }] } : undefined,
+  }));
+  const catalogFailed = html(<Dashboard briefs={[]} preview={false} />);
+  expect(catalogFailed).toContain("索引状态不可用，暂无法区分归档状态");
+});
+
+test("the trend chart exposes range buttons and labels file counts as file-time estimates", () => {
+  load.mockImplementation((url) => ({ refresh() {}, data: { items: [] } }));
+  const markup = html(<Dashboard briefs={[]} preview={false} />);
+  expect(markup).toContain("近7天");
+  expect(markup).toContain("近14天");
+  expect(markup).toContain("资料按文件时间估算，简报按完成日期");
+  // 完全没有文件时间记录：给出空态说明而不是伪造形状。
+  expect(markup).toContain("缺少文件时间记录，暂无法绘制近 7 天分布");
+  expect(markup).not.toContain("缺少历史 · 示意");
+});
+
+test("sparse file-time history renders a labeled schematic layer", () => {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  load.mockImplementation((url) => ({
+    refresh() {},
+    data: { items: url === "/api/sources" ? [{ name: "三天前.md", format: "md", updated_at: nowSeconds - 60 * 60 * 24 * 3 }] : [] },
+  }));
+  const markup = html(<Dashboard briefs={[]} preview={false} />);
+  expect(markup).toContain("缺少历史 · 示意");
+  expect(markup).toContain("按文件时间估算");
+});
