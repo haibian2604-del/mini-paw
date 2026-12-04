@@ -59,3 +59,13 @@ test("the management entry is a named dialog trigger", () => {
   const html = renderToStaticMarkup(<RolePresetDialog view={view()} actions={actions()} />);
   expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>.*管理角色<\/button>/);
 });
+
+test("the management list shows the generated avatar for built-in roles and keeps custom icons", () => {
+  const roles = [
+    { ...exampleRolePresets[0]!, id: "00000000-0000-4000-8000-000000000001", icon: "checklist" },
+    { ...exampleRolePresets[1]!, id: "00000000-0000-4000-8000-000000000003", icon: "code" },
+  ];
+  const html = renderToStaticMarkup(<RolePresetPanel view={view({ roles })} actions={actions()} />);
+  expect(html).toContain('src="/avatars/role-001.webp"');
+  expect(html).not.toContain("role-003.webp");
+});

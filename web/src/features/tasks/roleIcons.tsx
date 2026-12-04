@@ -1,4 +1,5 @@
 import type { SVGProps } from "react";
+import type { RolePreset } from "./api";
 
 export type RoleIconKey =
   | "sparkles"
@@ -143,6 +144,35 @@ export const ROLE_ICON_OPTIONS: IconMeta[] = [
 ];
 
 const ICON_MAP = new Map(ROLE_ICON_OPTIONS.map((item) => [item.key, item]));
+
+// 内置角色的生成头像，按稳定内置 ID 匹配；seedIcon 来自历史迁移
+// （015_agent_role_icons / 027_knowledge_column_role），用户改过图标时让位给自定义。
+const BUILTIN_ROLE_AVATARS: Record<string, { src: string; seedIcon: RoleIconKey }> = {
+  "00000000-0000-4000-8000-000000000001": { src: "/avatars/role-001.webp", seedIcon: "checklist" },
+  "00000000-0000-4000-8000-000000000002": { src: "/avatars/role-002.webp", seedIcon: "architecture" },
+  "00000000-0000-4000-8000-000000000003": { src: "/avatars/role-003.webp", seedIcon: "career" },
+  "00000000-0000-4000-8000-000000000004": { src: "/avatars/role-004.webp", seedIcon: "writing" },
+};
+
+export function builtinRoleAvatar(role: Pick<RolePreset, "id" | "icon">): string | undefined {
+  const avatar = BUILTIN_ROLE_AVATARS[role.id];
+  if (!avatar) return undefined;
+  return !role.icon || role.icon === avatar.seedIcon ? avatar.src : undefined;
+}
+
+export function RoleAvatar({
+  role,
+  className = "size-4 shrink-0 text-primary",
+  imageClassName = "size-full object-cover",
+}: {
+  role: Pick<RolePreset, "id" | "icon">;
+  className?: string;
+  imageClassName?: string;
+}) {
+  const src = builtinRoleAvatar(role);
+  if (!src) return <RoleIcon icon={role.icon} className={className} />;
+  return <img src={src} alt="" className={imageClassName} loading="lazy" decoding="async" />;
+}
 
 export function RoleIcon({
   icon,

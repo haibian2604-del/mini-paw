@@ -28,7 +28,7 @@ import * as api from "./api";
 import type { FileChange, StepEdit, Task, TaskStep } from "./api";
 import { type RoleActions } from "./RolePresetDialog";
 import { AgentRoleSidebar } from "./RoleSidebar";
-import { RoleIcon } from "./roleIcons";
+import { RoleAvatar } from "./roleIcons";
 import { createTaskFlow, type TaskDeps, type TaskView } from "./taskFlow";
 import { readTaskEvents } from "./taskStream";
 
@@ -400,7 +400,10 @@ export function TaskStage({ view, preview, actions, reasoningControl, previewSel
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {/* 角色选择已收敛到左侧角色栏；这里只保留模型、思考与计划入口。 */}
               <span className="text-xs text-muted-foreground">{selectedRole
-                ? <span className="flex items-center gap-1.5"><RoleIcon icon={selectedRole.icon} className="size-3.5 text-primary" aria-hidden="true" />角色 · {selectedRole.name}</span>
+                ? <span className="flex items-center gap-1.5">
+                    <span className="grid size-5 shrink-0 place-items-center overflow-hidden rounded-md bg-[#F4F1EA] text-primary" aria-hidden="true">
+                      <RoleAvatar role={selectedRole} className="size-3" />
+                    </span>角色 · {selectedRole.name}</span>
                 : "通用 Agent 模式，可从左侧选择专业角色预设。"}</span>
             </div>
             <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">

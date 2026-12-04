@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { RolePreset } from "./api";
-import { ROLE_ICON_OPTIONS, RoleIcon } from "./roleIcons";
+import { ROLE_ICON_OPTIONS, RoleAvatar, RoleIcon } from "./roleIcons";
 import type { RoleForm, TaskView } from "./taskFlow";
 
 export type RoleActions = {
@@ -59,8 +59,8 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
                   onClick={() => { if (!roleForm) setInspectedId(role.id); }}
                   className={`space-y-1.5 rounded-xl border p-2.5 transition-colors ${roleForm ? "opacity-75" : "cursor-pointer"} ${active ? "border-primary bg-white shadow-xs" : "bg-white/80 hover:bg-white"}`}>
                   <div className="flex flex-wrap items-center gap-1.5 font-medium wrap-anywhere">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-[#F4F1EA] text-primary">
-                      <RoleIcon icon={role.icon} className="size-3.5" />
+                    <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#F4F1EA] text-primary">
+                      <RoleAvatar role={role} className="size-3.5" />
                     </span>
                     <span className="text-sm">{role.name}</span>
                     {role.tag && <span className="work-tag">{role.tag}</span>}
@@ -165,8 +165,8 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
               <div className="flex flex-wrap items-start justify-between gap-2 border-b pb-3">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-xl bg-[#F4F1EA] text-primary">
-                      <RoleIcon icon={inspectedRole.icon} className="size-4" />
+                    <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#F4F1EA] text-primary">
+                      <RoleAvatar role={inspectedRole} className="size-4" />
                     </span>
                     <h3 className="pane-title wrap-anywhere">{inspectedRole.name}</h3>
                     {inspectedRole.tag && <span className="work-tag">{inspectedRole.tag}</span>}

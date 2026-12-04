@@ -2,7 +2,7 @@ import { Check, Search, Settings } from "lucide-react";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { RolePresetDialog, type RoleActions } from "./RolePresetDialog";
-import { RoleIcon } from "./roleIcons";
+import { RoleAvatar } from "./roleIcons";
 import type { TaskView } from "./taskFlow";
 
 // Agent 专用左栏：这里是唯一的任务角色选择器（旧中部角色下拉已删除）。
@@ -48,8 +48,8 @@ export function AgentRoleSidebar({ view, roleActions, disabled, onSelectRole }: 
                   className={`agent-role-option flex w-full flex-col gap-1.5 ${active ? "is-selected" : ""}`}
                   onClick={() => onSelectRole(active ? "" : role.id)}>
                   <span className="flex w-full items-center gap-2">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#F4F1EA] text-primary" aria-hidden="true">
-                      <RoleIcon icon={role.icon} className="size-3.5" />
+                    <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#F4F1EA] text-primary" aria-hidden="true">
+                      <RoleAvatar role={role} className="size-3.5" />
                     </span>
                     <span className="min-w-0 flex-1 truncate text-left font-medium">{role.name}</span>
                     {role.isDefault && <span className="work-tag shrink-0">默认</span>}
