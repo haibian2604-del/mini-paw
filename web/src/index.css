@@ -482,7 +482,8 @@ body {
 .settings-form-footer { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-inline: -20px; padding: 12px 20px; border-top: 1px solid var(--border); border-radius: 12px; background: rgb(255 255 255 / .94); backdrop-filter: blur(8px); }
 .settings-form-footer > div { display: grid; gap: 2px; min-width: 0; }
 .settings-form-footer > div:last-child { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-@media (max-width: 1023px) {
+/* 与 .work-pane 的 padding 断点（≤1024px 收窄为 16px）保持一致，页脚负边距才能对齐卡片。 */
+@media (max-width: 1024px) {
   .settings-shell { grid-template-columns: minmax(0, 1fr); }
   .settings-nav { position: static; height: auto; padding: 16px 16px 0; gap: 10px; }
   .settings-nav-list { flex-direction: row; gap: 4px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }

@@ -205,3 +205,59 @@ test("the privacy rule renders as a fixed read-only switch that cannot be turned
   expect(html).toContain("不可关闭");
   expect(html).toContain('data-disabled=""');
 });
+
+const flush = () => act(async () => {
+  // 让 React 调度器（宏任务）和刷新链路（GET /api/settings → 路由同步）跑完。
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+});
+const routingPane = () => host.querySelector<HTMLElement>('[data-settings-view="routing"]')!;
+// Select 选项挂在 portal 里，点开触发器后才能从 DOM 读到 profiles 列表。
+async function openRoutingOptions(label: string) {
+  const trigger = routingPane().querySelector<HTMLElement>(`button[aria-label="${label}"]`);
+  if (!trigger) throw new Error(`找不到下拉 ${label}`);
+  await act(async () => trigger.click());
+}
+
+test("a newly saved model appears in the scenario routing card without a page reload", async () => {
+  await act(async () => root.render(<SettingsPage />));
+  await click("新增模型");
+  await input("api_key", "sk-test");
+  await input("base_url", "https://api.example.com/v1");
+  await input("model_id", "brand-new");
+  await click("保存配置");
+  expect(payload("/api/settings/models", "POST")).toEqual(expect.objectContaining({ model_id: "brand-new" }));
+  await click("场景默认分配");
+  await openRoutingOptions("全局默认模型");
+  expect(document.body.textContent).toContain("brand-new");
+  expect(document.body.textContent).toContain("deepseek-chat");
+});
+
+test("deleting a model removes it from routing options and adopts the server-side routing reset", async () => {
+  let serverRouting = { global_profile: "default", assistant_profile: "deepseek" };
+  let releaseDelete: (() => void) | null = null;
+  fetchMock.mockReset().mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url === "/api/settings") return Response.json({ ...settings, routing: serverRouting });
+    if (url === "/api/settings/models/deepseek" && init?.method === "DELETE") {
+      serverRouting = { global_profile: "default", assistant_profile: "global" };
+      return new Promise<Response>((resolve) => { releaseDelete = () => resolve(Response.json({})); });
+    }
+    return Response.json({});
+  });
+  await act(async () => root.render(<SettingsPage />));
+  await click("场景默认分配");
+  expect(routingPane().textContent).toContain("deepseek-chat");
+  await click("模型与接口");
+  await click("deepseek-chat");
+  await click("删除此模型");
+  await click("确认删除");
+  // 删除请求进行中：确认按钮显示删除中，保存按钮不得误显「保存中」。
+  expect(button("保存配置").textContent).toBe("保存配置");
+  expect(button("删除中…")).toBeTruthy();
+  releaseDelete!();
+  await flush();
+  expect(routingPane().textContent).toContain("跟随全局默认");
+  await openRoutingOptions("AI 助手默认模型");
+  expect(document.body.textContent).toContain("跟随全局默认");
+  expect(document.body.textContent).not.toContain("deepseek-chat");
+});

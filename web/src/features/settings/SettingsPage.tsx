@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { ChevronDown, Copy, Database, Download, Check, Eye, EyeOff, FolderOpen, KeyRound, Plus, RefreshCw, Route, Save, ShieldCheck, Star, Trash2, Unplug, Zap } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -42,15 +42,22 @@ function modelDraft(model: ModelConfig) {
   return { base_url: model.base_url, model_id: model.model_id, api_key: "", supports_reasoning: model.supports_reasoning };
 }
 
-function ModelForm({ model: initial, models: initialModels, routing, preview }: ModelSettings & { preview: boolean }) {
-  const [defaultModel, setDefaultModel] = useState(initial);
-  const [models, setModels] = useState(initialModels ?? []);
+function ModelForm({ model: defaultModel, onModelChange: setDefaultModel, models, onModelsChange: setModels, routing, onRoutingChange, onSync, preview }: {
+  model: ModelConfig;
+  onModelChange: (model: ModelConfig) => void;
+  models: SavedChatModel[];
+  onModelsChange: (update: (previous: SavedChatModel[]) => SavedChatModel[]) => void;
+  routing?: Routing;
+  onRoutingChange: (routing: Routing) => void;
+  onSync: () => void;
+  preview: boolean;
+}) {
   const [profileId, setProfileId] = useState("default");
   const model = profileId === "default" ? defaultModel : models.find(({ id }) => id === profileId) ?? emptyModel;
-  const [draft, setDraft] = useState(() => modelDraft(initial));
+  const [draft, setDraft] = useState(() => modelDraft(defaultModel));
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [selectedModels, setSelectedModels] = useState<string[]>([]);
-  const [busy, setBusy] = useState<"save" | "test" | "list" | "import" | null>(null);
+  const [busy, setBusy] = useState<"save" | "test" | "list" | "import" | "delete" | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
   const [visibleKey, setVisibleKey] = useState(false);
   const [latency, setLatency] = useState<number>();
@@ -117,6 +124,7 @@ function ModelForm({ model: initial, models: initialModels, routing, preview }: 
         if (request.signal.aborted) return;
         setModels((previous) => [...previous, ...result.items]);
         setSelectedModels([]);
+        onSync();
         const skipped = selectedModels.length - result.items.length;
         setNotice({
           ok: true,
@@ -146,6 +154,7 @@ function ModelForm({ model: initial, models: initialModels, routing, preview }: 
           setProfileId(saved.id);
           setDraft(modelDraft(saved));
         }
+        onSync();
         setNotice({ ok: true, text: "配置已保存，可在 Chat 顶部选择模型。" });
       }
     } catch (error) {
@@ -278,15 +287,16 @@ function ModelForm({ model: initial, models: initialModels, routing, preview }: 
           {deleting && <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
             <span>确认删除此模型配置？</span>
             <Button type="button" variant="destructive" size="sm" onClick={async () => {
-              setBusy("save");
+              setBusy("delete");
               try {
                 await api(`/api/settings/models/${encodeURIComponent(profileId)}`, "DELETE");
                 setModels((previous) => previous.filter(({ id }) => id !== profileId));
                 selectProfile("default");
+                onSync();
                 setNotice({ ok: true, text: "模型已删除。" });
               } catch (error) { setNotice({ ok: false, text: error instanceof Error ? error.message : "删除失败" }); }
               finally { setBusy(null); }
-            }}>确认删除</Button>
+            }}>{busy === "delete" ? "删除中…" : "确认删除"}</Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => setDeleting(false)}>取消</Button>
           </div>}
         </fieldset>
@@ -297,10 +307,10 @@ function ModelForm({ model: initial, models: initialModels, routing, preview }: 
   );
 }
 
-function RoutingCard({ model, models, routing: initialRouting, preview, onRoutingChange }: ModelSettings & {
-  preview: boolean; onRoutingChange: (routing: Routing) => void;
+function RoutingCard({ model, models, routing, preview, onRoutingChange }: Omit<ModelSettings, "routing"> & {
+  routing: Routing; preview: boolean; onRoutingChange: (routing: Routing) => void;
 }) {
-  const [routing, setRouting] = useState<Routing>(initialRouting ?? { global_profile: "default", assistant_profile: "global" });
+  // 路由状态由 SettingsPage 统一持有（受控），卡片随模型增删与服务端重置实时更新。
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>();
   return (
@@ -326,7 +336,6 @@ function RoutingCard({ model, models, routing: initialRouting, preview, onRoutin
                 setBusy(true);
                 try {
                   const saved = await api<Routing>("/api/settings/routing", "PUT", { ...routing, [field]: value });
-                  setRouting(saved);
                   onRoutingChange(saved);
                   setNotice({ ok: true, text: "场景默认分配已保存。" });
                 } catch (error) { setNotice({ ok: false, text: error instanceof Error ? error.message : "保存失败" }); }
@@ -439,7 +448,21 @@ export function SettingsPage({ preview = false }: {
   const query = useLoad<Settings>(preview ? undefined : "/api/settings");
   const data = preview ? example : query.data;
   const [section, setSection] = useState<SectionId>("models");
+  // 模型列表与本会话的增删改共享给场景默认分配卡；服务端在删除后可能自动重置路由，
+  // 用最新 /api/settings 同步路由（模型列表以本会话操作结果为准，避免并发刷新回滚）。
+  const [defaultModel, setDefaultModel] = useState<ModelConfig>();
+  // null 表示尚未从 /api/settings 播种；此后以本会话的增删改结果为准，
+  // 避免“清空后刷新”等场景被并发 GET 回滚（见 ModelForm 的 onModelsChange 包装）。
+  const [models, setModels] = useState<SavedChatModel[] | null>(null);
   const [routing, setRouting] = useState<Routing>();
+  const model = defaultModel ?? data?.model;
+  const liveModels = models ?? data?.models ?? [];
+  const liveRouting = routing ?? data?.routing ?? { global_profile: "default", assistant_profile: "global" };
+  useEffect(() => {
+    if (!data) return;
+    if (models === null) setModels(data.models);
+    if (data.routing) setRouting(data.routing);
+  }, [data, models]);
 
   return (
     <div className="settings-shell">
@@ -460,12 +483,14 @@ export function SettingsPage({ preview = false }: {
       <div className="settings-content">
         {preview && <Alert><AlertDescription>当前为示例配置，保存与连接测试已停用。<a className="work-link ml-2" href="/#/settings">进入本机设置</a></AlertDescription></Alert>}
         {query.error && <Alert variant="destructive"><AlertDescription className="flex flex-wrap items-center justify-between gap-2"><span><Unplug className="mr-1 inline size-4" aria-hidden="true" />{query.error}</span><Button variant="outline" onClick={query.refresh}><RefreshCw aria-hidden="true" />重试</Button></AlertDescription></Alert>}
-        {data ? <div className="space-y-4">
+        {data && model ? <div className="space-y-4">
           <div data-settings-view="models" hidden={section !== "models"}>
-            <ModelForm model={data.model} models={data.models} routing={routing ?? data.routing} preview={preview} />
+            <ModelForm model={model} onModelChange={setDefaultModel} models={liveModels}
+              onModelsChange={(update) => setModels((previous) => update(previous ?? liveModels))}
+              routing={liveRouting} onRoutingChange={setRouting} onSync={query.refresh} preview={preview} />
           </div>
           <div data-settings-view="routing" hidden={section !== "routing"}>
-            <RoutingCard model={data.model} models={data.models} routing={routing ?? data.routing} preview={preview}
+            <RoutingCard model={model} models={liveModels} routing={liveRouting} preview={preview}
               onRoutingChange={setRouting} />
           </div>
           <div data-settings-view="workspace" hidden={section !== "workspace"}>
