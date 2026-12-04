@@ -117,17 +117,53 @@ test("session list marks the active session", () => {
   expect(html).toContain('aria-current="true"');
 });
 
-test("chat uses a welcome canvas, collapsed history and a dedicated composer", () => {
+test("chat uses the shared top bar, a welcome canvas with quick cards and a dedicated composer", () => {
   const html = renderToStaticMarkup(<ChatPage preview={false} />);
-  expect(html).toContain('class="chat-layout assistant-grid"');
+  expect(html).toContain('class="chat-layout"');
+  expect(html).toContain("AI 助手");
+  expect(html).toContain("新对话");
+  expect(html).toContain('aria-label="助手模式"');
   expect(html).toContain("历史记录");
+  expect(html).toContain("已确认资料 0/4");
   expect(html).toContain("今天，有什么想一起解决？");
+  // 2x2 快捷卡：只填草稿不自动发送；指南卡提供实际说明入口。
+  expect(html).toContain("梳理今日重点");
+  expect(html).toContain("解析本机文档");
+  expect(html).toContain("匹配简历与 JD");
+  expect(html).toContain("查看使用指南");
+  expect(html).toContain("填入草稿，不会自动发送");
   expect(html).toContain('id="chat-question"');
-  expect(html).toContain("选择本轮资料");
+  expect(html).toContain("选择资料 · 0/4");
+  expect(html).toContain("Prompt 模板");
+  expect(html).toContain('aria-label="模型与思考"');
+});
+
+test("the usage guide dialog explains sources and boundaries", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn());
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const click = async (label: string) => {
+    const button = [...host.querySelectorAll("button")].find((item) => item.textContent?.includes(label));
+    expect(button, label).toBeDefined();
+    await act(async () => button!.click());
+  };
+  try {
+    await act(async () => root.render(<ChatPage preview={false} />));
+    await click("查看使用指南");
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("只随当轮消息发送");
+    expect(dialog?.textContent).toContain("Agent 任务流");
+    expect(dialog?.querySelector('a[href="#/documents"]')).toBeDefined();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
 });
 
 
-test("the source panel changes only on confirmation or removal and counts the sent text", async () => {
+test("the sources drawer changes counts only on confirmation or removal", async () => {
   const source = { source_id: "S1", name: "本轮资料.md", text: "原文🐾\n" };
   const current = session("s1", "资料会话");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -145,24 +181,31 @@ test("the source panel changes only on confirmation or removal and counts the se
     expect(button, label).toBeDefined();
     await act(async () => button!.click());
   };
+  const drawer = () => document.querySelector('[role="dialog"]');
   try {
     await act(async () => root.render(<ChatPage preview={false} />));
-    const panel = host.querySelector("aside")!;
-    expect(panel.textContent).toContain("暂无已确认资料");
-    await click("选择本轮资料");
+    // 顶栏与 composer 的入口都打开同一个抽屉。
+    await click("已确认资料 0/4");
+    expect(drawer()?.textContent).toContain("暂无已确认资料");
     await click(source.name);
     await click("选用此片段");
+    // 预览不等于确认：未点「确认片段」前计数与标签都不变。
+    expect(host.textContent).toContain("已确认资料 0/4");
     await click("关闭");
-    expect(panel.textContent).toContain("暂无已确认资料");
+    expect(drawer()).toBeNull();
 
-    await click("选择本轮资料");
+    await click("选择资料 · 0/4");
     await click(source.name);
     await click("选用此片段");
     await click("确认片段");
-    expect(panel.querySelector("li")?.textContent).toContain(source.name);
-    expect(panel.querySelector("li")?.textContent).toContain("4 字符");
+    // 明确确认后才更新计数与标签（composer 胶囊 + 顶栏计数）。
+    expect(drawer()).toBeNull();
+    expect(host.textContent).toContain("已确认资料 1/4");
+    expect(host.querySelector('[aria-label="移除资料：本轮资料.md"]')).toBeDefined();
+
     await click(`移除资料：${source.name}`);
-    expect(panel.textContent).toContain("暂无已确认资料");
+    expect(host.textContent).toContain("已确认资料 0/4");
+    expect(host.querySelector('[aria-label="移除资料：本轮资料.md"]')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     host.remove();

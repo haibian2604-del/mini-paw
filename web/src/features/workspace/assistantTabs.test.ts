@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { getPage, navigation } from "./navigation";
-import { ASSISTANT_TABS, AssistantHeader, AssistantModeTabs, assistantBase, isAssistantPath } from "./assistantTabs";
+import { ASSISTANT_TABS, AssistantModeTabs, assistantBase, isAssistantPath } from "./assistantTabs";
+import { AssistantTopBar } from "@/features/assistant/AssistantTopBar";
 
 test("the AI 助手 nav entry opens Chat by default", () => {
   const entries = navigation.flatMap(({ pages }) => pages);
@@ -26,13 +27,17 @@ test("assistantBase maps only assistant paths", () => {
   expect(ASSISTANT_TABS.map(({ label }) => label)).toEqual(["AI 对话", "Agent 任务流"]);
 });
 
-test("the assistant header offers the in-page mode switch between Chat and Agent", () => {
-  const html = renderToStaticMarkup(createElement(AssistantHeader, { title: "新对话", preview: false, children: null }));
+test("the assistant top bar offers breadcrumb, the in-page mode switch and the action area", () => {
+  const html = renderToStaticMarkup(createElement(AssistantTopBar, { crumb: "新对话" },
+    createElement("span", null, "动作区")));
+  expect(html).toContain("AI 助手");
+  expect(html).toContain("新对话");
   expect(html).toContain('href="#/chat"');
   expect(html).toContain('href="#/task"');
   expect(html).toContain('aria-label="助手模式"');
   expect(html).toContain("AI 对话");
   expect(html).toContain("Agent 任务流");
+  expect(html).toContain("动作区");
 });
 
 test("mode tabs mark only the active mode as current", () => {

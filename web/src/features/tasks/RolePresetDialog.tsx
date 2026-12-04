@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Pencil, Plus, Settings, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -218,7 +218,10 @@ export function RolePresetDialog({ view, actions, disabled, create = false }: { 
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) actions.cancel(); else if (create) actions.create(); setOpen(next); }}>
-      <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}><Users />{create ? "新建角色" : "管理角色"}</DialogTrigger>
+      <DialogTrigger render={<Button variant="outline" size="sm" disabled={disabled} />}>
+        {create ? <Plus aria-hidden="true" /> : <Settings aria-hidden="true" />}
+        {create ? "新建角色" : "管理角色"}
+      </DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>管理角色</DialogTitle>
