@@ -44,7 +44,8 @@ test("preview renders flat example folders, fixed entries and the selection draw
   expect(markup).toContain("访谈记录");
   expect(markup).toContain("新建文件夹");
   expect(markup).toContain("本轮选材");
-  expect(markup).toMatch(/aria-current="true"/);
+  expect(markup).toContain("资料状态");
+  expect(markup).toContain("待归档新文件");
 });
 
 const rootId = ROOT_FOLDER_ID;
@@ -147,6 +148,35 @@ test("aggregate, uncategorized and named folders show their own entries and coun
     expect(host.textContent).toContain("周报.md");
     expect(host.textContent).not.toContain("根资料.md");
     expect(host.textContent).not.toContain("新上传.md");
+  } finally { await cleanup(); }
+});
+
+test("sidebar regression: status entries stay library-wide, folders never duplicate the all view, trash round-trips", async () => {
+  const { host, click, cleanup } = await setup();
+  try {
+    // 状态入口进入全库相应状态：已归档只显示已归档且本机可用的资料。
+    await click("已归档 · 可引用");
+    expect(host.textContent).toContain("产品笔记.md");
+    expect(host.textContent).not.toContain("新上传.md");
+    // 点文件夹退出状态筛选，文件夹计数与结果一致。
+    await click("学习笔记");
+    expect(host.querySelector('section[aria-label="统一资料库"] h3')!.textContent).toContain("学习笔记 1");
+    expect(host.textContent).toContain("周报.md");
+    expect(host.textContent).not.toContain("产品笔记.md");
+    // 桌面文件夹区不再重复全部资料：侧栏只保留资料状态里的一个全库入口。
+    const sidebar = host.querySelector('aside[aria-label="文件夹"]')!;
+    expect([...sidebar.querySelectorAll("button")].filter((item) => item.textContent?.includes("全部资料"))).toHaveLength(1);
+    expect([...sidebar.querySelectorAll("li > button")].some((item) => item.textContent?.includes("全部资料"))).toBe(false);
+    // 回收站入口查询全库回收记录，全部资料可从回收站返回全库。
+    await click("回收站");
+    expect(host.textContent).toContain("回收站是空的");
+    await click("全部资料");
+    expect(host.textContent).toContain("根资料.md");
+    expect(host.textContent).toContain("新上传.md");
+    // 新建文件夹是图标按钮，可访问名称来自 title 与 aria-label。
+    const createButton = [...sidebar.querySelectorAll("button")].find((item) => item.getAttribute("aria-label") === "新建文件夹");
+    expect(createButton).toBeDefined();
+    expect(createButton!.getAttribute("title")).toBe("新建文件夹");
   } finally { await cleanup(); }
 });
 

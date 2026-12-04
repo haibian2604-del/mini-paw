@@ -628,12 +628,11 @@ body {
 html:has(.documents-workspace) { scrollbar-gutter: stable; }
 .documents-workspace { display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(280px, 32%); align-items: start; gap: 16px; }
 .documents-sidebar { min-width: 0; padding: 16px 4px; }
-.documents-sidebar-label { margin: 0 8px 8px; color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
-.documents-status-list { display: grid; gap: 4px; margin-bottom: 28px; }
-.documents-status-list button { display: flex; align-items: center; gap: 10px; min-height: 40px; border: 1px solid transparent; border-radius: 10px; padding: 8px; text-align: left; font-size: 14px; }
+.documents-status-list { display: grid; gap: 4px; }
+.documents-status-list button { display: flex; align-items: center; gap: 10px; min-height: 36px; border: 1px solid transparent; border-radius: 10px; padding: 6px 8px; text-align: left; font-size: 14px; }
 .documents-status-list button:hover, .documents-status-list button.is-active { background: white; border-color: var(--border); }
-.documents-status-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #94a3b8; }
-.documents-status-dot.status-archived { background: #10b981; }.documents-status-dot.status-new { background: #fbbf24; }.documents-status-dot.status-trash { background: #cbd5e1; }
+.documents-status-count { margin-left: auto; flex: none; border-radius: 999px; background: var(--muted); padding: 1px 8px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.documents-sidebar-divider { margin: 12px 8px; border-top: 1px solid var(--border); }
 .documents-main { min-width: 0; padding: 16px 0; container-type: inline-size; }
 .documents-count { display: inline-block; margin-left: 6px; border: 1px solid var(--border); border-radius: 999px; background: white; padding: 2px 9px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; vertical-align: middle; }
 .documents-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
