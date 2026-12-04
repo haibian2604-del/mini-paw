@@ -16,7 +16,7 @@ const PLOT_H = H - MARGIN.top - MARGIN.bottom;
 type Point2D = { x: number; y: number };
 
 /** Catmull-Rom 转三次贝塞尔的平滑折线路径。 */
-function smoothPath(points: Point2D[]) {
+export function smoothPath(points: Point2D[]) {
   if (points.length === 0) return "";
   if (points.length === 1) return `M ${points[0]!.x} ${points[0]!.y}`;
   const path = [`M ${points[0]!.x} ${points[0]!.y}`];

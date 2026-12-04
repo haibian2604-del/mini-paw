@@ -1,4 +1,5 @@
 import { CHART_COLORS, type OverviewSlice } from "./dashboardData";
+import { smoothPath } from "./ActivityTrend";
 
 // 资料库 sparkline 与概览 donut：纯 SVG，数据全部来自 dashboardData 的真实推导。
 
@@ -12,7 +13,7 @@ export function LibrarySparkline({ distribution }: { distribution: number[] | nu
   const peak = Math.max(1, ...distribution);
   const step = width / Math.max(1, distribution.length - 1);
   const points = distribution.map((value, index) => ({ x: index * step, y: height - 3 - (height - 8) * (value / peak) }));
-  const path = points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(" ");
+  const path = smoothPath(points);
   const area = `${path} L ${width} ${height - 2} L 0 ${height - 2} Z`;
   return (
     <svg className="dashboard-spark" viewBox={`0 0 ${width} ${height}`} role="img"
