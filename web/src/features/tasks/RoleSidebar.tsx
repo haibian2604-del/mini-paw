@@ -18,7 +18,7 @@ export function AgentRoleSidebar({ view, roleActions, disabled, onSelectRole }: 
   const roles = view.roles.filter((role) =>
     `${role.name} ${role.tag} ${role.instructions}`.toLowerCase().includes(keyword));
   return (
-    <aside className="agent-sidebar" aria-label="角色预设列表">
+    <aside className="agent-sidebar thin-scrollbar" aria-label="角色预设列表">
       <div className="agent-sidebar-heading">
         <h2 className="agent-sidebar-title">角色 <span className="agent-sidebar-count tabular-nums">{view.roles.length} 个</span></h2>
         <a className="agent-sidebar-gear" href="#/assets/skills" aria-label="管理 Skills"><Settings aria-hidden="true" /></a>
@@ -28,7 +28,7 @@ export function AgentRoleSidebar({ view, roleActions, disabled, onSelectRole }: 
         <RolePresetDialog view={view} actions={roleActions} disabled={disabled} />
       </div>}
       <Input aria-label="筛选角色" placeholder="搜索角色" value={query} onChange={(event) => setQuery(event.target.value)} />
-      <div className="agent-sidebar-list" role="listbox" aria-label="可选角色">
+      <div className="agent-sidebar-list thin-scrollbar" role="listbox" aria-label="可选角色">
         <button type="button" role="option" aria-selected={!view.roleId} disabled={disabled || view.busy}
           className={`agent-role-option flex w-full items-center justify-between gap-2 ${!view.roleId ? "is-selected" : ""}`}
           onClick={() => onSelectRole("")}>

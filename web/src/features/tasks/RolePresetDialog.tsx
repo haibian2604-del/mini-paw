@@ -34,7 +34,9 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
     ?? roles[0];
 
   return (
-    <div className="space-y-3">
+    // 桌面端弹窗外壳不再滚动（不出现贴边滚动条）：滚动下沉到内层两列，
+    // 根节点要能在 DialogContent 的 minmax(0,1fr) 行内收缩并把高度传给列。
+    <div className="flex min-h-0 flex-col gap-3">
       {rolesError && (
         <Alert variant="destructive">
           <AlertDescription>无法读取角色预设。{rolesError}
@@ -44,13 +46,14 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
       )}
       {roleError && <p role="alert" className="text-sm text-destructive">{roleError}</p>}
       {roleNotice && <p role="status" className="text-sm text-muted-foreground">{roleNotice}</p>}
-      <div className="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)] md:items-start">
-        <div className="space-y-3 rounded-2xl border bg-[#FAF9F6] p-3">
+      <div className="grid min-h-0 flex-1 gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
+        <div className="flex min-h-0 flex-col gap-3 rounded-2xl border bg-[#FAF9F6] p-3">
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             <span>角色列表</span>
             <span className="tabular-nums">{roles.length} 个</span>
           </div>
-          <ul className="max-h-[360px] space-y-2 overflow-y-auto pr-0.5" aria-label="角色预设">
+          {/* 窄屏保持自身 360px 内滚（外壳滚动兜底）；桌面端由 flex 撑满列高，pb-3 留出到底部呼吸空间。 */}
+          <ul className="thin-scrollbar max-h-[360px] min-h-0 flex-1 space-y-3 overflow-y-auto pb-3 pr-0.5 md:max-h-none" aria-label="角色预设">
             {roles.map((role) => {
               const active = !roleForm && inspectedRole?.id === role.id;
               const selected = view.roleId === role.id;
@@ -85,11 +88,12 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
             })}
             {!roles.length && !rolesError && <li className="py-4 text-center text-sm text-muted-foreground">还没有角色预设。</li>}
           </ul>
-          <Button size="sm" className="w-full" disabled={listDisabled} onClick={actions.create}>
+          <Button size="sm" className="w-full shrink-0" disabled={listDisabled} onClick={actions.create}>
             <Plus />新建角色
           </Button>
         </div>
-        <div className="rounded-2xl border bg-white p-4">
+        {/* 右列表单/详情为实际滚动者：6px custom-scrollbar + 卡片内边距，滚动条不再贴外壳。 */}
+        <div className="custom-scrollbar min-h-0 rounded-2xl border bg-white p-4 md:overflow-y-auto">
           {roleForm ? (
             <form className="space-y-3" aria-label={roleForm.id ? "编辑角色" : "新建角色"} noValidate
               onSubmit={(event) => { event.preventDefault(); void actions.save(); }}>
@@ -223,7 +227,9 @@ export function RolePresetDialog({ view, actions, disabled, create = false }: { 
         {create ? <Plus aria-hidden="true" /> : <Settings aria-hidden="true" />}
         {create ? "新建角色" : "管理角色"}
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl">
+      {/* 弹窗锁滚动复用 Base UI Dialog modal 自带锁（引用计数，嵌套删除确认不会提前解锁），不另加锁。
+          桌面端外壳停止滚动、高度下沉到内层两列；窄屏仍由外壳滚动兜底，保证长内容可达。 */}
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-3xl md:overflow-hidden md:[grid-template-rows:auto_minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle>管理角色</DialogTitle>
           <DialogDescription>角色预设只保存在本机；生成计划时，角色指令会随所选模型的请求发送。</DialogDescription>

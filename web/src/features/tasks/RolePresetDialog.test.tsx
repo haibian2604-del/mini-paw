@@ -1,6 +1,10 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { exampleRolePresets } from "@/features/workspace/examples";
+import { AgentRoleSidebar } from "./RoleSidebar";
 import { RolePresetDialog, RolePresetPanel, type RoleActions } from "./RolePresetDialog";
 import type { TaskView } from "./taskFlow";
 
@@ -106,4 +110,60 @@ test("editing a role saved with a cartoon key keeps that cartoon selected", () =
     />,
   );
   expect(html.match(/<input[^>]*value="avatar-career"[^>]*>/)?.[0]).toMatch(/checked=""/);
+});
+
+test("the dialog inner columns own their scrollbars; the shell keeps only the md fallback", () => {
+  // SSR 只渲染关闭态的触发器，外壳断言在客户端用例里做；这里验证面板两列的滚动归属。
+  const html = renderToStaticMarkup(<RolePresetPanel view={view()} actions={actions()} />);
+  // 左列表：thin-scrollbar + pb-3，列表项间距 gap-3（space-y-3）。
+  expect(html).toMatch(/<ul[^>]*class="thin-scrollbar[^"]*pb-3[^"]*"/);
+  expect(html).toMatch(/<ul[^>]*class="[^"]*space-y-3[^"]*"/);
+  // 右列表单：custom-scrollbar + 内边距。
+  expect(html).toContain('class="custom-scrollbar min-h-0 rounded-2xl border bg-white p-4 md:overflow-y-auto"');
+});
+
+test("the agent sidebar scroll areas use the shared thin scrollbar classes", () => {
+  const html = renderToStaticMarkup(<AgentRoleSidebar view={view()} onSelectRole={vi.fn()} />);
+  expect(html).toContain('class="agent-sidebar thin-scrollbar"');
+  expect(html).toContain('class="agent-sidebar-list thin-scrollbar"');
+});
+
+const pageScrollLocked = () =>
+  document.documentElement.style.overflowY === "hidden" || document.body.style.overflowY === "hidden";
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+const queryButton = (matcher: (button: HTMLButtonElement) => unknown) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(matcher)!;
+
+test("opening the dialog locks page scroll with the Base UI modal lock and nested confirm close keeps it", async () => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => { root.render(<RolePresetDialog view={view()} actions={actions()} />); });
+
+  await act(async () => { queryButton((button) => button.textContent?.includes("管理角色")).click(); });
+  await settle();
+  expect(pageScrollLocked()).toBe(true);
+  // 外壳在 md 起停止滚动（窄屏仍由外壳 overflow-y-auto 兜底），高度交给内层两列。
+  const popup = document.querySelector('[data-slot="dialog-content"]');
+  expect(popup?.className).toContain("md:overflow-hidden");
+  expect(popup?.className).toContain("md:[grid-template-rows:auto_minmax(0,1fr)]");
+
+  // 嵌套的删除确认弹窗再取一次锁；关掉确认后外层仍开着，锁必须保持。
+  await act(async () => {
+    queryButton((button) => button.getAttribute("aria-label")?.startsWith("删除角色")).click();
+  });
+  await settle();
+  expect(pageScrollLocked()).toBe(true);
+  await act(async () => {
+    queryButton((button) => button.textContent === "取消").click();
+  });
+  await settle();
+  expect(pageScrollLocked()).toBe(true);
+
+  await act(async () => { queryButton((button) => button.getAttribute("data-slot") === "dialog-close").click(); });
+  await settle();
+  expect(pageScrollLocked()).toBe(false);
+
+  root.unmount();
+  container.remove();
 });

@@ -148,6 +148,30 @@ body {
   background: var(--background);
 }
 
+/* ===== 全局可复用滚动条：.custom-scrollbar 6px / .thin-scrollbar 5px（竖横同宽）=====
+   透明轨道、全圆角半透明 thumb，默认 rgba(148,163,184,.32)；容器或 thumb hover 加深为 rgba(100,116,139,.55)。
+   优先级隔离：标准 scrollbar-width/scrollbar-color 一旦生效会整体关闭 ::-webkit-scrollbar 伪元素样式
+   （Chromium 121+/Safari 同时支持两套标准属性），因此标准方案只在 Firefox（不支持 ::-webkit-scrollbar）
+   的分支里声明，Chromium/Safari 走 WebKit 精确尺寸。html 是页面外层实际滚动者，按 custom 规格呈现。 */
+@supports not selector(::-webkit-scrollbar) {
+  html, .custom-scrollbar, .thin-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, .38) transparent;
+  }
+}
+html::-webkit-scrollbar, .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+.thin-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+html::-webkit-scrollbar-track,
+.custom-scrollbar::-webkit-scrollbar-track,
+.thin-scrollbar::-webkit-scrollbar-track { background: transparent; }
+html::-webkit-scrollbar-thumb,
+.custom-scrollbar::-webkit-scrollbar-thumb,
+.thin-scrollbar::-webkit-scrollbar-thumb { border-radius: 9999px; background-color: rgba(148, 163, 184, .32); }
+html:hover::-webkit-scrollbar-thumb, .custom-scrollbar:hover::-webkit-scrollbar-thumb, .thin-scrollbar:hover::-webkit-scrollbar-thumb,
+html::-webkit-scrollbar-thumb:hover, .custom-scrollbar::-webkit-scrollbar-thumb:hover, .thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, .55);
+}
+
 /* 工作区壳层网格（与 App.tsx 的 rail/顶栏/主内容三节点一一对应）：
    桌面左栏 66px 图标轨跨两行，顶栏占第 1 行第 2 列，主内容占第 2 行第 2 列。 */
 .work-shell {
@@ -770,7 +794,8 @@ body {
 .agent-sidebar-gear { display: grid; width: 32px; height: 32px; flex-shrink: 0; place-items: center; border: 1px solid var(--border); border-radius: 8px; background: var(--muted); color: var(--muted-foreground); }
 .agent-sidebar-gear:hover { color: var(--primary); background: var(--accent); }
 .agent-sidebar-gear svg { width: 15px; height: 15px; }
-.agent-sidebar-list { display: flex; flex-direction: column; gap: 6px; max-height: min(30rem, 60vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+/* 列表滚动条改用全局 .thin-scrollbar（元素上加类），此处只保留布局行为。 */
+.agent-sidebar-list { display: flex; flex-direction: column; gap: 6px; max-height: min(30rem, 60vh); overflow-y: auto; overscroll-behavior: contain; }
 .agent-sidebar-empty { padding: 12px 8px; color: var(--muted-foreground); font-size: 13px; text-align: center; }
 .agent-sidebar-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border); }
 .agent-role-option { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 12px; background: #fff; padding: 10px; text-align: left; font-size: 13px; transition: border-color 150ms ease, background-color 150ms ease; }
