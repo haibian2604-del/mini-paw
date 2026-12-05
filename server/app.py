@@ -153,6 +153,12 @@ def create_app(settings: Settings) -> FastAPI:
     if (WEB_DIST / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
 
+    # 角色卡通头像（web/public/avatars）是带子路径的公共静态目录：顶层
+    # /{filename} 兜底匹配不到子路径，这里按 /assets 的方式专用挂载；
+    # 无 dist 或无 avatars 目录时不挂载，保持 404 与路径安全行为。
+    if (WEB_DIST / "avatars").is_dir():
+        app.mount("/avatars", StaticFiles(directory=WEB_DIST / "avatars"), name="avatars")
+
     @app.get("/")
     async def index():
         if not (WEB_DIST / "index.html").is_file():

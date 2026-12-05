@@ -138,3 +138,31 @@ def test_built_web_public_assets_are_served(settings, tmp_path, monkeypatch):
         assert client.get("/logo.svg").status_code == 200
         assert client.get("/api/settings").status_code == 200
         assert client.get("/api/missing").status_code == 404
+
+
+def test_built_web_role_avatars_are_served(settings, tmp_path, monkeypatch):
+    # 角色卡通头像走 /avatars 专用静态挂载：顶层 /{filename} 兜底匹配不到子路径。
+    import server.app as module
+    build = tmp_path / "web"
+    (build / "avatars").mkdir(parents=True)
+    (build / "avatars" / "role-001.webp").write_bytes(b"RIFF\x00\x00\x00\x00WEBP")
+    monkeypatch.setattr(module, "WEB_DIST", build)
+    with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as client:
+        served = client.get("/avatars/role-001.webp")
+        assert served.status_code == 200
+        assert served.headers["content-type"] == "image/webp"
+        assert served.content == b"RIFF\x00\x00\x00\x00WEBP"
+        assert client.get("/avatars/missing.webp").status_code == 404
+        # 路径安全：目录穿越仍返回 404，不泄露 dist 外文件。
+        assert client.get("/avatars/%2e%2e/app.py").status_code == 404
+
+
+def test_role_avatars_mount_requires_built_dist(settings, tmp_path, monkeypatch):
+    # 无 dist（或无 avatars 目录）启动时不挂载，保持 404，不报错。
+    import server.app as module
+    build = tmp_path / "web"
+    build.mkdir()
+    (build / "index.html").write_text("<html>mini-paw</html>")
+    monkeypatch.setattr(module, "WEB_DIST", build)
+    with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as client:
+        assert client.get("/avatars/role-001.webp").status_code == 404
