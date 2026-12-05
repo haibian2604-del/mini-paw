@@ -297,6 +297,26 @@ body {
 .brief-markdown blockquote { border-left: 3px solid var(--border); padding-left: 16px; color: var(--muted-foreground); }
 .brief-markdown a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 
+/* ===== 简报两视图：默认全宽卡片列表；详情只显示全宽阅读区（正文白圆角，最宽 820px）。===== */
+.brief-card-list { display: grid; gap: 8px; }
+.brief-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; border: 1px solid var(--border); border-radius: 12px; background: white; padding: 14px; transition: border-color 150ms, background-color 150ms; }
+.brief-card:hover { border-color: #94a3b8; background: #f8fafc; }
+.brief-card[aria-current="page"] { border-color: var(--primary); }
+.brief-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.brief-card-main { display: grid; flex: 1 1 300px; min-width: 0; gap: 4px; }
+.brief-card-title { font-weight: 600; }
+.brief-card-excerpt { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted-foreground); font-size: 12px; }
+.brief-card-meta { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-left: auto; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.brief-card-arrow { width: 16px; height: 16px; flex: none; color: var(--muted-foreground); opacity: 0; transition: opacity 150ms; }
+.brief-card:hover .brief-card-arrow, .brief-card:focus-visible .brief-card-arrow { opacity: 1; }
+@media (max-width: 640px) {
+  .brief-card { align-items: flex-start; }
+  .brief-card-meta { margin-left: 0; }
+}
+.brief-detail { max-width: 820px; }
+.brief-body { border: 1px solid var(--border); border-radius: 12px; background: white; padding: 20px; }
+@media (max-width: 767px) { .brief-body { padding: 16px; } }
+
 
 .work-main.work-main-assistant { max-width: none; padding: 0; }
 .work-main-assistant > .work-intro { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

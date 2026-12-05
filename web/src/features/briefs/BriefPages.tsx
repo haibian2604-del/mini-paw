@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Download, FileText, MessageSquare, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, Download, FileText, MessageSquare, Plus, Search, Trash2, X } from "lucide-react";
 import Markdown from "react-markdown";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bringToChat } from "@/features/prompts/api";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import type { Brief } from "@/features/workspace/examples";
@@ -17,43 +16,44 @@ const statusLabels = { running: "生成中", completed: "已完成", failed: "�
 const status = (brief: Brief) => brief.status ?? "completed";
 const format = (source: Brief["sources"][number]) => (source.format ?? source.name.match(/\.(pdf|md)$/i)?.[1])?.toUpperCase();
 const newHref = "#/briefs/new";
+const excerptOf = (brief: Brief) => (brief.summary ?? brief.markdown).replace(/\[S\d\]/g, "").replace(/^[#>*\s]+/gm, "").trim();
 
+// 搜索与状态筛选提升到视图层：详情/列表两视图切换（含返回）都保留输入与筛选。
+function useBriefFilters() {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "completed" | "running">("all");
+  return { query, setQuery, filter, setFilter };
+}
+type BriefFilters = ReturnType<typeof useBriefFilters>;
+
+// 全宽卡片列表：整卡一个链接，键盘（Enter）与鼠标都可打开详情。
 function BriefList({ briefs, path, onOpen }: { briefs: Brief[]; path: string; onOpen?: (brief: Brief) => void }) {
-  return <Table>
-    <TableHeader>
-      <TableRow><TableHead>名称</TableHead><TableHead>状态</TableHead><TableHead>时间</TableHead><TableHead>来源</TableHead></TableRow>
-    </TableHeader>
-    <TableBody>
-      {briefs.map((brief) => {
-        const href = `#/briefs/${brief.id}`;
-        const selected = href === `#${path}`;
-        const formats = [...new Set(brief.sources.map(format).filter(Boolean))];
-        const excerpt = (brief.summary ?? brief.markdown).replace(/^[#>*\s]+/gm, "").trim();
-        return <TableRow key={brief.id}
-          className={`cursor-pointer ${selected ? "bg-muted outline -outline-offset-1 outline-primary/45" : ""}`}
-          onClick={(event) => {
-            const onLink = (event.target as Element).closest("a");
-            if (onOpen) { if (!onLink) { event.preventDefault(); onOpen(brief); } return; }
-            if (!onLink) window.location.hash = href;
-          }}>
-          <TableCell className="min-w-28 whitespace-normal wrap-anywhere">
-            <a className="block font-semibold hover:underline" href={href} aria-current={selected ? "page" : undefined}
-              onClick={(event) => { if (onOpen) { event.preventDefault(); onOpen(brief); } }}>{brief.title}</a>
-            {excerpt && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{excerpt}</p>}
-          </TableCell>
-          <TableCell><span className="work-tag">{statusLabels[status(brief)]}</span></TableCell>
-          <TableCell className="text-xs"><time dateTime={brief.date}>{new Date(brief.date).toLocaleDateString("zh-CN")}</time></TableCell>
-          <TableCell className="text-xs">{brief.sources.length} 份
-            {!!formats.length && <p className="text-muted-foreground">{formats.join(" / ")}</p>}
-          </TableCell>
-        </TableRow>;
-      })}
-    </TableBody>
-  </Table>;
+  return <ul className="brief-card-list">
+    {briefs.map((brief) => {
+      const href = `#/briefs/${brief.id}`;
+      const selected = href === `#${path}`;
+      const excerpt = excerptOf(brief);
+      return <li key={brief.id}>
+        <a className="brief-card" href={href} aria-current={selected ? "page" : undefined}
+          onClick={(event) => { if (onOpen) { event.preventDefault(); onOpen(brief); } }}>
+          <span className="brief-card-main">
+            <span className="brief-card-title wrap-anywhere">{brief.title}</span>
+            {excerpt && <span className="brief-card-excerpt">{excerpt}</span>}
+          </span>
+          <span className="brief-card-meta">
+            <span className="work-tag">{statusLabels[status(brief)]}</span>
+            <time dateTime={brief.date}>{new Date(brief.date).toLocaleDateString("zh-CN")}</time>
+            <span>{brief.sources.length} 份来源</span>
+            <ArrowRight className="brief-card-arrow" aria-hidden="true" />
+          </span>
+        </a>
+      </li>;
+    })}
+  </ul>;
 }
 
-function BriefReader({ brief, preview, onRemoved, focusTitle }: {
-  brief: Brief; preview: boolean; onRemoved: (id: string) => void; focusTitle?: boolean;
+function BriefReader({ brief, preview, onRemoved, focusTitle, onBack }: {
+  brief: Brief; preview: boolean; onRemoved: (id: string) => void; focusTitle?: boolean; onBack?: () => void;
 }) {
   const [selected, setSelected] = useState("");
   const [notice, setNotice] = useState("");
@@ -62,7 +62,7 @@ function BriefReader({ brief, preview, onRemoved, focusTitle }: {
   const [deleteError, setDeleteError] = useState("");
   const title = useRef<HTMLHeadingElement>(null);
   const ready = status(brief) === "completed" && !!brief.markdown;
-  // 资料页内嵌时：打开简报后焦点落到预览标题（键盘可达）；详情路由不抢 App 的标题焦点。
+  // 资料页内嵌时：打开简报后焦点落到详情标题（键盘可达）；路由详情由 App 的标题焦点负责。
   useEffect(() => { if (focusTitle) title.current?.focus(); }, [focusTitle]);
   function reveal(id: string) {
     setSelected(id);
@@ -83,7 +83,23 @@ function BriefReader({ brief, preview, onRemoved, focusTitle }: {
     catch (error) { setDeleteError(error instanceof Error ? error.message : "删除失败，请重试。"); }
     finally { setDeleting(false); }
   }
-  return <article className="min-w-0 space-y-4" aria-label="简报详情">
+  return <article className="brief-detail min-w-0 space-y-4" aria-label="简报详情">
+    {/* 返回列表（桌面同样可用）与操作工具条同排；窄屏各自折行。 */}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      {onBack && <Button variant="outline" className="min-h-11" onClick={onBack}><ArrowLeft />返回列表</Button>}
+      <div className={`flex flex-wrap items-center gap-2 ${onBack ? "" : "ml-auto"}`} role="toolbar" aria-label="简报操作">
+        <Button variant="outline" size="sm" disabled={!ready} onClick={async () => {
+          try { await navigator.clipboard.writeText(brief.markdown); setNotice("已复制简报"); }
+          catch { setNotice("复制失败，可下载 Markdown。"); }
+        }}><Copy />复制简报</Button>
+        <Button variant="outline" size="sm" disabled={!ready || preview} onClick={() => {
+          const text = Array.from(`${brief.title}\n\n${brief.markdown}`);
+          bringToChat(text.slice(0, 4000).join(""), text.length > 4000 ? "已带入简报前 4,000 字，请检查后发送。" : "已带入简报，请检查后发送。");
+        }}><MessageSquare />带入 AI 助手</Button>
+        <Button variant="outline" size="sm" disabled={!ready} onClick={download}><Download />下载 Markdown</Button>
+        <Button variant="ghost" size="sm" className="text-destructive" disabled={preview || status(brief) === "running"} onClick={() => setConfirm(true)}><Trash2 />删除</Button>
+      </div>
+    </div>
     <header className="space-y-2 border-b pb-3">
       <h2 ref={title} tabIndex={-1} className="pane-title wrap-anywhere">{brief.title}</h2>
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -91,7 +107,7 @@ function BriefReader({ brief, preview, onRemoved, focusTitle }: {
         <time dateTime={brief.date}>{new Date(brief.date).toLocaleString("zh-CN")}</time>
       </p>
     </header>
-    {ready ? <div className="brief-markdown">
+    {ready ? <div className="brief-body brief-markdown">
       <Markdown skipHtml remarkPlugins={[[sourceReferences, brief.sources]]} components={{
         img: ({ alt }) => <span>{alt ? `[图片：${alt}]` : "[图片]"}</span>,
         a: ({ children, href }) => {
@@ -104,7 +120,7 @@ function BriefReader({ brief, preview, onRemoved, focusTitle }: {
     </div> : <p role="status" className="text-sm text-muted-foreground">
       {status(brief) === "running" ? "简报正在生成…" : status(brief) === "cancelled" ? "本次生成已停止。" : status(brief) === "failed" ? "本次生成失败，可重新选择资料生成。" : "本次简报没有正文。"}
     </p>}
-    <section className="space-y-2 border-t pt-3" aria-label="引用来源明细">
+    <section className="space-y-2" aria-label="引用来源明细">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">引用来源明细</h3>
         <a className="work-link text-xs" href="#/documents">打开文档资料</a>
@@ -125,18 +141,6 @@ function BriefReader({ brief, preview, onRemoved, focusTitle }: {
         </li>)}
       </ul> : <p className="text-sm text-muted-foreground">这份简报没有记录引用资料。</p>}
     </section>
-    <footer className="flex flex-wrap gap-2 border-t pt-3">
-      <Button variant="outline" size="sm" disabled={!ready} onClick={async () => {
-        try { await navigator.clipboard.writeText(brief.markdown); setNotice("已复制简报"); }
-        catch { setNotice("复制失败，可下载 Markdown。"); }
-      }}><Copy />复制简报</Button>
-      <Button variant="outline" size="sm" disabled={!ready || preview} onClick={() => {
-        const text = Array.from(`${brief.title}\n\n${brief.markdown}`);
-        bringToChat(text.slice(0, 4000).join(""), text.length > 4000 ? "已带入简报前 4,000 字，请检查后发送。" : "已带入简报，请检查后发送。");
-      }}><MessageSquare />带入 AI 助手</Button>
-      <Button variant="ghost" size="sm" disabled={!ready} onClick={download}><Download />下载 Markdown</Button>
-      <Button variant="ghost" size="sm" className="text-destructive" disabled={preview || status(brief) === "running"} onClick={() => setConfirm(true)}><Trash2 />删除</Button>
-    </footer>
     {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
     <Dialog open={confirm} onOpenChange={(open) => { if (!deleting) { setConfirm(open); setDeleteError(""); } }}>
       <DialogContent showCloseButton={false}>
@@ -151,16 +155,20 @@ function BriefReader({ brief, preview, onRemoved, focusTitle }: {
   </article>;
 }
 
-// 简报历史列表列（搜索 + 状态筛选 + 列表）：className 由宿主布局给（如 BriefWorkspace 的 12 栏跨列）。
-export function BriefHistoryList({ history, path, onOpen, emptyHint, className = "" }: {
-  history: ReturnType<typeof useBriefHistory>; path: string; onOpen?: (brief: Brief) => void; emptyHint?: string; className?: string;
+// 简报列表视图：标题 + 深色新建按钮 + 搜索/筛选 + 全宽卡片列表；两视图切换时 filters 由父级保存。
+export function BriefHistoryList({ history, path, filters, onOpen, emptyHint }: {
+  history: ReturnType<typeof useBriefHistory>; path: string; filters: BriefFilters;
+  onOpen?: (brief: Brief) => void; emptyHint?: string;
 }) {
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "completed" | "running">("all");
+  const { query, setQuery, filter, setFilter } = filters;
   const needle = query.trim().toLowerCase();
   const items = history.briefs.filter((brief) => (filter === "all" || status(brief) === filter)
     && [brief.title, ...brief.sources.map(({ name }) => name)].some((value) => value.toLowerCase().includes(needle)));
-  return <section className={`min-w-0 space-y-3 ${className}`} aria-label="简报历史">
+  return <section className="min-w-0 space-y-3" aria-label="简报历史">
+    <header className="prompt-header">
+      <div><h2 className="text-[28px] font-semibold leading-tight">简报与总结</h2><p className="mt-1 text-sm text-muted-foreground">查看已生成的简报和来源</p></div>
+      <a className={buttonVariants()} href={newHref}><Plus />新建简报</a>
+    </header>
     <div className="prompt-filter space-y-3">
       <div className="relative">
         <Search className="pointer-events-none absolute top-2 left-3 size-4 text-muted-foreground" aria-hidden="true" />
@@ -172,27 +180,27 @@ export function BriefHistoryList({ history, path, onOpen, emptyHint, className =
           aria-pressed={filter === key} variant={filter === key ? "secondary" : "outline"} onClick={() => setFilter(key)}>{key === "all" ? "全部" : statusLabels[key]}</Button>)}
       </div>
     </div>
-    <div className="prompt-card">
-      {history.listError ? <p role="alert" className="text-sm text-destructive">{history.listError} <Button size="sm" variant="outline" onClick={history.retry}>重试</Button></p>
-        : history.loading && !history.briefs.length ? <p role="status" className="text-sm text-muted-foreground">正在读取简报历史…</p>
-          : items.length ? <BriefList briefs={items} path={path} onOpen={onOpen} />
-            : <div className="flex flex-col items-center gap-3 py-6 text-center">
-              <FileText className="size-6 text-primary" aria-hidden="true" />
-              <p className="text-sm text-muted-foreground">{needle || filter !== "all" ? "没有符合条件的简报。" : emptyHint ?? "还没有简报。选择本轮资料，开始一份新简报。"}</p>
-              <a className={buttonVariants({ size: "sm" })} href="#/documents"><Plus />选择资料生成</a>
-            </div>}
-    </div>
+    {history.listError ? <div className="prompt-card"><p role="alert" className="text-sm text-destructive">{history.listError} <Button size="sm" variant="outline" onClick={history.retry}>重试</Button></p></div>
+      : history.loading && !history.briefs.length ? <div className="prompt-card"><p role="status" className="text-sm text-muted-foreground">正在读取简报历史…</p></div>
+        : items.length ? <BriefList briefs={items} path={path} onOpen={onOpen} />
+          : <div className="prompt-card flex flex-col items-center gap-3 py-6 text-center">
+            <FileText className="size-6 text-primary" aria-hidden="true" />
+            <p className="text-sm text-muted-foreground">{needle || filter !== "all" ? "没有符合条件的简报。" : emptyHint ?? "还没有简报。选择本轮资料，开始一份新简报。"}</p>
+            <a className={buttonVariants({ size: "sm" })} href="#/documents"><Plus />选择资料生成</a>
+          </div>}
   </section>;
 }
 
-// 资料页内嵌的简报历史：输出「列表 + 阅读器」两个并列面板，由父级 .library-layout 摆放；
-// 不再自带 section 头部包装（页头交给切换器），列表与阅读器都在当前页打开。
+// 资料页内嵌的简报历史：默认全宽列表；打开简报后只显示详情全宽区域（不再走 .library-layout 两列）。
+// 搜索与筛选保存在本组件，返回列表时原样恢复，焦点回到搜索框。
 export function BriefHistory({ history, preview }: {
   history: ReturnType<typeof useBriefHistory>; preview: boolean;
 }) {
+  const filters = useBriefFilters();
   const [selected, setSelected] = useState<{ id: string; brief?: Brief; error?: string }>();
   const request = useRef(0);
   const detailRequest = useRef<AbortController | null>(null);
+  const view = useRef<HTMLDivElement>(null);
   useEffect(() => () => detailRequest.current?.abort(), []);
   function open(brief: Brief) {
     const id = ++request.current;
@@ -208,54 +216,66 @@ export function BriefHistory({ history, preview }: {
       },
     );
   }
-  return <>
-    <BriefHistoryList history={history} path="/documents" className={selected ? "max-[959px]:hidden" : ""} onOpen={open} emptyHint="还没有简报。选择资料并核对片段后生成。" />
-    <aside className={`prompt-card prompt-panel min-w-0 scroll-mt-3 ${selected ? "" : "max-[959px]:hidden"}`} aria-label="简报阅读">
-      {selected && <Button variant="outline" className="min-h-11 min-[960px]:hidden" onClick={() => {
-        detailRequest.current?.abort();
+  function back() {
+    detailRequest.current?.abort();
+    setSelected(undefined);
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="搜索简报"]')?.focus());
+  }
+  function focusSearch() {
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="搜索简报"]')?.focus());
+  }
+  // 打开简报后把详情顶部滚入视野；id 不变（加载完成）时不重复滚动。
+  const openId = selected?.id;
+  useEffect(() => { if (openId) view.current?.scrollIntoView({ block: "start" }); }, [openId]);
+  if (!selected) return <div ref={view}>
+    <BriefHistoryList history={history} path="/documents" filters={filters} onOpen={open} emptyHint="还没有简报。选择资料并核对片段后生成。" />
+  </div>;
+  return <div ref={view} className="min-w-0 space-y-3">
+    {selected?.brief ? <BriefReader key={selected.brief.id} brief={selected.brief} preview={preview} focusTitle
+      onBack={back} onRemoved={(id) => {
+        history.remove(id);
         setSelected(undefined);
-        requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="搜索简报"]')?.focus());
-      }}>返回简报列表</Button>}
-      {selected?.error ? <p role="alert" className="text-sm">{selected.error} <Button size="sm" variant="ghost" onClick={() => {
+        focusSearch();
+      }} /> : <>
+      <Button variant="outline" className="min-h-11" onClick={back}><ArrowLeft />返回列表</Button>
+      {selected?.error ? <p role="alert" className="prompt-card text-sm">{selected.error} <Button size="sm" variant="ghost" onClick={() => {
         const brief = history.briefs.find(({ id }) => id === selected.id);
         if (brief) open(brief);
       }}>重试</Button></p>
-        : selected && !selected.brief ? <p role="status" className="text-sm">正在读取简报…</p>
-          : selected?.brief ? <BriefReader key={selected.brief.id} brief={selected.brief} preview={preview} focusTitle onRemoved={(id) => {
-            history.remove(id);
-            setSelected(undefined);
-          }} /> : <p className="py-6 text-center text-sm text-muted-foreground">选择一份简报，查看正文与引用来源。</p>}
-    </aside>
-  </>;
+        : <p role="status" className="prompt-card text-sm">正在读取简报…</p>}
+    </>}
+  </div>;
 }
 
+// /briefs 路由工作区：默认全宽列表；详情与新建各占全宽，均带桌面可用的返回列表。
 export function BriefWorkspace({ path, history, sources, preview }: {
   path: string; history: ReturnType<typeof useBriefHistory>; sources: ConfirmedSource[]; preview: boolean;
 }) {
-  const panel = useRef<HTMLElement>(null);
+  const filters = useBriefFilters();
+  const previousPath = useRef(path);
+  // 从详情/新建回到列表时焦点落到搜索框；进入其他路由时 App 的标题焦点负责滚动与焦点。
   useEffect(() => {
-    if (path === "/briefs" || !window.matchMedia("(max-width: 1023px)").matches) return;
-    panel.current?.scrollIntoView({ block: "start" });
+    if (path === "/briefs" && previousPath.current !== "/briefs") {
+      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="搜索简报"]')?.focus());
+    }
+    previousPath.current = path;
   }, [path]);
-  return <div className="space-y-4">
-    <header className="prompt-header">
-      <div><h2 className="text-[28px] font-semibold leading-tight">简报与总结</h2><p className="mt-1 text-sm text-muted-foreground">查看已生成的简报和来源</p></div>
-      <a className={buttonVariants()} href={newHref}><Plus />新建简报</a>
-    </header>
-    <div className="grid items-start gap-4 lg:grid-cols-12">
-      <BriefHistoryList history={history} path={path} className="lg:col-span-7" />
-      <aside ref={panel} className="prompt-card prompt-panel min-w-0 scroll-mt-3 lg:col-span-5" aria-label="简报阅读与新建">
-        {path === "/briefs/new" ? <BriefComposer sources={sources} preview={preview} onRefresh={history.retry} onComplete={(brief) => {
-          history.completed(brief);
-          window.location.hash = `/briefs/${brief.id}`;
-        }} /> : history.brief ? <BriefReader key={history.brief.id} brief={history.brief} preview={preview} onRemoved={(id) => {
-          history.remove(id);
-          window.location.hash = "/briefs";
-        }} /> : path !== "/briefs" ? (
-          history.detailError || preview ? <p role="alert" className="text-sm">{history.detailError ?? "未找到该简报。"} {!preview && <Button size="sm" variant="ghost" onClick={history.retry}>重试</Button>} <a href="#/briefs" className="work-link">返回列表</a></p>
-            : <p role="status" className="text-sm">正在读取简报…</p>
-        ) : <p className="py-6 text-center text-sm text-muted-foreground">选择一份简报，查看正文与引用来源。</p>}
-      </aside>
-    </div>
+  if (path === "/briefs/new") return <div className="min-w-0 space-y-3">
+    <Button variant="outline" className="min-h-11" onClick={() => { window.location.hash = "/briefs"; }}><ArrowLeft />返回列表</Button>
+    <BriefComposer sources={sources} preview={preview} onRefresh={history.retry} onComplete={(brief) => {
+      history.completed(brief);
+      window.location.hash = `/briefs/${brief.id}`;
+    }} />
   </div>;
+  if (path !== "/briefs") return <div className="min-w-0 space-y-3">
+    <Button variant="outline" className="min-h-11" onClick={() => { window.location.hash = "/briefs"; }}><ArrowLeft />返回列表</Button>
+    {history.brief ? <BriefReader key={history.brief.id} brief={history.brief} preview={preview}
+      onRemoved={(id) => {
+        history.remove(id);
+        window.location.hash = "/briefs";
+      }} />
+      : history.detailError || preview ? <p role="alert" className="prompt-card text-sm">{history.detailError ?? "未找到该简报。"} {!preview && <Button size="sm" variant="ghost" onClick={history.retry}>重试</Button>}</p>
+        : <p role="status" className="prompt-card text-sm">正在读取简报…</p>}
+  </div>;
+  return <BriefHistoryList history={history} path={path} filters={filters} emptyHint="还没有简报。选择资料并核对片段后生成。" />;
 }

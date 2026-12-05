@@ -61,6 +61,18 @@ async function switchToBriefs(host: HTMLElement) {
   await act(async () => { await Promise.resolve(); });
 }
 
+async function type(host: HTMLElement, selector: string, value: string) {
+  const input = host.querySelector<HTMLInputElement>(selector)!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+function buttonWithText(host: HTMLElement, text: string) {
+  return [...host.querySelectorAll("button")].find((node) => node.textContent?.includes(text)) as HTMLElement;
+}
+
 test("documents page hosts a docs/briefs switcher with the brief list behind 简报历史", async () => {
   const { host, cleanup } = await renderAt("#/documents");
   cleanups.push(cleanup);
@@ -75,18 +87,73 @@ test("documents page hosts a docs/briefs switcher with the brief list behind 简
   expect(host.textContent).toContain("工作站需求整理");
 });
 
-test("brief history on documents opens 正文, 来源 and 下载 Markdown in the preview column", async () => {
+test("brief list renders full-width cards with title, summary, status, time and source count", async () => {
   const { host, cleanup } = await renderAt("#/documents");
   cleanups.push(cleanup);
   await switchToBriefs(host);
-  const row = [...host.querySelectorAll("table button, table a")].find((node) => node.textContent?.includes("工作站需求整理")) as HTMLElement;
-  expect(row).toBeTruthy();
-  await act(async () => row.click());
+  // 列表视图带标题与深色新建入口。
+  expect(host.textContent).toContain("简报与总结");
+  const newLink = [...host.querySelectorAll("a")].find((node) => node.textContent?.includes("新建简报")) as HTMLAnchorElement;
+  expect(newLink?.getAttribute("href")).toBe("#/briefs/new");
+  // 整卡是一个链接：鼠标与键盘（Enter）都能打开详情。
+  const card = host.querySelector("a.brief-card") as HTMLAnchorElement;
+  expect(card?.getAttribute("href")).toBe("#/briefs/brief-1");
+  expect(card?.textContent).toContain("工作站需求整理");
+  expect(card?.textContent).toContain("已完成");
+  expect(card?.textContent).toContain("1 份来源");
+  // 简报历史独占全宽，不再处于两列布局网格里。
+  expect(card.closest(".library-layout")).toBeNull();
+});
+
+test("brief history on documents opens the full-width detail with toolbar, 正文 and 来源", async () => {
+  const { host, cleanup } = await renderAt("#/documents");
+  cleanups.push(cleanup);
+  await switchToBriefs(host);
+  const card = host.querySelector("a.brief-card") as HTMLElement;
+  expect(card).toBeTruthy();
+  await act(async () => card.click());
   await act(async () => { await Promise.resolve(); });
-  const reader = host.querySelector("[aria-label='简报阅读']")!;
-  expect(reader.textContent).toContain("首版工作流");
+  // 详情只显示全宽阅读区，列表视图卸载。
+  expect(host.querySelector("[aria-label='简报详情']")).toBeTruthy();
+  expect(host.querySelector("[aria-label='简报历史']")).toBeNull();
+  expect(host.querySelector("[aria-label='简报详情']")!.textContent).toContain("首版工作流");
   expect(host.querySelector("[aria-label='引用来源明细']")).toBeTruthy();
-  expect([...host.querySelectorAll("button")].some((button) => button.textContent?.includes("下载 Markdown"))).toBe(true);
+  // 桌面同样可用的返回列表与工具条。
+  expect(buttonWithText(host, "返回列表")).toBeTruthy();
+  expect(buttonWithText(host, "复制简报")).toBeTruthy();
+  expect(buttonWithText(host, "带入 AI 助手")).toBeTruthy();
+  expect(buttonWithText(host, "下载 Markdown")).toBeTruthy();
+});
+
+test("back from detail keeps search text and status filter", async () => {
+  const { host, cleanup } = await renderAt("#/documents");
+  cleanups.push(cleanup);
+  await switchToBriefs(host);
+  await type(host, "input[aria-label='搜索简报']", "工作站");
+  await act(async () => buttonWithText(host, "已完成").click());
+  await act(async () => { await Promise.resolve(); });
+  expect(host.querySelector("a.brief-card")).toBeTruthy();
+  // 打开详情再返回。
+  await act(async () => (host.querySelector("a.brief-card") as HTMLElement).click());
+  await act(async () => { await Promise.resolve(); });
+  expect(host.querySelector("[aria-label='简报详情']")).toBeTruthy();
+  await act(async () => buttonWithText(host, "返回列表").click());
+  await act(async () => { await Promise.resolve(); });
+  // 搜索词与筛选状态原样保留。
+  expect(host.querySelector("[aria-label='简报历史']")).toBeTruthy();
+  expect((host.querySelector("input[aria-label='搜索简报']") as HTMLInputElement).value).toBe("工作站");
+  expect(buttonWithText(host, "已完成").getAttribute("aria-pressed")).toBe("true");
+  expect(host.querySelector("a.brief-card")).toBeTruthy();
+});
+
+test("changing the filter to 生成中 empties the list with a recoverable state", async () => {
+  const { host, cleanup } = await renderAt("#/documents");
+  cleanups.push(cleanup);
+  await switchToBriefs(host);
+  await act(async () => buttonWithText(host, "生成中").click());
+  await act(async () => { await Promise.resolve(); });
+  expect(host.querySelector("a.brief-card")).toBeNull();
+  expect(host.textContent).toContain("没有符合条件的简报。");
 });
 
 test("legacy /briefs list link lands on documents brief history", async () => {
@@ -105,13 +172,30 @@ test("legacy /briefs/new without sources lands on documents selection", async ()
   expect(window.location.hash).toBe("#/documents");
 });
 
-test("/briefs/:id detail still renders 正文 and download", async () => {
+test("/briefs/:id detail still renders 正文, download and a desktop back button", async () => {
   const { host, cleanup } = await renderAt("#/briefs/brief-1");
   cleanups.push(cleanup);
   await act(async () => { await Promise.resolve(); });
   expect(host.querySelector("[aria-label='简报详情']")).toBeTruthy();
   expect(host.textContent).toContain("首版工作流");
-  expect([...host.querySelectorAll("button")].some((button) => button.textContent?.includes("下载 Markdown"))).toBe(true);
+  expect(buttonWithText(host, "返回列表")).toBeTruthy();
+  expect(buttonWithText(host, "下载 Markdown")).toBeTruthy();
+});
+
+test("deep-linked detail returns to the merged brief list via 返回列表", async () => {
+  const { host, cleanup } = await renderAt("#/briefs/brief-1");
+  cleanups.push(cleanup);
+  await act(async () => { await Promise.resolve(); });
+  const oldURL = location.href;
+  await act(async () => {
+    buttonWithText(host, "返回列表").click();
+    window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: location.href }));
+  });
+  await act(async () => { await Promise.resolve(); });
+  // /briefs 列表已并入资料页的简报历史：返回后落到该页签。
+  expect(window.location.hash).toBe("#/documents?tab=briefs");
+  expect(host.querySelector("[aria-label='简报历史']")).toBeTruthy();
+  expect(host.textContent).toContain("工作站需求整理");
 });
 
 test("direct brief history URL renders after a reload in preview", async () => {
@@ -138,11 +222,11 @@ test("a failed detail fetch on documents shows the error with a retry button", a
     await act(async () => root.render(<App />));
     await act(async () => { await Promise.resolve(); });
     await switchToBriefs(host);
-    const row = [...host.querySelectorAll("table a")].find((node) => node.textContent?.includes("工作站需求整理")) as HTMLElement;
-    await act(async () => row.click());
+    await act(async () => (host.querySelector("a.brief-card") as HTMLElement).click());
     await act(async () => { await Promise.resolve(); });
     expect(host.querySelector("[role='alert']")?.textContent).toContain("无法读取简报");
-    expect([...host.querySelectorAll("button")].some((button) => button.textContent?.includes("重试"))).toBe(true);
+    expect(buttonWithText(host, "重试")).toBeTruthy();
+    expect(buttonWithText(host, "返回列表")).toBeTruthy();
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -163,7 +247,7 @@ test("download triggers a Markdown blob with the brief id as filename", async ()
   const originalClick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function click() { clicks.push(this.download); };
   try {
-    const download = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("下载 Markdown")) as HTMLElement;
+    const download = buttonWithText(host, "下载 Markdown");
     await act(async () => download.click());
     expect(clicks).toEqual(["brief-1.md"]);
     expect(created).toEqual(["markdown"]);
@@ -213,7 +297,9 @@ test("selecting sources on documents keeps the confirmation boundary and reaches
     await click(confirm);
     expect(window.location.hash).toBe("#/briefs/new");
     expect(host.textContent).toContain("已确认片段");
-    expect([...host.querySelectorAll("button")].some((button) => button.textContent?.includes("开始生成"))).toBe(true);
+    expect(buttonWithText(host, "开始生成")).toBeTruthy();
+    // 新建视图同样提供返回列表。
+    expect(buttonWithText(host, "返回列表")).toBeTruthy();
   } finally {
     await act(async () => root.unmount());
     host.remove();

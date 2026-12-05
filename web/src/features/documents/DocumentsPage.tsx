@@ -334,8 +334,9 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument, lib
       <button type="button" aria-pressed={library === "docs"} onClick={() => setLibrary("docs")}>全部资料</button>
       <button type="button" aria-pressed={library === "briefs"} onClick={() => setLibrary("briefs")}>简报历史</button>
     </div>
-    <div className="library-layout" data-document-detail={!!expanded && library === "docs"}>
-      {library === "briefs" ? <BriefHistory history={history} preview={preview} /> : <>
+    {/* 简报历史独占全宽两视图（列表/详情）；两列 .library-layout 只属于「全部资料」。 */}
+    {library === "briefs" ? <BriefHistory history={history} preview={preview} /> :
+    <div className="library-layout" data-document-detail={!!expanded}>
       <div className="documents-library">
       <aside className="documents-sidebar" aria-label="文件夹">
         <h3 className="text-xs font-medium text-slate-400 px-2.5 mb-1.5">资料状态</h3>
@@ -512,8 +513,7 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument, lib
         })() : <p className="documents-preview-empty">在左侧选择已归档的资料，查看并选取切片。</p>}
       </aside>
       </div>
-      </>}
-    </div>
+    </div>}
     {drawer && <Dialog open onOpenChange={(open) => { if (!open) setDrawer(false); }}>
       <DrawerContent>
         <DialogHeader><DialogTitle>本轮选材</DialogTitle>
