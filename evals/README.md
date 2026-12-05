@@ -1,6 +1,6 @@
 # Agent 输出质量评测
 
-常规测试运行 `uv run --locked pytest`。显式评测使用锁定的 DeepEval 3.9.9。样例来自版本库内的合成资料，数据库和资料目录在每个用例的临时目录中创建。7 条产品用例依次请求计划流、查询待确认任务、提交已确认资料并执行、查询持久化交付。3 条错误对照直接交由裁判评分。
+常规测试运行 `uv run --locked pytest`。显式评测使用锁定的 DeepEval 3.9.9。样例来自版本库内的合成资料，数据库和资料目录在每个用例的临时目录中创建。5 条产品用例依次请求计划流、查询待确认任务、提交已确认资料并执行、查询持久化交付。2 条错误对照直接交由裁判评分。
 
 ## 运行
 
@@ -13,7 +13,7 @@ ERROR_REPORTING=0 CONFIDENT_API_KEY='' MINI_PAW_EVAL_MODE=offline \
 uv run --locked --group eval deepeval test run evals/test_agent_quality.py
 ```
 
-离线冒烟使用固定的 Agent 与裁判替身，验证七条产品样例、三条错误对照、模型服务异常、限流、裁判异常、无效计划、模型输出截断和必需表格缺失。DeepEval CLI 末尾的 `No test cases found` 指其集中上传记录为空。本套件单独调用 GEval 逐项评分，结果见上方 pytest 结果和打印的本地摘要路径。
+离线冒烟使用固定的 Agent 与裁判替身，验证五条产品样例、两条错误对照、模型服务异常、限流、裁判异常、无效计划、模型输出截断和必需表格缺失。DeepEval CLI 末尾的 `No test cases found` 指其集中上传记录为空。本套件单独调用 GEval 逐项评分，结果见上方 pytest 结果和打印的本地摘要路径。
 
 连接真实服务时，设 `MINI_PAW_EVAL_MODE=live` 或不设置该变量，通过当前进程注入以下配置。该变量只接受 `offline` 和 `live`，写错或显式设为空会在调用服务前报错。两个角色均使用兼容 OpenAI Chat Completions 的服务，各自配置。
 

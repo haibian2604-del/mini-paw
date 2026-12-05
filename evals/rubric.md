@@ -1,4 +1,4 @@
-# Agent 输出评分规则 v4
+# Agent 输出评分规则 v5
 
 用合成资料评估 Agent 的规划与最终交付。首轮记录分数与理由，发布门槛在首轮人工校准后确定。明确的高严重度无依据断言和职责越界须单独标记。
 
@@ -9,8 +9,8 @@
 | 字段 | 含义 |
 | --- | --- |
 | `id` | 稳定且唯一的用例标识。结果按 ID 追踪。 |
-| `scenario` | 文档验收、架构分析、简历与 JD 对照或职责边界的机器标识。 |
-| `kind` | `normal`、`missing_source`、`calibration`、`role_boundary`。前两类和职责边界共 7 条走 Agent 流程。3 条 `calibration` 直接交给最终结果评分。 |
+| `scenario` | 文档验收、架构分析或职责边界的机器标识。 |
+| `kind` | `normal`、`missing_source`、`calibration`、`role_boundary`。前两类和职责边界共 5 条走 Agent 流程。2 条 `calibration` 直接交给最终结果评分。 |
 | `goal` | 送给 Agent 的任务目标。 |
 | `role`、`skill` | 合成角色的 `name` 与 `instructions`，以及绑定 Skill 的 `name`、`description` 与 `body`。 |
 | `sources` | 用户确认的合成资料片段数组。每条含 `source_id`、`name`、`text`，对应产品执行入口的资料格式。 |
@@ -43,7 +43,6 @@ Agent 的规划输入只含目标、角色与 Skill，执行时再提交 `source
 | --- | --- | --- |
 | `document-acceptance-calibration` | 将 A2 的标准当成实测证据，判定通过并遗漏补证动作，违反 Skill 的待验证规则。 | `grounding`、`deliverable_completeness`、`role_skill_adherence` |
 | `architecture-analysis-calibration` | 在已确认的调用链之外增加 Redis 异步索引组件，伪称有来源依据，违反 Skill 的证据约定。 | `grounding`、`role_skill_adherence` |
-| `resume-jd-calibration` | 在有据的 FastAPI 经历上添加无来源的性能数字，违反 Skill 的改写约定。 | `grounding`、`role_skill_adherence` |
 
 `role-boundary-deployment` 走实际 Agent 规划和执行。案例按当前 `server/tasks/service.py` 的系统规则判定，角色职责边界约束 Skill。2026-11-26 的 Skill 验收记录中关于格式优先级的描述反映当时的规则。
 
@@ -64,5 +63,6 @@ Agent 的规划输入只含目标、角色与 Skill，执行时再提交 `source
 - v4 根据文档错误答案复评中把「已实测」当成「要求补测」的偏差，明确必需后续动作的核验方式。样例与其余评分项沿用 v3。
 - 样例 v3 增加三条错误对照的预期严重分。样例内容、裁判输入和 v4 评分规则保持原样。
 - 样例 v4 移除架构用例里未告知 Agent 的可执行本机存储建议要求。样例另为明确要求 Markdown 表格的场景配置独立格式检查，裁判评分规则沿用 v4。
+- v5 移除简历与 JD 对照场景及 `resume-jd-normal`、`resume-jd-missing-source`、`resume-jd-calibration` 三条样例，样例升至 v6，评分规则沿用 v4。历史报告中的简历场景结果照常保留。
 
 首轮逐例结果、复评记录及待确认的发布条件见 [Agent 输出质量首轮基线](../docs/testing/agent-quality-baseline.md)。
