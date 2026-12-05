@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { assistantBase } from "./assistantTabs";
 import { getPage, navigation } from "./navigation";
 
 type Props = { path: string };
@@ -50,8 +51,9 @@ export function WorkspaceNavigation({ path }: Props) {
       {tooltip && createPortal(
         <span aria-hidden="true" className={`workspace-rail-tooltip${tooltip.below ? " is-below" : ""}`}
           style={{ left: tooltip.x, top: tooltip.y }}>{tooltip.label}</span>, document.body)}
-      {/* 设置页自带左侧二级导航与标题，隐藏全局页签顶栏保持全屏。 */}
-      {path !== "/settings" &&
+      {/* 设置页自带左侧二级导航，助手页模式切换由 AssistantTopBar 承载，
+          两处都隐藏全局页签顶栏，避免助手页出现重复的模式切换条。 */}
+      {path !== "/settings" && assistantBase(path) === null &&
         <header className="workspace-topbar">
           {currentGroup &&
             <nav className="workspace-tabs" aria-label={`${currentGroup.name}页面`}>

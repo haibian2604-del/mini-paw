@@ -74,7 +74,16 @@ test.each([
   "/assets/skills",
   "/chat",
   "/task",
-])("%s still marks one entry as current", (path) => {
+])("%s still marks one rail entry as current group", (path) => {
+  const markup = renderNavigation(path);
+  expect(markup.match(/aria-current="true"/g)).toHaveLength(1);
+});
+
+test.each([
+  "/briefs/record-1",
+  "/connections/github?view=notifications",
+  "/assets/skills",
+])("%s marks the resolved page as current in the tab bar", (path) => {
   const markup = renderNavigation(path);
   expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
 });
@@ -92,4 +101,28 @@ test("the top bar has no page search and no notification bell", () => {
   expect(markup).not.toContain('aria-label="通知"');
   expect(markup).not.toContain("workspace-notifications");
   expect(markup).not.toContain("已收藏");
+});
+
+test.each(["/chat", "/task", "/chat?source=local"])("%s renders no global tab bar: the mode switch lives only in AssistantTopBar", (path) => {
+  const markup = renderNavigation(path);
+  expect(markup).not.toContain("workspace-topbar");
+  expect(markup).not.toContain("workspace-tabs");
+});
+
+test.each([
+  ["/dashboard", ["工作台"]],
+  ["/documents", ["文档资料"]],
+  ["/documents?tab=briefs", ["文档资料"]],
+  ["/notes", ["随记"]],
+])("%s keeps exactly one secondary tab bar for its group", (path, tabs) => {
+  const markup = renderNavigation(path);
+  expect(markup.match(/class="workspace-topbar"/g)).toHaveLength(1);
+  expect(markup.match(/class="workspace-tabs"/g)).toHaveLength(1);
+  const tabsStart = markup.indexOf('<nav class="workspace-tabs"');
+  const tabsEnd = markup.indexOf("</nav>", tabsStart);
+  for (const tab of tabs) expect(markup.slice(tabsStart, tabsEnd)).toContain(tab);
+});
+
+test("settings renders no global tab bar either", () => {
+  expect(renderNavigation("/settings")).not.toContain("workspace-topbar");
 });
