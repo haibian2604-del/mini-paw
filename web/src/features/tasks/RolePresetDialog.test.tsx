@@ -69,3 +69,41 @@ test("the management list shows the generated avatar for built-in roles and keep
   expect(html).toContain('src="/avatars/role-001.webp"');
   expect(html).not.toContain("role-003.webp");
 });
+
+test("the icon picker offers four named cartoon avatars before the line-art icons", () => {
+  const html = renderToStaticMarkup(
+    <RolePresetPanel view={view({ roleForm: { id: "role-sample-1", name: "求职顾问", instructions: "比对" } })} actions={actions()} />,
+  );
+  expect(html).toContain("前四项为卡通头像，也可选下方原线稿图标。");
+  expect(html).toContain('aria-label="卡通验收"');
+  expect(html).toContain('aria-label="卡通求职"');
+  expect(html).toContain('src="/avatars/role-001.webp"');
+  expect(html).toContain('src="/avatars/role-004.webp"');
+  // 原线稿图标仍可选，且卡通选项排在最前。
+  expect(html.indexOf('value="avatar-checklist"')).toBeLessThan(html.indexOf('value="sparkles"'));
+  expect(html).toContain('value="checklist"');
+  // 原生 radio 组保留键盘选择能力。
+  expect(html).toContain('type="radio"');
+});
+
+test("editing a built-in role auto-maps its seed icon to the default cartoon with a selected state", () => {
+  const html = renderToStaticMarkup(
+    <RolePresetPanel
+      view={view({ roleForm: { id: "00000000-0000-4000-8000-000000000001", name: "文档验收助手", instructions: "x", icon: "checklist" } })}
+      actions={actions()}
+    />,
+  );
+  // 真实默认头像显示为选中项；历史种子值对应的线稿不再勾选。
+  expect(html.match(/<input[^>]*value="avatar-checklist"[^>]*>/)?.[0]).toMatch(/checked=""/);
+  expect(html.match(/<input[^>]*value="checklist"[^>]*>/)?.[0]).not.toMatch(/checked=""/);
+});
+
+test("editing a role saved with a cartoon key keeps that cartoon selected", () => {
+  const html = renderToStaticMarkup(
+    <RolePresetPanel
+      view={view({ roleForm: { id: "role-sample-1", name: "求职顾问", instructions: "比对", icon: "avatar-career" } })}
+      actions={actions()}
+    />,
+  );
+  expect(html.match(/<input[^>]*value="avatar-career"[^>]*>/)?.[0]).toMatch(/checked=""/);
+});

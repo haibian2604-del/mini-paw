@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { RolePreset } from "./api";
-import { ROLE_ICON_OPTIONS, RoleAvatar, RoleIcon } from "./roleIcons";
+import { ROLE_ICON_OPTIONS, RoleAvatar, RoleIcon, pickerIconKey, pickerStoredKey } from "./roleIcons";
 import type { RoleForm, TaskView } from "./taskFlow";
 
 export type RoleActions = {
@@ -126,16 +126,17 @@ export function RolePresetPanel({ view, actions }: { view: TaskView; actions: Ro
               </fieldset>
               <fieldset className="space-y-1.5" disabled={disabled}>
                 <legend className="text-sm font-medium">角色图标</legend>
+                <p className="text-xs text-muted-foreground">前四项为卡通头像，也可选下方原线稿图标。</p>
                 <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label="角色图标">
                   {ROLE_ICON_OPTIONS.map((option) => {
-                    const checked = (roleForm.icon || "sparkles") === option.key;
+                    const checked = pickerIconKey(roleForm.icon, roleForm.id) === option.key;
                     return (
                       <label key={option.key} title={option.label}
                         className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-2 text-center transition-colors ${checked ? "border-primary bg-accent/60 text-primary" : "border-border bg-[#FAF9F6] text-muted-foreground hover:bg-white hover:text-foreground"} ${disabled ? "pointer-events-none opacity-50" : ""}`}>
                         <input type="radio" name="role-icon" className="sr-only" value={option.key}
                           checked={checked} disabled={disabled} aria-label={option.label}
-                          onChange={() => actions.change({ icon: option.key })} />
-                        <RoleIcon icon={option.key} className="size-5" />
+                          onChange={() => actions.change({ icon: pickerStoredKey(option.key, roleForm.id) })} />
+                        <RoleIcon icon={option.key} className={option.src ? "size-5 rounded-md object-cover" : "size-5"} />
                         <span className="w-full truncate text-[11px] leading-tight">{option.label}</span>
                       </label>
                     );

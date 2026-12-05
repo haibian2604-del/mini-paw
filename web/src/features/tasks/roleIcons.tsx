@@ -2,6 +2,10 @@ import type { SVGProps } from "react";
 import type { RolePreset } from "./api";
 
 export type RoleIconKey =
+  | "avatar-checklist"
+  | "avatar-architecture"
+  | "avatar-career"
+  | "avatar-writing"
   | "sparkles"
   | "checklist"
   | "architecture"
@@ -13,9 +17,15 @@ export type RoleIconKey =
   | "shield"
   | "bulb";
 
+// 卡通头像复用 web/public/avatars 的四张 WebP；以独立 icon key
+// 存入既有 icon 字段（后端仅限长度 ≤32，无需 allowlist 改动）。
+const AVATAR_KEY_PREFIX = "avatar-";
+const LINE_ART_PREFIX = "svg-";
+
 type IconMeta = {
   key: RoleIconKey;
   label: string;
+  src?: string;
   render: (props: SVGProps<SVGSVGElement>) => React.ReactNode;
 };
 
@@ -28,7 +38,21 @@ const svgBase = {
   strokeLinejoin: "round" as const,
 };
 
+const avatarOption = (key: RoleIconKey, label: string, src: string): IconMeta => ({
+  key,
+  label,
+  src,
+  render: ({ className }) => <img src={src} alt="" className={className} loading="lazy" decoding="async" />,
+});
+
+const AVATAR_SRC = new Map<string, string>();
+
 export const ROLE_ICON_OPTIONS: IconMeta[] = [
+  // 卡通头像排在最前，选择区里显眼可选；原线稿图标保留在后面。
+  avatarOption("avatar-checklist", "卡通验收", "/avatars/role-001.webp"),
+  avatarOption("avatar-architecture", "卡通架构", "/avatars/role-002.webp"),
+  avatarOption("avatar-career", "卡通求职", "/avatars/role-003.webp"),
+  avatarOption("avatar-writing", "卡通写作", "/avatars/role-004.webp"),
   {
     key: "sparkles",
     label: "通用助手",
@@ -144,6 +168,27 @@ export const ROLE_ICON_OPTIONS: IconMeta[] = [
 ];
 
 const ICON_MAP = new Map(ROLE_ICON_OPTIONS.map((item) => [item.key, item]));
+for (const item of ROLE_ICON_OPTIONS) if (item.src) AVATAR_SRC.set(item.key, item.src);
+
+export function builtinSeedIcon(id: string | undefined): RoleIconKey | undefined {
+  return (id && BUILTIN_ROLE_AVATARS[id]?.seedIcon) || undefined;
+}
+
+// 编辑表单应勾选的选项 key：历史种子图标（迁移 015/027 写入）自动映射为
+// 对应的默认卡通头像；显式换回线稿的 "svg-" 前缀值还原为线稿选项。
+export function pickerIconKey(icon: string | undefined, roleId?: string): string {
+  if (icon?.startsWith(LINE_ART_PREFIX)) return icon.slice(LINE_ART_PREFIX.length);
+  const seed = builtinSeedIcon(roleId);
+  if (seed && (!icon || icon === seed)) return AVATAR_KEY_PREFIX + seed;
+  if (icon && ICON_MAP.has(icon as RoleIconKey)) return icon;
+  return icon || "sparkles";
+}
+
+// 选择后的落库值：内置角色显式选回自己的种子线稿时加 "svg-" 前缀，
+// 与历史种子值（显示为默认卡通头像）区分，避免破坏历史数据。
+export function pickerStoredKey(optionKey: string, roleId?: string): string {
+  return builtinSeedIcon(roleId) === optionKey ? LINE_ART_PREFIX + optionKey : optionKey;
+}
 
 // 内置角色的生成头像，按稳定内置 ID 匹配；seedIcon 来自历史迁移
 // （015_agent_role_icons / 027_knowledge_column_role），用户改过图标时让位给自定义。
@@ -169,6 +214,8 @@ export function RoleAvatar({
   className?: string;
   imageClassName?: string;
 }) {
+  const cartoonSrc = role.icon ? AVATAR_SRC.get(role.icon) : undefined;
+  if (cartoonSrc) return <img src={cartoonSrc} alt="" className={imageClassName} loading="lazy" decoding="async" />;
   const src = builtinRoleAvatar(role);
   if (!src) return <RoleIcon icon={role.icon} className={className} />;
   return <img src={src} alt="" className={imageClassName} loading="lazy" decoding="async" />;
@@ -181,6 +228,8 @@ export function RoleIcon({
   icon?: string;
   className?: string;
 }) {
-  const entry = (icon && ICON_MAP.get(icon as RoleIconKey)) || ROLE_ICON_OPTIONS[0]!;
+  const normalized = icon?.startsWith(LINE_ART_PREFIX) ? icon.slice(LINE_ART_PREFIX.length) : icon;
+  const fallback = ICON_MAP.get("sparkles")!;
+  const entry = (normalized && ICON_MAP.get(normalized as RoleIconKey)) || fallback;
   return <>{entry.render({ className, "aria-hidden": true })}</>;
 }
