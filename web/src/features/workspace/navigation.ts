@@ -33,6 +33,19 @@ export function resolveWorkspaceRoute(path: string) {
   return pathname === "/" ? `/chat${path.slice(1)}` : path;
 }
 
+// 资料页两态（全部资料 / 简报历史）的唯一来源是 URL 查询：
+// 顶栏胶囊、App 传给 DocumentsPage 的页签都从这一个函数读，不再各自维护状态。
+export function libraryTabForPath(path: string): "docs" | "briefs" {
+  const query = new URLSearchParams(resolveWorkspaceRoute(path).split("?")[1] ?? "");
+  return query.get("tab") === "briefs" || query.get("view") === "briefs" ? "briefs" : "docs";
+}
+
+// 深链简报详情（/briefs/:id，不含 /briefs/new）：顶栏的资料类型胶囊要隐藏。
+export function isBriefDetailRoute(path: string) {
+  const pathname = resolveWorkspaceRoute(path).split("?")[0];
+  return pathname.startsWith("/briefs/") && pathname !== "/briefs/new";
+}
+
 const entryForPath: Record<string, string> = {
   "/assets/prompts": "/chat",
   "/assets/skills": "/chat",

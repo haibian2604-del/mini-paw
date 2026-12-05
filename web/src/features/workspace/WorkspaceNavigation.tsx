@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { assistantBase } from "./assistantTabs";
-import { getPage, navigation } from "./navigation";
+import { getPage, isBriefDetailRoute, libraryTabForPath, navigation } from "./navigation";
 
-type Props = { path: string };
+type Props = { path: string; briefDetailOpen?: boolean };
 
-export function WorkspaceNavigation({ path }: Props) {
+export function WorkspaceNavigation({ path, briefDetailOpen = false }: Props) {
   const [tooltip, setTooltip] = useState<{ label: string; x: number; y: number; below: boolean } | null>(null);
   useEffect(() => {
     const dismiss = () => setTooltip(null);
@@ -24,6 +24,10 @@ export function WorkspaceNavigation({ path }: Props) {
   }
   const current = getPage(path);
   const currentGroup = navigation.find(({ name }) => name === current?.group);
+  // 资料类型胶囊（全部资料 / 简报历史）：只属于文档资料组，激活态由 URL 查询决定；
+  // 嵌入简报详情与深链详情都隐藏分段条，返回列表后随查询恢复。
+  const library = libraryTabForPath(path);
+  const showLibraryTabs = current?.group === "文档资料" && !briefDetailOpen && !isBriefDetailRoute(path);
 
   return (
     <>
@@ -62,6 +66,11 @@ export function WorkspaceNavigation({ path }: Props) {
                   {page.name}
                 </a>
               ))}
+            </nav>}
+          {showLibraryTabs &&
+            <nav className="workspace-tabs library-tabs" aria-label="资料类型">
+              <a href="#/documents" aria-current={library === "docs" ? "page" : undefined}>全部资料</a>
+              <a href="#/documents?tab=briefs" aria-current={library === "briefs" ? "page" : undefined}>简报历史</a>
             </nav>}
         </header>}
     </>

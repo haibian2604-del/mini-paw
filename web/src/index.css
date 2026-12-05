@@ -297,10 +297,10 @@ body {
 .brief-markdown blockquote { border-left: 3px solid var(--border); padding-left: 16px; color: var(--muted-foreground); }
 .brief-markdown a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 
-/* ===== 简报两视图：默认全宽卡片列表；详情只显示全宽阅读区（正文白圆角，最宽 820px）。===== */
+/* ===== 简报两视图：默认全宽卡片列表；详情为居中双列（左正文白卡 820px、右 260px 来源卡）。===== */
 .brief-card-list { display: grid; gap: 8px; }
-.brief-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; border: 1px solid var(--border); border-radius: 12px; background: white; padding: 14px; transition: border-color 150ms, background-color 150ms; }
-.brief-card:hover { border-color: #94a3b8; background: #f8fafc; }
+.brief-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; border: 1px solid var(--border); border-radius: 12px; background: white; padding: 14px; transition: border-color 150ms, box-shadow 150ms, background-color 150ms; }
+.brief-card:hover { border-color: #c9d4e0; background: #f8fafc; box-shadow: 0 6px 16px -12px rgb(32 48 75 / .35); }
 .brief-card[aria-current="page"] { border-color: var(--primary); }
 .brief-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .brief-card-main { display: grid; flex: 1 1 300px; min-width: 0; gap: 4px; }
@@ -313,7 +313,25 @@ body {
   .brief-card { align-items: flex-start; }
   .brief-card-meta { margin-left: 0; }
 }
-.brief-detail { max-width: 820px; }
+/* 列表筛选条：搜索与状态筛选同排（筛选靠右），无浅灰外框；窄屏自然换行。 */
+.brief-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.brief-filter-bar > .brief-filter-status { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+/* 已完成徽章用柔绿，与设置页就绪标签同一组合；其余状态沿用 accent 胶囊。 */
+.brief-status-completed { background: #ecfdf3; color: #15803d; }
+
+/* 简报详情：整组居中；左列 flex-1、正文白卡最宽 820px；右列 260px 独立来源卡（含数量与文档列表）。 */
+.brief-detail-columns { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 16px; }
+.brief-detail-main { display: flex; flex: 1 1 480px; min-width: 0; max-width: 820px; flex-direction: column; }
+.brief-sources { position: sticky; top: 12px; display: flex; width: 260px; flex: none; flex-direction: column; gap: 10px; border: 1px solid var(--border); border-radius: 12px; background: white; padding: 14px; }
+.brief-sources-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+.brief-sources-count { margin-left: 4px; border-radius: 999px; background: var(--muted); padding: 1px 8px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 来源列表内部可滚动但内容不截断：长名称与片段完整换行展示。 */
+.brief-sources-list { display: grid; gap: 8px; min-width: 0; max-height: min(64dvh, 720px); margin-inline: -4px; overflow-y: auto; padding-inline: 4px; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; }
+@media (max-width: 1023px) {
+  /* 窄屏双列退化为自然纵向排布，来源卡全宽随页面滚动。 */
+  .brief-sources { position: static; width: 100%; flex: 1 1 100%; }
+  .brief-sources-list { max-height: none; overflow-y: visible; }
+}
 .brief-body { border: 1px solid var(--border); border-radius: 12px; background: white; padding: 20px; }
 @media (max-width: 767px) { .brief-body { padding: 16px; } }
 
@@ -791,6 +809,9 @@ body {
 }
 
 html:has(.library-layout) { scrollbar-gutter: stable; }
+/* 资料两态共挂载：切到简报历史时资料布局只是隐藏（保留选材/预览/搜索等草稿状态），
+   author 的 display:grid 会盖过 UA 的 [hidden]，这里显式声明。 */
+.library-layout[hidden] { display: none; }
 /* 文档资料页：页头下为「全部资料 / 简报历史」切换器；主体为列表列 / 预览列并列（列表列内含目录栏）。 */
 .library-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: start; gap: 16px; }
 .library-layout > * { min-width: 0; }
@@ -854,7 +875,8 @@ html:has(.library-layout) { scrollbar-gutter: stable; }
   .library-layout[data-document-detail="true"] .documents-main,
   .library-layout[data-document-detail="false"] .documents-preview { display: none; }
   .documents-main :is(button[data-slot="button"], select) { min-height: 44px; }
-  .work-main :is(.prompt-header, .prompt-filter, .prompt-panel) button[data-slot="button"] { min-height: 44px; }
+  .work-main :is(.prompt-header, .prompt-filter, .prompt-panel, .brief-filter-bar) button[data-slot="button"] { min-height: 44px; }
+  .brief-filter-bar > .brief-filter-status { margin-inline-start: 0; }
 }
 
 .switcher-pill { @apply inline-flex flex-wrap gap-1 rounded-xl border border-border bg-muted p-1; }

@@ -3,8 +3,14 @@ import { expect, test } from "vitest";
 import { WorkspaceNavigation } from "./WorkspaceNavigation";
 import { getPage, navigation, resolveWorkspaceRoute } from "./navigation";
 
-function renderNavigation(path: string) {
-  return renderToStaticMarkup(<WorkspaceNavigation path={path} />);
+function renderNavigation(path: string, briefDetailOpen = false) {
+  return renderToStaticMarkup(<WorkspaceNavigation path={path} briefDetailOpen={briefDetailOpen} />);
+}
+
+function libraryPillsMarkup(markup: string) {
+  const start = markup.indexOf('aria-label="资料类型"');
+  if (start === -1) return null;
+  return markup.slice(start, markup.indexOf("</nav>", start));
 }
 
 function railMarkup(markup: string) {
@@ -86,6 +92,29 @@ test.each([
 ])("%s marks the resolved page as current in the tab bar", (path) => {
   const markup = renderNavigation(path);
   expect(markup.match(/aria-current="page"/g)).toHaveLength(1);
+});
+
+test("documents hosts the library pills on the topbar row, driven by the URL query", () => {
+  const docs = renderNavigation("/documents");
+  const pills = libraryPillsMarkup(docs)!;
+  expect(pills).toContain(">全部资料</a>");
+  expect(pills).toContain('href="#/documents" aria-current="page"');
+  expect(pills).toContain('href="#/documents?tab=briefs">简报历史</a>');
+  const briefs = libraryPillsMarkup(renderNavigation("/documents?tab=briefs"))!;
+  expect(briefs).toContain('href="#/documents?tab=briefs" aria-current="page"');
+  expect(briefs).toContain('href="#/documents">全部资料</a>');
+});
+
+test("library pills show for the documents group routes but hide in brief detail views", () => {
+  expect(libraryPillsMarkup(renderNavigation("/briefs"))).not.toBeNull();
+  expect(libraryPillsMarkup(renderNavigation("/briefs/new"))).not.toBeNull();
+  // 深链详情（/briefs/:id）隐藏分段条。
+  expect(libraryPillsMarkup(renderNavigation("/briefs/record-1"))).toBeNull();
+  // 嵌入详情（文档资料页内嵌简报详情打开时）同样隐藏。
+  expect(libraryPillsMarkup(renderNavigation("/documents?tab=briefs", true))).toBeNull();
+  // 其他组不渲染胶囊。
+  expect(libraryPillsMarkup(renderNavigation("/chat"))).toBeNull();
+  expect(libraryPillsMarkup(renderNavigation("/notes"))).toBeNull();
 });
 
 test("offline routes resolve to the workspace entry but never to their old pages", () => {

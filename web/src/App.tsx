@@ -9,9 +9,10 @@ import { NotesPage } from "@/features/notes/NotesPage";
 import { SkillsPage } from "@/features/skills/SkillsPage";
 import type { ConfirmedSource } from "@/features/documents/SourcePicker";
 import { TaskPage, type TaskModeDraft } from "@/features/tasks/TaskPage";
+import { useBriefFilters } from "@/features/briefs/BriefPages";
 import { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { assistantBase } from "@/features/workspace/assistantTabs";
-import { getPage, offlineNoticeRoute, resolveWorkspaceRoute } from "@/features/workspace/navigation";
+import { getPage, libraryTabForPath, offlineNoticeRoute, resolveWorkspaceRoute } from "@/features/workspace/navigation";
 import { WorkspaceNavigation } from "@/features/workspace/WorkspaceNavigation";
 import { handoffTarget, type Handoff } from "@/features/workspace/handoff";
 
@@ -47,6 +48,11 @@ export default function App() {
   const [confirmed, setConfirmed] = useState<ConfirmedSource[]>([]);
   // 传 route（查询已剥离）：#/documents?doc=… 深链刷新时简报历史也要照常加载。
   const history = useBriefHistory(route, preview);
+  // 简报历史的搜索/筛选唯一状态源在 App：文档资料页内嵌列表与 /briefs 路由列表共用，
+  // 深链详情返回（/documents?tab=briefs）后搜索词与筛选原样恢复。
+  const briefFilters = useBriefFilters();
+  // 嵌入简报详情打开时隐藏顶栏资料类型分段条；离开 /documents 路由段即复位。
+  const [briefDetailOpen, setBriefDetailOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
   const chatDraft = useRef<ChatModeDraft>(undefined);
@@ -69,19 +75,21 @@ export default function App() {
   useEffect(() => {
     if (previousPath.current !== path) {
       if (previousPath.current === "/briefs/new") setConfirmed([]);
+      // 嵌入简报详情随路由段关闭（同段内查询变化不重置）。
+      if (route !== "/documents") setBriefDetailOpen(false);
       // 交接未被目标子视图消费就离开目标页时丢弃（按路由段比对，忽略 ?doc= 查询）。
       if (handoff && handoffTarget(handoff).split("?")[0] !== path.split("?")[0]) setHandoff(undefined);
       heading.current?.focus();
       previousPath.current = path;
     }
-  }, [path, handoff]);
+  }, [path, handoff, route]);
 
   // /chat、/task 已是助手组的真实页面，标题直接取当前模式名称（Chat / Agent）。
   const title = offline ? "功能已下线" : current?.name ?? "找不到页面";
 
   return (
     <div className="work-shell">
-      <WorkspaceNavigation path={path} />
+      <WorkspaceNavigation path={path} briefDetailOpen={briefDetailOpen} />
       <div className={route === "/dashboard" ? "work-surface dashboard-surface" : route === "/notes" || briefWorkspace ? "work-surface prompt-surface notes-surface" : (offline || route === "/settings" || route === "/documents" || route === "/assets/prompts") ? `work-surface ${route === "/settings" ? "settings-surface" : route === "/documents" ? "prompt-surface documents-surface" : "prompt-surface"}` : assistant ? `work-surface assistant-surface ${route === "/chat" ? "work-surface-chat" : ""}` : "work-surface"}>
         <main className={`work-main ${assistant ? "work-main-assistant" : ""}`} id="main">
           <div className={(route === "/dashboard" || route === "/documents" || route === "/assets/prompts" || route === "/assets/skills" || route === "/notes" || briefWorkspace) ? "sr-only" : "work-intro"}>
@@ -103,8 +111,10 @@ export default function App() {
           {route === "/dashboard" && <Dashboard briefs={history.briefs} preview={preview} briefHistory={history} />}
           {route === "/documents" && <DocumentsPage preview={preview} history={history}
             focusDocument={search.get("doc") ?? undefined}
-            libraryTab={search.get("tab") === "briefs" || search.get("view") === "briefs" ? "briefs" : "docs"}
+            libraryTab={libraryTabForPath(path)}
             onLibraryTabChange={(tab) => { location.hash = tab === "briefs" ? "/documents?tab=briefs" : "/documents"; }}
+            briefFilters={briefFilters}
+            onBriefDetailOpenChange={setBriefDetailOpen}
             onContinue={(target, sources) => {
               if (target === "brief") { setConfirmed(sources); location.hash = "/briefs/new"; }
               // 带入 Chat 走一次性交接通道（片段已确认，goal 留空）。
@@ -123,7 +133,7 @@ export default function App() {
             initialTaskId={handoff?.kind === "task" ? handoff.taskId : undefined} />}
           {route === "/assets/prompts" && <PromptPage preview={preview} />}
           {route === "/notes" && <NotesPage preview={preview} />}
-          {briefWorkspace && !briefsRedirect && <BriefWorkspace path={path} history={history} sources={confirmed} preview={preview} />}
+          {briefWorkspace && !briefsRedirect && <BriefWorkspace path={path} history={history} sources={confirmed} preview={preview} filters={briefFilters} />}
           {route === "/settings" && <SettingsPage preview={preview} />}
           {route === "/assets/skills" && <SkillsPage preview={preview} />}
           {offline && <section className="work-pane space-y-3" aria-label="功能已下线提示">

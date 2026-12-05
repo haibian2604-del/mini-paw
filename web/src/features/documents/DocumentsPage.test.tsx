@@ -91,13 +91,17 @@ function mockFetch(calls: Array<{ path: string; init?: RequestInit }>, overrides
   });
 }
 
-async function setup(overrides: Record<string, (path: string, init?: RequestInit) => Response | Promise<Response>> = {}, focusDocument?: string) {
+async function setup(
+  overrides: Record<string, (path: string, init?: RequestInit) => Response | Promise<Response>> = {},
+  focusDocument?: string,
+  extraProps: Partial<Parameters<typeof DocumentsPage>[0]> = {},
+) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const calls: Array<{ path: string; init?: RequestInit }> = [];
   vi.stubGlobal("fetch", mockFetch(calls, overrides));
   const host = document.body.appendChild(document.createElement("div"));
   const created = createRoot(host);
-  const rendered = <DocumentsPage preview={false} onContinue={() => undefined} history={briefHistoryStub} focusDocument={focusDocument} />;
+  const rendered = <DocumentsPage preview={false} onContinue={() => undefined} history={briefHistoryStub} focusDocument={focusDocument} {...extraProps} />;
   await act(async () => created.render(rendered));
   // 等首轮扫描完成。
   await act(async () => {});
@@ -401,26 +405,19 @@ test("preview loading keeps the list interactive and a late response cannot repl
   } finally { await cleanup(); }
 });
 
-test("the library switcher swaps the list column and keeps searches independent", async () => {
-  const { host, click, setInput, cleanup } = await setup();
+test("briefs mode hides the docs layout without unmounting it; searches stay independent", async () => {
+  // 资料类型切换已上移到顶栏；DocumentsPage 只按 libraryTab 属性挂载对应内容区。
+  const { host, setInput, cleanup } = await setup({}, undefined, { libraryTab: "briefs" });
   try {
-    const group = host.querySelector('[aria-label="资料类型"]')!;
-    const pressed = () => [...group.querySelectorAll("button")].map((button) => [button.textContent, button.getAttribute("aria-pressed")]);
-    expect(pressed()).toEqual([["全部资料", "true"], ["简报历史", "false"]]);
-    // 资料搜索只作用于文档列表（搜索匹配文件名 / 标签）。
-    await setInput('input[aria-label="搜索文件名"]', "weekly");
-    expect(host.textContent).toContain("周报.md");
-    expect(host.textContent).not.toContain("根资料.md");
-    // 切到简报历史：列表列换成简报列表，资料查询不影响简报。
-    await click("简报历史", group);
-    expect(pressed()).toEqual([["全部资料", "false"], ["简报历史", "true"]]);
     const briefs = host.querySelector('[aria-label="简报历史"]')!;
     expect(briefs.textContent).toContain("示例简报");
+    // 资料布局仍挂载（hidden 而非卸载），切回时草稿不丢；简报搜索是独立输入。
+    const layout = host.querySelector(".library-layout") as HTMLElement;
+    expect(layout.hasAttribute("hidden")).toBe(true);
+    expect(layout.querySelector('input[aria-label="搜索文件名"]')).toBeTruthy();
     expect((briefs.querySelector("input") as HTMLInputElement).value).toBe("");
-    // 切回资料视图：原查询保留，仍然只有周报。
-    await click("全部资料", group);
-    expect((host.querySelector('input[aria-label="搜索文件名"]') as HTMLInputElement).value).toBe("weekly");
-    expect(host.textContent).not.toContain("根资料.md");
+    await setInput('input[aria-label="搜索简报"]', "示例", briefs);
+    expect((layout.querySelector('input[aria-label="搜索文件名"]') as HTMLInputElement).value).toBe("");
   } finally { await cleanup(); }
 });
 
@@ -475,6 +472,8 @@ test("the library layout is two columns on desktop and shows one pane below 960p
   expect(narrow.some((block) => block.includes(".library-layout") && block.includes("grid-template-columns: minmax(0, 1fr);"))).toBe(true);
   expect(css).toContain('.library-layout[data-document-detail="true"] .documents-main');
   expect(css).not.toContain('.library-layout[data-document-detail="true"] .documents-library');
+  // 资料两态共挂载：hidden 资料布局要显式 display:none（author 的 grid 会盖过 UA 的 [hidden]）。
+  expect(css).toContain(".library-layout[hidden] { display: none; }");
 });
 
 test("file-list format badges keep the resume-format pill classes", () => {

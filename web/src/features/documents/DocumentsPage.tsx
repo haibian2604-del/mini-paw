@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type Document } from "@/lib/api";
-import { BriefHistory } from "@/features/briefs/BriefPages";
+import { BriefHistory, type BriefFilters } from "@/features/briefs/BriefPages";
 import type { useBriefHistory } from "@/features/briefs/useBriefHistory";
 import { exampleDocuments } from "@/features/workspace/examples";
 import type { ConfirmedSource } from "./SourcePicker";
@@ -46,13 +46,18 @@ const tabs = [
   { id: "all", label: "全部资料", icon: Layers }, { id: "archived", label: "已归档 · 可引用", icon: CheckCircle2 }, { id: "new", label: "待归档新文件", icon: Clock },
 ];
 
-export function DocumentsPage({ preview, onContinue, history, focusDocument, libraryTab, onLibraryTabChange }: {
+export function DocumentsPage({ preview, onContinue, history, focusDocument, libraryTab, onLibraryTabChange, briefFilters, onBriefDetailOpenChange }: {
   preview: boolean; onContinue: (target: "brief" | "chat", sources: ConfirmedSource[]) => void;
   history: ReturnType<typeof useBriefHistory>;
   // 「最近工作 · 资料」深链：进入页面时定位到对应资料并打开预览。
   focusDocument?: string;
+  // 资料类型（全部资料 / 简报历史）来自 URL 查询（唯一状态源，顶栏胶囊同源）；切换回调写回查询。
   libraryTab?: "docs" | "briefs";
   onLibraryTabChange?: (tab: "docs" | "briefs") => void;
+  // 简报历史的搜索/筛选由 App 层持有，深链详情返回后原样恢复。
+  briefFilters?: BriefFilters;
+  // 嵌入简报详情开关上报：App 用它隐藏顶栏的资料类型分段条。
+  onBriefDetailOpenChange?: (open: boolean) => void;
 }) {
   const [files, setFiles] = useState<LocalFile[]>(preview ? [...exampleDocuments] : []);
   const [catalog, setCatalog] = useState<DocumentRow[]>(preview ? exampleDocuments.map(({ name }, index) => ({
@@ -329,14 +334,12 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument, lib
         }} />
     {error && <p role="alert" className="text-sm text-destructive wrap-anywhere">{error}</p>}
     {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-    {/* 页头下的资料类型切换：全部资料 / 简报历史（列表列与预览列随两态切换）。 */}
-    <div className="library-switcher switcher-pill" role="group" aria-label="资料类型">
-      <button type="button" aria-pressed={library === "docs"} onClick={() => setLibrary("docs")}>全部资料</button>
-      <button type="button" aria-pressed={library === "briefs"} onClick={() => setLibrary("briefs")}>简报历史</button>
-    </div>
+    {/* 资料类型切换（全部资料 / 简报历史）已上移到顶栏 Subheader 同一行（WorkspaceNavigation），
+        这里只按 libraryTab 挂载对应内容区。 */}
     {/* 简报历史独占全宽两视图（列表/详情）；两列 .library-layout 只属于「全部资料」。 */}
-    {library === "briefs" ? <BriefHistory history={history} preview={preview} /> :
-    <div className="library-layout" data-document-detail={!!expanded}>
+    {library === "briefs" && <BriefHistory history={history} preview={preview} filters={briefFilters}
+      onDetailOpenChange={onBriefDetailOpenChange} />}
+    <div className="library-layout" data-document-detail={!!expanded} hidden={library !== "docs"}>
       <div className="documents-library">
       <aside className="documents-sidebar" aria-label="文件夹">
         <h3 className="text-xs font-medium text-slate-400 px-2.5 mb-1.5">资料状态</h3>
@@ -513,7 +516,7 @@ export function DocumentsPage({ preview, onContinue, history, focusDocument, lib
         })() : <p className="documents-preview-empty">在左侧选择已归档的资料，查看并选取切片。</p>}
       </aside>
       </div>
-    </div>}
+    </div>
     {drawer && <Dialog open onOpenChange={(open) => { if (!open) setDrawer(false); }}>
       <DrawerContent>
         <DialogHeader><DialogTitle>本轮选材</DialogTitle>
