@@ -1,7 +1,5 @@
-import {
-  Files, LayoutDashboard, ListTodo, MessageSquare, NotebookPen, Settings,
-  type LucideIcon,
-} from "lucide-react";
+import { ListTodo, MessageSquare, Settings, type LucideIcon } from "lucide-react";
+import { RailAssistant, RailLibrary, RailNote, RailWorkspace } from "./railIcons";
 
 type NavGroup = { name: string; icon: LucideIcon; pages: {
   path: string; name: string; icon: LucideIcon; ready?: boolean; phase?: string; description?: string;
@@ -9,18 +7,18 @@ type NavGroup = { name: string; icon: LucideIcon; pages: {
 
 // 工作台（/dashboard）作为独立入口恢复；默认入口仍是助手（/ 由 resolveWorkspaceRoute 归到 /chat）。
 export const navigation: NavGroup[] = [
-  { name: "工作台", icon: LayoutDashboard, pages: [
-    { path: "/dashboard", icon: LayoutDashboard, name: "工作台", ready: true },
+  { name: "工作台", icon: RailWorkspace, pages: [
+    { path: "/dashboard", icon: RailWorkspace, name: "工作台", ready: true },
   ] },
-  { name: "AI 助手", icon: MessageSquare, pages: [
+  { name: "AI 助手", icon: RailAssistant, pages: [
     { path: "/chat", icon: MessageSquare, name: "Chat", ready: true, description: "结合会话上下文、确认的资料与工作流讨论问题。" },
     { path: "/task", icon: ListTodo, name: "Agent", ready: true, description: "输入目标，审阅助手给出的步骤，确认材料后开始执行。" },
   ] },
-  { name: "文档资料", icon: Files, pages: [
-    { path: "/documents", icon: Files, name: "文档资料", ready: true },
+  { name: "文档资料", icon: RailLibrary, pages: [
+    { path: "/documents", icon: RailLibrary, name: "文档资料", ready: true },
   ] },
-  { name: "随记", icon: NotebookPen, pages: [
-    { path: "/notes", icon: NotebookPen, name: "随记", ready: true, description: "随手记录文字，搜索、阅读与编辑。" },
+  { name: "随记", icon: RailNote, pages: [
+    { path: "/notes", icon: RailNote, name: "随记", ready: true, description: "随手记录文字，搜索、阅读与编辑。" },
   ] },
   { name: "设置", icon: Settings, pages: [
     { path: "/settings", icon: Settings, name: "设置", ready: true, description: "配置云模型，查看本地工作区与数据权限。" },
