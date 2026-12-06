@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "mini-paw 系统架构",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "viewBox": [1150, 610]
+  },
+  "components": [
+    { "id": "workspace", "type": "frontend", "label": "浏览器工作台", "sublabel": "Chat / Agent · 资料 · 简报 · 随记", "pos": [60, 240], "size": [240, 78] },
+    { "id": "local-api", "type": "backend", "label": "FastAPI 本机服务", "sublabel": "资料检索 · 工作流 · 模型路由", "pos": [445, 240], "size": [240, 78] },
+    { "id": "source-files", "type": "external", "label": "本机材料目录", "sublabel": "PDF / Markdown", "pos": [445, 62], "size": [240, 78] },
+    { "id": "app-data", "type": "database", "label": "本机应用数据", "sublabel": "SQLite · 模型配置", "pos": [445, 438], "size": [240, 78] },
+    { "id": "model-provider", "type": "cloud", "label": "配置的云模型", "sublabel": "兼容 Chat Completions", "pos": [855, 240], "size": [240, 78] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "个人 Mac", "wraps": ["workspace", "local-api", "source-files", "app-data"], "pad": 26 }
+  ],
+  "connections": [
+    { "from": "workspace", "to": "local-api", "label": "HTTP / SSE" },
+    { "from": "local-api", "to": "source-files", "label": "只读访问" },
+    { "from": "local-api", "to": "app-data", "label": "读写记录", "labelDy": 65 },
+    { "from": "local-api", "to": "model-provider", "label": "请求含本轮确认片段", "variant": "security" }
+  ]
+}

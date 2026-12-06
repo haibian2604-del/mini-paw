@@ -6,7 +6,7 @@
 
 mini-paw 是面向个人的本地 Web 工作站。资料原件和工作记录保存在本机，使用云模型时，由你确认本轮发送哪些资料片段。
 
-[快速开始](#快速开始) · [配置模型](#配置模型) · [数据与备份](#数据与备份) · [开发与验证](#开发与验证)
+[快速开始](#快速开始) · [配置模型](#配置模型) · [系统架构](#系统架构) · [数据与备份](#数据与备份) · [开发与验证](#开发与验证)
 
 ## 可以做什么
 
@@ -71,6 +71,22 @@ uv run uvicorn server.app:app_factory --factory --host 127.0.0.1 --port 8000
 | `MINI_PAW_MODEL_API_KEY` | 服务端密钥 |
 
 页面已保存的配置优先。缺少模型配置时，仍可整理资料和查看历史。
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    subgraph Mac["个人 Mac"]
+        UI["浏览器工作台"] -->|"HTTP / SSE"| API["FastAPI 本机服务"]
+        API -->|"只读访问"| Files["PDF / Markdown 材料目录"]
+        API -->|"读写记录"| DB[("SQLite 与本机模型配置")]
+    end
+    API -->|"请求含本轮确认片段"| Model["配置的云模型"]
+```
+
+生成简报时，先在浏览器预览并确认片段，再由本机服务调用模型并流式返回正文。完成后，正文与来源记录保存在本机，可从历史回查并下载 Markdown。
+
+[交互式架构图（下载 HTML 后用浏览器打开）](docs/architecture/mini-paw-architecture.html) · [Archify 源文件](docs/architecture/mini-paw.architecture.json)
 
 ## 数据与备份
 
